@@ -1,0 +1,291 @@
+// THE SOURCE — Data model (Blueprint mục 4, schema v1)
+// P0 sandbox: SQLite → P1 live: Supabase Postgres 17 (ap-south-1) — cùng client Prisma, chỉ đổi provider
+//  - vector(EMBED_DIM)  → cột `embed String?` (JSON mảng float) + cosine trong TS (swap-provider)
+//  - RLS Supabase      → bật trên mọi bảng (deny-by-default); app nối bằng user postgres (superuser)
+//  - Giữ nguyên toàn bộ thực thể/bảng của schema_v1.sql (18 bảng)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── NHÂN SỰ (BB 3.7): MVP chỉ TB ───
+model Profile {
+  id       String @id @default(uuid())
+  role     String @default("tong_bien_tap")
+  settings Json? // rubric weights, prefs...
+}
+
+// ─── DỰ ÁN = charter (BB 4.8) ───
+model Project {
+  id               String    @id @default(uuid())
+  code             String    @unique // vd TS-0001, CSS-2026-11
+  title            String?
+  researchQuestions Json // [{q, type: mô tả|nhân quả|dự báo}]
+  scopeIn          String
+  scopeOut         String
+  keywords         Json // string[]
+  productType      String // quick|deep|series|book_chapter
+  seedSources      Json // [{title, doi, why}]
+  milestones       Json // [{name, target, done}]
+  llmBudget        Int       @default(40)
+  llmUsed          Int       @default(0)
+  status           String // pending_gate1|active|in_review|delivered|archived|paused|rejected
+  domain           String // formal|life|social|applied
+  postmortem       String?
+  charterNote      String? // đề xuất của Scout + lý do chọn đề tài
+  createdAt        DateTime  @default(now())
+  approvedAt       DateTime?
+  archivedAt       DateTime?
+  articles         Article[]
+  jobs             Job[]
+  agentRuns        AgentRun[]
+  graphNodes       GraphNode[]
+}
+
+// ─── NGUỒN & TRÍCH DẪN (BB 4.1–4.2) ───
+model Source {
+  id                  String    @id @default(uuid())
+  doi                 String?   @unique // có thể NULL (report/dataset không DOI)
+  openalexId          String?   @unique
+  arxivId             String?   @unique
+  s2Id                String?
+  title               String
+  abstract            String?
+  authors             Json // [{name}]
+  venue               String?
+  pubDate             DateTime?
+  ingestedAt          DateTime  @default(now())
+  trustScore          Float?
+  sourceKind          String // paper|preprint|report|dataset
+  retracted           Boolean   @default(false)
+  retractionCheckedAt DateTime?
+  ingestedFrom        String? // openalex|crossref|arxiv|s2|seed
+  raw                 Json?
+  articleSources      ArticleSource[]
+}
+
+model ArticleSource {
+  id         String  @id @default(uuid())
+  articleId  String
+  sourceId   String
+  claimText  String?
+  quote      String?
+  roleInArg  String?
+  citationNo Int     @default(0)
+  article    Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  source     Source  @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+// ─── GRAPHRAG (BB 4.9) ───
+model GraphNode {
+  id        String   @id @default(uuid())
+  projectId String?
+  namespace String // project|domain|global
+  domain    String? // khi namespace='domain': formal|life|social|applied
+  kind      String // paper|concept|method|dataset|metric|person|theme
+  label     String
+  props     Json?
+  embed     String? // JSON mảng float — pgvector thay bằng swap-provider (mục 8)
+  refId     String? // openalex W-id | doi | arxiv id → upsert idempotent
+  scopeKey  String // `${namespace}:${domain ?? projectId ?? '-'}`
+  createdAt DateTime @default(now())
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([scopeKey, kind, refId])
+  @@index([namespace, kind])
+}
+
+model GraphEdge {
+  srcId  String
+  dstId  String
+  rel    String // cites|uses_method|reports_metric|co_occurs|authored|covers
+  props  Json?
+  weight Float   @default(1)
+
+  @@id([srcId, dstId, rel])
+  @@index([dstId])
+}
+
+// ─── BÀI VIẾT & KIỂM DUYỆT (BB 4.3, 4.7, 4.11) ───
+model Article {
+  id              String    @id @default(uuid())
+  projectId       String?
+  title           String
+  slug            String    @unique
+  summary         String?
+  tier            String // quick|deep
+  lang            String    @default("en") // mỗi ngôn ngữ 1 dòng
+  parentArticleId String? // bản dịch VN → bài gốc EN
+  writtenById     String? // agent_run của Writer → bảo đảm "người chấm ≠ người viết"
+  status          String // draft|citation_checked|board_review|pending_gate2|approved|scheduled|published|rejected|revision
+  githubPath      String?
+  contentMd       String?
+  wordCount       Int?
+  appendix        Json? // phụ lục "Nền tảng nghiên cứu"
+  embed           String? // 1 vector/bài cho rubric #6 so trùng bài cũ
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  project         Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  parentArticle   Article?  @relation("Translations", fields: [parentArticleId], references: [id], onDelete: SetNull)
+  translations    Article[] @relation("Translations")
+  writerRun       AgentRun? @relation("WrittenByAgent", fields: [writtenById], references: [id], onDelete: SetNull)
+  sources         ArticleSource[]
+  reviews         Review[]
+  schedules       PublishSchedule[]
+  metrics         ArticleMetric[]
+
+  @@index([status, createdAt])
+}
+
+model Review {
+  id           String   @id @default(uuid())
+  articleId    String
+  reviewer     String // R1|R2|R3 — agent chấm ≠ agent viết
+  reviewerRunId String?
+  scores       Json // {c1:0–3, c2:0–1, c3:0–2, c4:0–1, c5:0–1, c6:0–1, c7:0–1, fatal:[...]}
+  total        Float
+  verdict      Boolean
+  notes        String?
+  createdAt    DateTime @default(now())
+  article      Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+model GateDecision {
+  id         String    @id @default(uuid())
+  gate       Int // 1|2|3
+  entityId   String
+  decision   String // pending|approve|reject|request_changes
+  note       String?
+  tbEditsDiff Json?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([gate, entityId])
+}
+
+// ─── STEP MACHINE (BB 4.12) ───
+model Job {
+  id         String    @id @default(uuid())
+  jobType    String // ingest|scout|research|write|check|review|publish|consolidate|analytics|translate
+  projectId  String?
+  status     String // queued|running|done|failed
+  cronRunId  String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+  project    Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  steps      JobStep[]
+
+  @@index([status, createdAt])
+}
+
+model JobStep {
+  id            String    @id @default(uuid())
+  jobId         String
+  stepNo        Int
+  name          String
+  status        String // pending|running|done|failed|skipped
+  idempotentKey String    @unique
+  input         Json?
+  output        Json?
+  error         String?
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+// ─── XUẤT BẢN (BB 3.1, 3.9, 4.5) ───
+model PublishSchedule {
+  id           String    @id @default(uuid())
+  articleId    String
+  platform     String // MVP: medium|blogger
+  plannedAt    DateTime
+  status       String // planned|blocked|published
+  canonicalUrl String?
+  remoteId     String?
+  publishedAt  DateTime?
+  note         String?
+  createdAt    DateTime  @default(now())
+  article      Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([platform, plannedAt])
+}
+
+// ─── MEMORY (BB 4.10) ───
+model AgentRun {
+  id            String   @id @default(uuid())
+  agentRole     String // scout|lead|researcher|writer|fact_checker|r1|r2|r3|translator|publisher|consolidator
+  projectId     String?
+  action        String
+  resultSummary String?
+  lessons       Json?
+  createdAt     DateTime @default(now())
+  project       Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  articles      Article[] @relation("WrittenByAgent")
+}
+
+model Skill {
+  id           String  @id @default(uuid())
+  role         String
+  name         String
+  playbookMd   String
+  version      Int     @default(1)
+  successCount Int     @default(0)
+  active       Boolean @default(true)
+}
+
+model StyleGuide {
+  id        String   @id @default(uuid())
+  version   Int
+  contentMd String
+  updatedAt DateTime @default(now())
+}
+
+// ─── INGESTION (BB 4.2) ───
+model IngestionQuery {
+  id        String    @id @default(uuid())
+  domain    String
+  source    String // openalex|arxiv|pubmed|crossref
+  query     String
+  enabled   Boolean   @default(true)
+  lastRunAt DateTime?
+  watermark Json? // con trỏ lấy tăng dần → ingest idempotent
+}
+
+// ─── SỐ LIỆU NỀN TẢNG (module Analytics · cron 23:00 gom) ───
+model ArticleMetric {
+  id          String   @id @default(uuid())
+  articleId   String
+  platform    String // medium|blogger
+  metricDate  DateTime
+  views       Int      @default(0)
+  reads       Int      @default(0)
+  engagements Int      @default(0)
+  followers   Int      @default(0)
+  earnings    Float    @default(0)
+  raw         Json?
+  article     Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, metricDate])
+}
+
+// ─── MEDIA (R2 — metadata, blob không vào DB) ───
+model MediaAsset {
+  id        String   @id @default(uuid())
+  kind      String // image|video|audio
+  r2Key     String // system/ | articles/{id}/ | books/{id}/
+  url       String?
+  meta      Json?
+  createdAt DateTime @default(now())
+}

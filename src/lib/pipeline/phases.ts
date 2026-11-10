@@ -1,0 +1,421 @@
+// ORCHESTRATOR 6 PHA CRON (BB mục 11) — mỗi pha idempotent, chạy nhiều lượt wake-up tiếp nối
+import { db } from "../db"
+import { makeRunner, reviveStaleSteps, type StepRunner } from "./machine"
+import { runIngestion, recheckStaleSources } from "./ingest"
+import { proposeCharters, insertCharters } from "../agents/scout"
+import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
+import { draftArticle, translateArticle } from "../agents/writer"
+import { factCheckArticle } from "../agents/factcheck"
+import { editorialReview } from "../agents/reviewers"
+import { publishToMedium, publishToBlogger } from "../publish/adapters"
+import { llmJson, logAgentRun } from "../agents/llm"
+import { embedOne, serializeEmbed } from "../embed"
+import { uuidv4 } from "../ids"
+import { loadRubric, isPass } from "../rubric"
+
+export type PhaseName = "ingest" | "scout" | "research" | "review" | "publish" | "consolidate"
+
+export type PhaseSummary = Record<string, unknown>
+
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 80)
+}
+
+// ─────────────────────────── INGEST (05:30) ───────────────────────────
+async function phaseIngest(runner: StepRunner): Promise<PhaseSummary> {
+  const revived = await reviveStaleSteps()
+  const summary = await runIngestion(runner)
+  return { revivedSteps: revived, ...summary }
+}
+
+// ─────────────────────────── SCOUT (06:00) ───────────────────────────
+async function phaseScout(runner: StepRunner): Promise<PhaseSummary> {
+  const dateKey = new Date().toISOString().slice(0, 10)
+  const out = await runner.runStep("scout:propose_charters", `scout:${dateKey}`, async () => {
+    const { proposals, runId } = await proposeCharters({ count: 2 })
+    const ids = await insertCharters(proposals, runId)
+    return { proposed: proposals.map((p) => ({ code: p.code, title: p.title, domain: p.domain })), inserted: ids.length }
+  })
+  return (out.result as PhaseSummary) ?? { proposed: [], inserted: 0 }
+}
+
+// ─────────────────────────── RESEARCH (06:30–08:30, nhiều lượt tiếp nối) ───────────────────────────
+async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
+  const projects = await db.project.findMany({ where: { status: "active" } })
+  const results: Record<string, unknown>[] = []
+  for (const project of projects) {
+    const articles = await db.article.findMany({
+      where: { projectId: project.id, parentArticleId: null },
+      orderBy: { createdAt: "asc" },
+    })
+    const inFlight = articles.filter((a) => ["draft", "citation_checked", "board_review", "pending_gate2"].includes(a.status))
+    if (inFlight.length > 0) {
+      results.push({ project: project.code, note: `bỏ qua — có ${inFlight.length} bài chưa đóng gói (chờ TB/chờ hoàn tất)` })
+      continue
+    }
+    if (project.llmBudget > 0 && project.llmUsed >= project.llmBudget) {
+      results.push({ project: project.code, note: `bỏ qua — hết trần LLM ${project.llmUsed}/${project.llmBudget}` })
+      continue
+    }
+    const prefix = `research:${project.code}:a${articles.length + 1}`
+    try {
+      // 1) collect_sources — GraphRAG 2 tầng
+      const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
+        const sources = await collectSources(project)
+        if (sources.length < 3) throw new Error(`chỉ retrieval được ${sources.length} nguồn — cần ≥ 3 (kho còn non hoặc truy vấn lệch)`)
+        return { sources: sources as unknown as Record<string, unknown>[] }
+      })
+      if (!collected.result) throw new Error(`collect_sources skip: ${collected.skipReason}`)
+      const sources = collected.result.sources as unknown as RetrievedSource[]
+
+      // 2) outline
+      const outlined = await runner.runStep("research:outline", `${prefix}:outline`, async () => {
+        const outline = await makeOutline(project, sources)
+        return outline as unknown as Record<string, unknown>
+      })
+      if (!outlined.result) throw new Error(`outline skip: ${outlined.skipReason}`)
+      const outline = outlined.result as unknown as { thesis: string; sections: { heading: string; points: string[]; sourceRefs: number[] }[] }
+
+      // 3) draft_en — tạo bài, claims mapping claim ↔ nguồn
+      const drafted = await runner.runStep("research:draft_en", `${prefix}:draft`, async () => {
+        const draft = await draftArticle(project, outline, sources)
+        const writerRunId = await logAgentRun({
+          agentRole: "writer",
+          action: "draft_en",
+          projectId: project.id,
+          resultSummary: `"${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn`,
+        })
+        let slug = slugify(draft.title)
+        if (await db.article.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36).slice(-4)}`
+        const embed = serializeEmbed(await embedOne(`${draft.title}\n${draft.subtitle}`, "passage")) // rubric #6: 1 vector/bài
+        const article = await db.article.create({
+          data: {
+            id: uuidv4(),
+            projectId: project.id,
+            title: draft.title,
+            slug,
+            summary: draft.subtitle || (draft.contentMd.match(/^([^#].{40,240})/m)?.[1] ?? "").slice(0, 240),
+            tier: project.productType === "deep" ? "deep" : "quick",
+            lang: "en",
+            writtenById: writerRunId,
+            status: "draft",
+            githubPath: `articles/${project.code}/${slug}.md`,
+            contentMd: draft.contentMd,
+            wordCount: draft.wordCount,
+            embed,
+          },
+        })
+        for (const claim of draft.claims) {
+          const src = sources[claim.citationNo - 1]
+          if (!src) continue
+          await db.articleSource.create({
+            data: {
+              id: uuidv4(),
+              articleId: article.id,
+              sourceId: src.sourceId,
+              citationNo: claim.citationNo,
+              claimText: claim.claimText.slice(0, 500),
+              roleInArg: claim.roleInArg?.slice(0, 200),
+            },
+          })
+        }
+        return { articleId: article.id, title: draft.title, wordCount: draft.wordCount, claims: draft.claims.length }
+      })
+      if (!drafted.result) throw new Error(`draft skip: ${drafted.skipReason}`)
+      const articleId = drafted.result.articleId as string
+
+      // 4) fact_check (cơ khí — DOI sống, rút hồi, đối chiếu cosine)
+      const checked = await runner.runStep("research:fact_check", `${prefix}:factcheck`, async () => {
+        const fc = await factCheckArticle(articleId)
+        await db.article.update({ where: { id: articleId }, data: { status: fc.failed === 0 ? "citation_checked" : "revision" } })
+        return fc as unknown as Record<string, unknown>
+      })
+      if (!checked.result) throw new Error(`factcheck skip: ${checked.skipReason}`)
+      const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean }
+      if (fc.failed > 0) {
+        results.push({ project: project.code, articleId, note: `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa` })
+        continue
+      }
+
+      // 5) editorial_review — 3 reviewer chấm mù
+      const reviewed = await runner.runStep("research:editorial_review", `${prefix}:review`, async () => {
+        const r = await editorialReview(articleId)
+        return { avg: r.avg, pass: r.pass, reviews: r.reviews as unknown as Record<string, unknown>[] }
+      })
+      if (!reviewed.result) throw new Error(`review skip: ${reviewed.skipReason}`)
+      const rev = reviewed.result as unknown as { avg: number; pass: boolean }
+      await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
+
+      // 6) gate2_package — ≥ 7/10 mới lên Cổng 2 (BB 5.2)
+      const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
+        if (!rev.pass) {
+          await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
+          return { packaged: false, reason: `avg ${rev.avg} < 7 — bị gác, không lên Cổng 2` }
+        }
+        await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
+        await db.gateDecision.create({
+          data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10` },
+        })
+        return { packaged: true, avg: rev.avg }
+      })
+      results.push({ project: project.code, articleId, ...(packaged.result ?? {}) })
+    } catch (e) {
+      results.push({ project: project.code, error: (e as Error).message })
+    }
+  }
+  return { processed: results }
+}
+
+// ─────────────────────────── REVIEW (09:00) — lưới an toàn cho bài kẹt/chưa chấm ───────────────────────────
+async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
+  const articles = await db.article.findMany({
+    where: { status: { in: ["draft", "citation_checked", "board_review"] }, parentArticleId: null },
+    take: 2,
+  })
+  const results: Record<string, unknown>[] = []
+  for (const article of articles) {
+    try {
+      const out = await runner.runStep(`review:${article.slug}`, `review:${article.id}:${new Date().toISOString().slice(0, 10)}`, async () => {
+        const r = await editorialReview(article.id)
+        const rubric = await loadRubric()
+        const pass = isPass(r.avg, undefined) && r.pass
+        if (pass) {
+          await db.article.update({ where: { id: article.id }, data: { status: "pending_gate2" } })
+          await db.gateDecision.create({
+            data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },
+          })
+        } else {
+          await db.article.update({ where: { id: article.id }, data: { status: "revision" } })
+        }
+        return { avg: r.avg, pass }
+      })
+      results.push({ article: article.title, ...(out.result ?? { skipped: out.skipReason }) })
+    } catch (e) {
+      results.push({ article: article.title, error: (e as Error).message })
+    }
+  }
+  return { reviewed: results }
+}
+
+// ─────────────────────────── PUBLISH (15:00) ───────────────────────────
+async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
+  const results: Record<string, unknown>[] = []
+
+  // 1) Bài vừa được TB duyệt Cổng 2 (approved): dịch VN → lên kế hoạch
+  const approved = await db.article.findMany({ where: { status: "approved", parentArticleId: null } })
+  for (const article of approved) {
+    try {
+      const project = article.projectId ? await db.project.findUnique({ where: { id: article.projectId } }) : null
+      // translate — bản dịch VN cho Blogger (canonical trỏ Medium)
+      const translated = await runner.runStep(`publish:${article.slug}:translate`, `publish:${article.id}:translate`, async () => {
+        const existing = await db.article.findFirst({ where: { parentArticleId: article.id, lang: "vi" } })
+        if (existing) return { viArticleId: existing.id, title: existing.title }
+        const mediumCanonical = `https://medium.com/@the-source/${article.slug}`
+        const t = await translateArticle({
+          projectId: article.projectId ?? "",
+          title: article.title,
+          contentMd: article.contentMd ?? "",
+          canonicalUrl: mediumCanonical,
+        })
+        const viArticle = await db.article.create({
+          data: {
+            id: uuidv4(),
+            projectId: article.projectId,
+            title: t.title,
+            slug: `${article.slug}-vi`,
+            summary: article.summary,
+            tier: article.tier,
+            lang: "vi",
+            parentArticleId: article.id,
+            status: "approved",
+            githubPath: `articles/${project?.code ?? "ts"}/${article.slug}-vi.md`,
+            contentMd: t.contentMd,
+            wordCount: article.wordCount,
+          },
+        })
+        await logAgentRun({
+          agentRole: "translator",
+          action: "translate_en_vi",
+          projectId: article.projectId,
+          resultSummary: `Bản dịch VN cho "${article.title}"`,
+        })
+        return { viArticleId: viArticle.id, title: t.title }
+      })
+      if (!translated.result) throw new Error(`translate skip: ${translated.skipReason}`)
+      const viArticleId = translated.result.viArticleId as string
+
+      // plan — Medium ngay + Blogger NGAY khi TB duyệt (TB yêu cầu 10/11/2026: duyệt cuối = tự đăng; canonical vẫn trỏ Medium)
+      const planned = await runner.runStep(`publish:${article.slug}:plan`, `publish:${article.id}:plan`, async () => {
+        const now = new Date()
+        const bloggerAt = now // đăng ngay sau phê duyệt cuối — không còn chờ +7–14 ngày
+        const existing = await db.publishSchedule.findFirst({ where: { articleId: article.id } })
+        if (existing) return { scheduled: existing.id }
+        await db.publishSchedule.create({
+          data: { id: uuidv4(), articleId: article.id, platform: "medium", plannedAt: now, status: "planned", note: "Bài gốc EN — Medium trước (BB 10)" },
+        })
+        await db.publishSchedule.create({
+          data: { id: uuidv4(), articleId: viArticleId, platform: "blogger", plannedAt: bloggerAt, status: "planned", note: "Bản dịch VN — tự đăng ngay khi TB duyệt Cổng 2, canonical trỏ Medium (BB 10 + yêu cầu TB 10/11)" },
+        })
+        await db.article.update({ where: { id: article.id }, data: { status: "scheduled" } })
+        return { scheduled: true, mediumAt: now.toISOString(), bloggerAt: bloggerAt.toISOString() }
+      })
+      results.push({ article: article.title, ...(planned.result ?? { skipped: planned.skipReason }) })
+    } catch (e) {
+      results.push({ article: article.title, error: (e as Error).message })
+    }
+  }
+
+  // 2) Đến hạn → đăng (dry-run mặc định)
+  const now = new Date()
+  const due = await db.publishSchedule.findMany({
+    where: { status: "planned", plannedAt: { lte: now } },
+    orderBy: { plannedAt: "asc" },
+    take: 10,
+  })
+  for (const item of due) {
+    try {
+      const out = await runner.runStep(`publish:${item.platform}:${item.id}`, `publish:${item.id}:send`, async () => {
+        const outcome = item.platform === "medium" ? await publishToMedium(item.articleId) : await publishToBlogger(item.articleId)
+        if (outcome.ok) {
+          await db.publishSchedule.update({
+            where: { id: item.id },
+            data: {
+              status: "published",
+              publishedAt: new Date(),
+              remoteId: outcome.remoteId ?? null,
+              canonicalUrl: outcome.canonicalUrl ?? null,
+              note: outcome.dryRun ? "DRY-RUN: render outbox — chưa đăng thật (chờ token, BB 23.4)" : outcome.detail,
+            },
+          })
+          await db.article.update({ where: { id: item.articleId }, data: { status: "published", publishedAt: new Date() } })
+        } else {
+          await db.publishSchedule.update({
+            where: { id: item.id },
+            data: { status: "blocked", note: outcome.blockedReason === "missing_translation" ? "Thiếu bản dịch VN — pipeline sẽ dịch ở lượt sau (BB 23.2)" : outcome.detail },
+          })
+        }
+        return outcome as unknown as Record<string, unknown>
+      })
+      results.push({ schedule: item.id, platform: item.platform, ...(out.result ?? { skipped: out.skipReason }) })
+    } catch (e) {
+      results.push({ schedule: item.id, platform: item.platform, error: (e as Error).message })
+    }
+  }
+  return { published: results }
+}
+
+// ─────────────────────────── CONSOLIDATE (23:00) ───────────────────────────
+async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
+  const dateKey = new Date().toISOString().slice(0, 10)
+  // 1) rà nguồn >6 tháng (BB mục 7 ③) — cờ kiểm định lại
+  const recheck = await runner.runStep("consolidate:recheck_sources", `consolidate:recheck:${dateKey}`, async () => {
+    const r = await recheckStaleSources(runner, 10)
+    return r as unknown as Record<string, unknown>
+  })
+  // 2) tổng hợp episodic → semantic (BB 5.3 hậu kiểm): bài học agent hôm nay → node theme tầng DOMAIN
+  const memory = await runner.runStep("consolidate:memory", `consolidate:memory:${dateKey}`, async () => {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    const runs = await db.agentRun.findMany({ where: { createdAt: { gte: since } }, take: 40 })
+    if (runs.length === 0) return { runs: 0, themes: [] as string[] }
+    const digest = runs.map((r) => `[${r.agentRole}] ${r.action}: ${r.resultSummary ?? ""}`).join("\n")
+    const out = await llmJson<{ themes: { label: string; note: string }[] }>({
+      jsonMode: true,
+      messages: [
+        {
+          role: "assistant",
+          content:
+            "Bạn là CONSOLIDATOR của The Source. Tổng hợp nhật ký agent hôm nay thành 1–3 chủ đề/bài học dài hạn (semantic memory) cho kho tri thức ML × Xã hội. " +
+            'Trả JSON {"themes":[{"label":"chủ đề ngắn","note":"bài học 1–2 câu"}]}',
+        },
+        { role: "user", content: digest.slice(0, 6000) },
+      ],
+    })
+    const themes: string[] = []
+    for (const t of out.themes ?? []) {
+      if (!t.label) continue
+      const label = t.label.slice(0, 90)
+      const refId = `theme:${slugify(label)}`
+      const existing = await db.graphNode.findFirst({ where: { namespace: "domain", kind: "theme", refId } })
+      const embed = serializeEmbed(await embedOne(`${label}\n${t.note}`, "passage"))
+      if (!existing) {
+        await db.graphNode.create({
+          data: {
+            id: uuidv4(),
+            namespace: "domain",
+            domain: "social",
+            kind: "theme",
+            label,
+            refId,
+            scopeKey: `domain:social`,
+            embed,
+            props: { note: t.note, source: "nightly-consolidation" },
+          },
+        })
+      } else {
+        await db.graphNode.update({
+          where: { id: existing.id },
+          data: { embed, props: { note: t.note, source: "nightly-consolidation" } },
+        })
+      }
+      themes.push(label)
+    }
+    await logAgentRun({
+      agentRole: "consolidator",
+      action: "nightly_consolidation",
+      resultSummary: `Tổng hợp ${runs.length} agent_runs → ${themes.length} theme node`,
+    })
+    return { runs: runs.length, themes }
+  })
+  // 3) thống kê kho
+  const stats = {
+    sources: await db.source.count(),
+    nodes: await db.graphNode.count(),
+    edges: await db.graphEdge.count(),
+    articles: await db.article.count(),
+  }
+  return { recheck: recheck.result, memory: memory.result, stats }
+}
+
+// ─────────────────────────── DISPATCH ───────────────────────────
+export async function runPhase(phase: PhaseName, opts?: { projectId?: string }): Promise<{ jobId: string; phase: string; summary: PhaseSummary }> {
+  const jobId = await db.job.create({
+    data: { id: uuidv4(), jobType: phase, projectId: opts?.projectId, status: "running" },
+  }).then((j) => j.id)
+  const runner = await makeRunner(jobId, phase)
+  try {
+    let summary: PhaseSummary
+    switch (phase) {
+      case "ingest":
+        summary = await phaseIngest(runner)
+        break
+      case "scout":
+        summary = await phaseScout(runner)
+        break
+      case "research":
+        summary = await phaseResearch(runner)
+        break
+      case "review":
+        summary = await phaseReview(runner)
+        break
+      case "publish":
+        summary = await phasePublish(runner)
+        break
+      case "consolidate":
+        summary = await phaseConsolidate(runner)
+        break
+    }
+    await runner.finishJob(summary)
+    return { jobId, phase, summary }
+  } catch (e) {
+    await runner.failJob((e as Error).message)
+    return { jobId, phase, summary: { error: (e as Error).message } }
+  }
+}

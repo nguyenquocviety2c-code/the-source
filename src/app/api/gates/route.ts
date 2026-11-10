@@ -1,0 +1,191 @@
+// GET /api/gates — Hàng chờ duyệt 3 cổng (BB 9.2 ⭐) · POST — TB phán quyết
+import { NextRequest } from "next/server"
+import { db } from "@/lib/db"
+import { Prisma } from "@prisma/client"
+import { guardApi } from "@/lib/auth"
+import { runPhase } from "@/lib/pipeline/phases"
+import { doiUrl } from "@/lib/research/doi"
+import { uuidv4 } from "@/lib/ids"
+import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
+
+export const dynamic = "force-dynamic"
+
+async function loadGate1(): Promise<CharterCard[]> {
+  const pendings = await db.gateDecision.findMany({
+    where: { gate: 1, decision: "pending" },
+    orderBy: { createdAt: "asc" },
+  })
+  const out: CharterCard[] = []
+  for (const d of pendings) {
+    const p = await db.project.findUnique({ where: { id: d.entityId } })
+    if (!p) continue
+    out.push({
+      projectId: p.id,
+      code: p.code,
+      title: p.title,
+      domain: p.domain,
+      charterNote: p.charterNote,
+      researchQuestions: (p.researchQuestions as { q: string; type: string }[]) || [],
+      scopeIn: p.scopeIn,
+      scopeOut: p.scopeOut,
+      keywords: (p.keywords as string[]) || [],
+      productType: p.productType,
+      seedSources: (p.seedSources as CharterCard["seedSources"]) || [],
+      milestones: (p.milestones as CharterCard["milestones"]) || [],
+      llmBudget: p.llmBudget,
+      llmUsed: p.llmUsed,
+      createdAt: p.createdAt.toISOString(),
+      gate: { decision: d.decision, note: d.note, decidedAt: d.decidedAt?.toISOString() ?? null },
+    })
+  }
+  return out
+}
+
+export async function loadArticleCard(articleId: string): Promise<ArticleCard | null> {
+  const article = await db.article.findUnique({
+    where: { id: articleId },
+    include: {
+      project: true,
+      reviews: true,
+      sources: { include: { source: true } },
+      writerRun: true,
+    },
+  })
+  if (!article) return null
+  const reviews = [...article.reviews].sort((a, b) => a.reviewer.localeCompare(b.reviewer))
+  const claims: ClaimCard[] = article.sources
+    .sort((a, b) => a.citationNo - b.citationNo)
+    .map((link) => ({
+      citationNo: link.citationNo,
+      claimText: link.claimText,
+      roleInArg: link.roleInArg,
+      sourceTitle: link.source.title,
+      doi: link.source.doi,
+      doiUrl: doiUrl(link.source.doi),
+      venue: link.source.venue,
+      pubYear: link.source.pubDate?.getUTCFullYear() ?? null,
+      trustScore: link.source.trustScore,
+      retracted: link.source.retracted,
+      sourceKind: link.source.sourceKind,
+    }))
+  const avgScore = reviews.length ? Math.round((reviews.reduce((s, r) => s + r.total, 0) / reviews.length) * 100) / 100 : null
+  return {
+    articleId: article.id,
+    title: article.title,
+    slug: article.slug,
+    summary: article.summary,
+    tier: article.tier,
+    lang: article.lang,
+    status: article.status,
+    wordCount: article.wordCount,
+    projectCode: article.project?.code ?? null,
+    domain: article.project?.domain ?? null,
+    createdAt: article.createdAt.toISOString(),
+    contentPreview: (article.contentMd || "").slice(0, 700) + ((article.contentMd || "").length > 700 ? "…" : ""),
+    reviews: reviews.map((r) => ({
+      reviewer: r.reviewer,
+      total: r.total,
+      verdict: r.verdict,
+      scores: (r.scores as Record<string, unknown>) ?? {},
+      notes: r.notes,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    avgScore,
+    claims,
+    writtenBy: article.writerRun
+      ? { id: article.writerRun.id, role: article.writerRun.agentRole, action: article.writerRun.action, at: article.writerRun.createdAt.toISOString() }
+      : null,
+  }
+}
+
+export async function GET() {
+  const guard = await guardApi()
+  if (guard) return guard
+  try {
+    const gate1 = await loadGate1()
+    const pendings2 = await db.gateDecision.findMany({
+      where: { gate: 2, decision: "pending" },
+      orderBy: { createdAt: "asc" },
+    })
+    const gate2: ArticleCard[] = []
+    for (const d of pendings2) {
+      const card = await loadArticleCard(d.entityId)
+      if (card) gate2.push(card)
+    }
+    const payload: GatesResponse = {
+      gate1,
+      gate2,
+      gate3: [], // Phase 2 — Book Binder + Cổng 3 (Leanpub, BB 2)
+      gate3Note: "Cổng 3 (Sách) thuộc Phase 2 — Book Binder + Leanpub, nhịp 1–2 tháng/lần (BB 2, 3.11)",
+    }
+    return Response.json(payload)
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 })
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const guard = await guardApi()
+  if (guard) return guard
+  const body = (await req.json().catch(() => ({}))) as {
+    gate?: number
+    entityId?: string
+    decision?: "approve" | "reject" | "request_changes"
+    note?: string
+  }
+  const gate = body.gate
+  const entityId = body.entityId
+  const decision = body.decision
+  if (!gate || !entityId || !decision || !["approve", "reject", "request_changes"].includes(decision)) {
+    return Response.json({ error: "gate/entityId/decision không hợp lệ" }, { status: 400 })
+  }
+  try {
+    const effects: string[] = []
+    const now = new Date()
+    const existing = await db.gateDecision.findFirst({ where: { gate, entityId }, orderBy: { createdAt: "desc" } })
+    const decisionRow = existing
+      ? await db.gateDecision.update({
+          where: { id: existing.id },
+          data: { decision, note: body.note ?? existing.note, decidedAt: now, tbEditsDiff: body.note ? ({ tbNote: body.note } as Prisma.InputJsonValue) : undefined },
+        })
+      : await db.gateDecision.create({
+          data: { id: uuidv4(), gate, entityId, decision, note: body.note, decidedAt: now },
+        })
+
+    if (gate === 1) {
+      const project = await db.project.findUnique({ where: { id: entityId } })
+      if (!project) return Response.json({ error: "Không tìm thấy project" }, { status: 404 })
+      if (decision === "approve") {
+        await db.project.update({ where: { id: project.id }, data: { status: "active", approvedAt: now } })
+        effects.push(`Charter ${project.code} → DỰ ÁN ACTIVE — sinh jobs research ở lượt cron 06:30 (hoặc chạy pha research ngay)`)
+      } else if (decision === "reject") {
+        await db.project.update({ where: { id: project.id }, data: { status: "rejected" } })
+        effects.push(`Charter ${project.code} từ chối`)
+      } else {
+        await db.project.update({ where: { id: project.id }, data: { charterNote: `${project.charterNote ?? ""}\n\nTB yêu cầu sửa: ${body.note ?? ""}`.trim() } })
+        effects.push(`Charter ${project.code} gác lại — ghi chú TB đã kèm (Scout sẽ nắm theo)`)
+      }
+    } else if (gate === 2) {
+      const article = await db.article.findUnique({ where: { id: entityId } })
+      if (!article) return Response.json({ error: "Không tìm thấy bài" }, { status: 404 })
+      if (decision === "approve") {
+        await db.article.update({ where: { id: article.id }, data: { status: "approved" } })
+        effects.push(`Bài "${article.title}" → APPROVED — pha PUBLISH tự chạy nền: dịch VN → BLOGGER TỰ ĐĂNG NGAY (đã kết nối + tắt dry-run) + lên kế hoạch Medium (BB 10, 23.2)`)
+        // fire-and-forget: pha publish (dịch + plan + đăng blogger đến hạn ngay + medium dry-run/live theo token)
+        runPhase("publish").catch((err) => console.error("publish phase sau gate2 approve:", err))
+      } else if (decision === "reject") {
+        await db.article.update({ where: { id: article.id }, data: { status: "rejected" } })
+        effects.push(`Bài "${article.title}" từ chối`)
+      } else {
+        await db.article.update({
+          where: { id: article.id },
+          data: { status: "revision", embed: article.embed },
+        })
+        effects.push(`Bài "${article.title}" → REVISION — pipeline sẽ viết lại ở lượt research sau`)
+      }
+    }
+    return Response.json({ ok: true, decisionId: decisionRow.id, effects })
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 })
+  }
+}

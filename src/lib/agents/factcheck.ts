@@ -1,0 +1,85 @@
+// FACT-CHECKER (BB 5 pipeline) — cơ KHÍ, không dùng LLM:
+//  mỗi trích dẫn: DOI sống? (Handle API) · bị rút hồi? (Crossref update-to) · claim ↔ nguồn khớp? (cosine embed)
+import { db } from "../db"
+import { embedOne, cosine } from "../embed"
+import { checkDoiAlive, checkRetracted } from "../research/doi"
+
+export type ClaimCheck = {
+  citationNo: number
+  doi: string | null
+  sourceTitle: string
+  doiAlive: "ok" | "dead" | "unknown"
+  retracted: boolean
+  support: number // cosine claim ↔ title+abstract
+  status: "pass" | "warn" | "fail"
+  note?: string
+}
+
+export type FactCheckResult = {
+  checks: ClaimCheck[]
+  failed: number
+  warned: number
+  clean: boolean
+}
+
+export async function factCheckArticle(articleId: string): Promise<FactCheckResult> {
+  const links = await db.articleSource.findMany({
+    where: { articleId },
+    include: { source: true },
+    orderBy: { citationNo: "asc" },
+  })
+  const checks: ClaimCheck[] = []
+  for (const link of links) {
+    const src = link.source
+    let doiAlive: ClaimCheck["doiAlive"] = "unknown"
+    let retracted = src.retracted
+    if (src.doi) {
+      const alive = await checkDoiAlive(src.doi)
+      doiAlive = alive.status === "ok" ? "ok" : alive.status === "dead" ? "dead" : "unknown"
+      if (alive.status === "ok") {
+        const retr = await checkRetracted(src.doi)
+        retracted = retr.retracted
+        if (retracted !== src.retracted) {
+          await db.source.update({ where: { id: src.id }, data: { retracted, retractionCheckedAt: new Date() } })
+        } else {
+          await db.source.update({ where: { id: src.id }, data: { retractionCheckedAt: new Date() } })
+        }
+      }
+    }
+    // support cosine claim ↔ nguồn (BB 22.1: 0.49–0.71 là vùng hợp lệ)
+    let support = 0
+    if (link.claimText) {
+      const cv = await embedOne(link.claimText, "query")
+      const sv = await embedOne(`${src.title} — ${src.venue || ""}\n${(src.abstract || "").slice(0, 500)}`, "passage")
+      support = Math.round(cosine(cv, sv) * 100) / 100
+    }
+    let status: ClaimCheck["status"] = "pass"
+    let note: string | undefined
+    if (retracted) {
+      status = "fail"
+      note = "nguồn bị rút hồi — điểm liệt"
+    } else if (doiAlive === "dead") {
+      status = "fail"
+      note = "DOI chết"
+    } else if (doiAlive === "unknown" && src.doi) {
+      status = "warn"
+      note = "DOI không kiểm được (mạng) — cần kiểm lại"
+    } else if (link.claimText && support < 0.15) {
+      status = "warn"
+      note = `đối chiếu yếu (cosine ${support})`
+    }
+    checks.push({
+      citationNo: link.citationNo,
+      doi: src.doi,
+      sourceTitle: src.title,
+      doiAlive,
+      retracted,
+      support,
+      status,
+      note,
+    })
+  }
+  const failed = checks.filter((c) => c.status === "fail").length
+  const warned = checks.filter((c) => c.status === "warn").length
+  return { checks, failed, warned, clean: failed === 0 && warned === 0 }
+}

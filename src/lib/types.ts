@@ -1,0 +1,279 @@
+// API contract — shared types giữa backend routes và 6 màn hình
+export type ReviewCard = {
+  reviewer: string
+  total: number
+  verdict: boolean
+  scores: Record<string, unknown> & { fatal?: string[] }
+  notes: string | null
+  createdAt: string
+}
+
+export type ClaimCard = {
+  citationNo: number
+  claimText: string | null
+  roleInArg: string | null
+  sourceTitle: string
+  doi: string | null
+  doiUrl: string | null
+  venue: string | null
+  pubYear: number | null
+  trustScore: number | null
+  retracted: boolean
+  sourceKind: string | null
+}
+
+export type CharterCard = {
+  projectId: string
+  code: string
+  title: string | null
+  domain: string
+  charterNote: string | null
+  researchQuestions: { q: string; type: string }[]
+  scopeIn: string
+  scopeOut: string
+  keywords: string[]
+  productType: string
+  seedSources: { title: string; doi: string | null; why: string }[]
+  milestones: { name: string; target: string; done: boolean }[]
+  llmBudget: number
+  llmUsed: number
+  createdAt: string
+  gate: { decision: string; note: string | null; decidedAt: string | null } | null
+}
+
+export type ArticleCard = {
+  articleId: string
+  title: string
+  slug: string
+  summary: string | null
+  tier: string
+  lang: string
+  status: string
+  wordCount: number | null
+  projectCode: string | null
+  domain: string | null
+  createdAt: string
+  contentPreview: string | null
+  reviews: ReviewCard[]
+  avgScore: number | null
+  claims: ClaimCard[]
+  writtenBy: { id: string; role: string; action: string; at: string } | null
+}
+
+export type GatesResponse = {
+  gate1: CharterCard[]
+  gate2: ArticleCard[]
+  gate3: unknown[]
+  gate3Note: string
+}
+
+export type LibraryItem = {
+  id: string
+  slug: string
+  title: string
+  summary: string | null
+  tier: string
+  lang: string
+  status: string
+  platforms: string[]
+  projectCode: string | null
+  domain: string | null
+  wordCount: number | null
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type LibraryResponse = {
+  articles: LibraryItem[]
+  total: number
+}
+
+export type ArticleDetail = {
+  id: string
+  slug: string
+  title: string
+  summary: string | null
+  tier: string
+  lang: string
+  status: string
+  wordCount: number | null
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
+  githubPath: string | null
+  contentMd: string | null
+  appendix: unknown
+  projectCode: string | null
+  domain: string | null
+  parent: { slug: string; title: string } | null
+  translations: { slug: string; title: string; lang: string }[]
+  sources: ClaimCard[]
+  reviews: ReviewCard[]
+  publish: { platform: string; status: string; plannedAt: string; publishedAt: string | null; canonicalUrl: string | null; note: string | null }[]
+  metrics: { platform: string; metricDate: string; views: number; reads: number; engagements: number; followers: number; earnings: number }[]
+}
+
+export type ProjectCard = {
+  id: string
+  code: string
+  title: string | null
+  domain: string
+  status: string
+  researchQuestions: { q: string; type: string }[]
+  scopeIn: string
+  scopeOut: string
+  keywords: string[]
+  productType: string
+  seedSources: { title: string; doi: string | null; why: string }[]
+  milestones: { name: string; target: string; done: boolean }[]
+  llmBudget: number
+  llmUsed: number
+  charterNote: string | null
+  postmortem: string | null
+  createdAt: string
+  approvedAt: string | null
+  archivedAt: string | null
+  gate: { decision: string; note: string | null; decidedAt: string | null } | null
+  articles: { id: string; slug: string; title: string; status: string; tier: string; lang: string }[]
+  agentRuns: { id: string; agentRole: string; action: string; resultSummary: string | null; createdAt: string }[]
+}
+
+export type ProjectsResponse = {
+  pending: ProjectCard[]
+  active: ProjectCard[]
+  archived: ProjectCard[]
+}
+
+export type ScheduleItem = {
+  id: string
+  articleId: string
+  articleTitle: string
+  articleSlug: string
+  lang: string
+  projectCode: string | null
+  platform: string
+  plannedAt: string
+  status: string
+  canonicalUrl: string | null
+  remoteId: string | null
+  publishedAt: string | null
+  note: string | null
+}
+
+export type ScheduleResponse = {
+  dryRun: boolean
+  liveReady: { medium: boolean; blogger: boolean }
+  items: ScheduleItem[]
+  counts: { planned: number; published: number; blocked: number }
+}
+
+export type RubricCriterionDTO = {
+  key: string
+  title: string
+  weight: number
+  desc: string
+}
+
+export type SettingsResponse = {
+  embed: { provider: string; model: string; dim: number; providers: { key: string; label: string; available: boolean }[] }
+  keys: { githubPat: boolean; nim: boolean; openalex: boolean; medium: boolean; google: boolean; googleSecret: boolean; bloggerBlog: boolean }
+  dryRun: boolean
+  blogger: BloggerStatus
+  supabase: { live: boolean; projectRef: string | null; url: string | null }
+  rubric: RubricCriterionDTO[]
+  rubricTotal: number
+  styleGuide: { version: number; contentMd: string; updatedAt: string } | null
+  cron: { phase: string; slot: string; timeVN: string; desc: string }[]
+  ingestQueries: { id: string; domain: string; source: string; query: string; enabled: boolean; lastRunAt: string | null }[]
+  stats: { sources: number; nodes: number; edges: number }
+}
+
+// ── Blogger connect wizard (P4 live — BB 23.4) ──
+export type BloggerStatus = {
+  blogUrl: string
+  blogId: string | null
+  hasClient: boolean // GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET đã nạp
+  connected: boolean // GOOGLE_REFRESH_TOKEN đã có
+  accountEmail: string | null
+  dryRun: boolean
+  liveReady: boolean // blogId + client + refreshToken + !dryRun
+}
+
+export type BloggerAuthUrlResponse = {
+  url: string
+  redirectUri: string
+}
+
+export type BloggerBlogInfo = {
+  id: string
+  url: string
+  name: string
+  description: string | null
+  postsCount: number | null
+}
+
+export type BloggerConnectResponse = {
+  ok: boolean
+  blogId: string | null
+  blogUrl: string
+  accountEmail: string | null
+}
+
+export type JobStepDTO = {
+  name: string
+  status: string
+  startedAt: string | null
+  finishedAt: string | null
+  error: string | null
+}
+
+export type JobDTO = {
+  id: string
+  jobType: string
+  projectCode: string | null
+  status: string
+  createdAt: string
+  finishedAt: string | null
+  note: string | null
+  steps: JobStepDTO[]
+}
+
+export type PipelineResponse = {
+  jobs: JobDTO[]
+}
+
+export type OverviewActivity = {
+  id: string
+  agentRole: string
+  action: string
+  resultSummary: string | null
+  createdAt: string
+}
+
+export type OverviewResponse = {
+  today: string
+  gates: { gate1: number; gate2: number; gate3: number }
+  pipeline: {
+    activeJobs: JobDTO[]
+    recentJobs: JobDTO[]
+  }
+  sources: {
+    total: number
+    newLast7d: number
+    recent: { id: string; title: string; venue: string | null; pubDate: string | null; trustScore: number | null; sourceKind: string; retracted: boolean; doi: string | null }[]
+  }
+  graph: { nodes: number; edges: number; embedded: number; stubs: number }
+  articles: { total: number; byStatus: Record<string, number> }
+  metrics: { views7d: number; reads7d: number; engagements7d: number; series: { date: string; views: number }[] }
+  llm: { used: number; budget: number; projects: { code: string; used: number; budget: number }[] }
+  activity: OverviewActivity[]
+  dryRun: boolean
+}
+
+export type SearchResponse = {
+  results: { label: string; kind: string; score: number; domain: string | null }[]
+  provider: string
+  model: string
+  dim: number
+}

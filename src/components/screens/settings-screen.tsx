@@ -1,0 +1,939 @@
+"use client"
+// MÀN: Cài đặt (BB 9.2 + 23.4) — Blogger P4 live · API key · model embed (swap-provider) · rubric · style guide · lịch cron
+import { useEffect, useMemo, useState } from "react"
+import {
+  AlarmClock,
+  BookMarked,
+  Boxes,
+  ChevronDown,
+  Copy,
+  Database,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Monitor,
+  RotateCcw,
+  Scale,
+  Search,
+  Send,
+} from "lucide-react"
+import { api, apiPost, apiPut } from "@/lib/api-client"
+import { useToast } from "@/hooks/use-toast"
+import { DomainBadge } from "@/components/app/badges"
+import { fmtNumber, relTime } from "@/components/app/format"
+import type {
+  BloggerAuthUrlResponse,
+  BloggerBlogInfo,
+  BloggerConnectResponse,
+  BloggerStatus,
+  SearchResponse,
+  SettingsResponse,
+} from "@/lib/types"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
+
+// ── Danh sách khoá API (chỉ tình trạng — BB 3.11) ─────────────────────────
+const KEY_ROWS: { key: keyof SettingsResponse["keys"]; name: string; desc: string; env: string }[] = [
+  { key: "githubPat", name: "GitHub PAT", desc: "Đẩy repo + trail audit công khai", env: "GITHUB_PAT" },
+  { key: "nim", name: "NVIDIA NIM", desc: "Model embed nemotron khi swap-provider", env: "NIM_API_KEY" },
+  { key: "openalex", name: "OpenAlex", desc: "Ngưỡng API nguồn nghiên cứu", env: "OPENALEX_API_KEY" },
+  { key: "medium", name: "Medium", desc: "Token xuất bản bản EN", env: "MEDIUM_TOKEN" },
+  { key: "google", name: "Google / Blogger", desc: "OAuth2 + refresh token đăng bản VN", env: "GOOGLE_CLIENT_ID + GOOGLE_REFRESH_TOKEN" },
+]
+
+type IconType = React.ComponentType<{ className?: string }>
+
+function SettingsCard({ icon: Icon, title, desc, children }: { icon: IconType; title: string; desc: string; children: React.ReactNode }) {
+  return (
+    <Card className="p-4 md:p-6 gap-4">
+      <CardHeader className="px-0">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Icon className="size-4.5 text-primary shrink-0" aria-hidden />
+          {title}
+        </CardTitle>
+        <CardDescription className="text-xs">{desc}</CardDescription>
+      </CardHeader>
+      <CardContent className="px-0">{children}</CardContent>
+    </Card>
+  )
+}
+
+// ── Wizard Blogger: 3 bước mở link Google Cloud (BB 23.4 — TB tự tạo OAuth) ──
+const BLOGGER_LINK_STEPS: { title: string; link: string; linkText: string }[] = [
+  { title: "Tạo Google Cloud project (miễn phí, không cần thẻ)", link: "https://console.cloud.google.com/projectcreate", linkText: "Mở trang tạo project" },
+  { title: "Bật Blogger API v3 cho project", link: "https://console.cloud.google.com/apis/library/blogger.googleapis.com", linkText: "Mở Blogger API v3" },
+  { title: "OAuth consent screen: chọn External, thêm email Google của bạn vào Test users", link: "https://console.cloud.google.com/apis/credentials/consent", linkText: "Mở consent screen" },
+]
+
+// số tròn đánh dấu bước wizard
+function StepNum({ n }: { n: number }) {
+  return (
+    <span
+      className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold tabular-nums text-primary"
+      aria-hidden
+    >
+      {n}
+    </span>
+  )
+}
+
+// link mở thẳng trang Google Cloud kèm icon
+function ConsoleLink({ href, text }: { href: string; text: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+      {text}
+      <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+    </a>
+  )
+}
+
+// ── Card Blogger — P4 live (BB 23.4): trạng thái · dry-run · wizard OAuth · chọn blog ──
+function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: () => void }) {
+  const { toast } = useToast()
+  const [redirectUri, setRedirectUri] = useState("") // origin + /api/blogger/callback — chỉ tính được phía client
+  const [clientForm, setClientForm] = useState({ clientId: "", clientSecret: "" })
+  const [manualInput, setManualInput] = useState("") // URL chứa ?code=… hoặc code trần (chế độ desktop)
+  const [blogs, setBlogs] = useState<BloggerBlogInfo[] | null>(null)
+  // cờ busy riêng từng nút theo pattern màn
+  const [savingClient, setSavingClient] = useState(false)
+  const [connectBusy, setConnectBusy] = useState(false)
+  const [desktopBusy, setDesktopBusy] = useState(false)
+  const [exchanging, setExchanging] = useState(false)
+  const [listingBlogs, setListingBlogs] = useState(false)
+  const [connectingBlogId, setConnectingBlogId] = useState<string | null>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [savingDryRun, setSavingDryRun] = useState(false)
+  const [dryRunAsk, setDryRunAsk] = useState<null | "live" | "dry">(null) // dialog xác nhận trước khi đổi dry-run
+
+  useEffect(() => {
+    setRedirectUri(window.location.origin + "/api/blogger/callback")
+  }, [])
+
+  async function copyRedirectUri() {
+    try {
+      await navigator.clipboard.writeText(redirectUri)
+      toast({ title: "Đã sao chép", description: "Dán Redirect URI vào mục Authorized redirect URIs của Google." })
+    } catch {
+      toast({ title: "Không sao chép được", description: "Trình duyệt chặn clipboard — copy thủ công ô bên cạnh.", variant: "destructive" })
+    }
+  }
+
+  async function saveClient() {
+    setSavingClient(true)
+    try {
+      await apiPost<{ ok: boolean; hasClient: boolean }>("/api/blogger/setup", {
+        clientId: clientForm.clientId.trim(),
+        clientSecret: clientForm.clientSecret.trim(),
+      })
+      toast({ title: "Đã lưu OAuth client", description: "Bước cuối: bấm “Kết nối Google” để đồng ý consent." })
+      onReload()
+    } catch (e) {
+      toast({ title: "Không lưu được OAuth client", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingClient(false)
+    }
+  }
+
+  async function startGoogleConnect() {
+    setConnectBusy(true)
+    try {
+      const r = await api<BloggerAuthUrlResponse>(
+        `/api/blogger/auth-url?mode=web&origin=${encodeURIComponent(window.location.origin)}`,
+      )
+      window.location.href = r.url // rời app → Google consent → quay về /?blogger=ok
+    } catch (e) {
+      toast({ title: "Không tạo được liên kết Google", description: (e as Error).message, variant: "destructive" })
+      setConnectBusy(false)
+    }
+  }
+
+  async function openDesktopAuth() {
+    setDesktopBusy(true)
+    try {
+      const r = await api<BloggerAuthUrlResponse>("/api/blogger/auth-url?mode=desktop")
+      window.open(r.url, "_blank")
+    } catch (e) {
+      toast({ title: "Không mở được trang xác thực", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setDesktopBusy(false)
+    }
+  }
+
+  async function exchangeManualCode() {
+    const input = manualInput.trim()
+    if (!input) return
+    setExchanging(true)
+    try {
+      const r = await apiPost<BloggerConnectResponse>("/api/blogger/exchange-code", { input })
+      toast({ title: "Đã kết nối Google", description: r.accountEmail ? `Tài khoản: ${r.accountEmail}` : "Tiếp tục: chọn blog bên dưới." })
+      setManualInput("")
+      onReload()
+    } catch (e) {
+      toast({ title: "Trao đổi mã thất bại", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setExchanging(false)
+    }
+  }
+
+  async function listMyBlogs() {
+    setListingBlogs(true)
+    try {
+      const r = await api<{ blogs: BloggerBlogInfo[] }>("/api/blogger/blogs")
+      setBlogs(r.blogs)
+      if (r.blogs.length === 0) {
+        toast({ title: "Chưa có blog nào", description: "Tài khoản Google này chưa tạo blog — vào blogger.com tạo rồi liệt kê lại." })
+      }
+    } catch (e) {
+      toast({ title: "Không liệt kê được blog", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setListingBlogs(false)
+    }
+  }
+
+  async function pickBlog(id: string) {
+    setConnectingBlogId(id)
+    try {
+      const r = await apiPost<BloggerConnectResponse>("/api/blogger/connect", { blogId: id })
+      toast({ title: "Đã chọn blog", description: r.blogUrl })
+      setBlogs(null)
+      onReload()
+    } catch (e) {
+      toast({ title: "Không chọn được blog", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setConnectingBlogId(null)
+    }
+  }
+
+  async function disconnectBlogger() {
+    setDisconnecting(true)
+    try {
+      await apiPost<{ ok: boolean }>("/api/blogger/disconnect", {})
+      toast({ title: "Đã gỡ kết nối", description: "Refresh token đã xoá — cần consent lại để tiếp tục đăng." })
+      setBlogs(null)
+      onReload()
+    } catch (e) {
+      toast({ title: "Không gỡ được kết nối", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setDisconnecting(false)
+    }
+  }
+
+  async function applyDryRun(next: boolean) {
+    setSavingDryRun(true)
+    try {
+      await apiPut("/api/settings", { publishDryRun: next })
+      toast({
+        title: next ? "Đã bật dry-run" : "Đã BẬT đăng thật",
+        description: next
+          ? "Pipeline chỉ render outbox local, không đăng lên Blogger."
+          : "Bài được duyệt Cổng 2 sẽ tự động đăng lên thesource-x.blogspot.com thật.",
+      })
+      onReload()
+    } catch (e) {
+      toast({ title: "Không đổi được chế độ", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingDryRun(false)
+      setDryRunAsk(null)
+    }
+  }
+
+  return (
+    <SettingsCard
+      icon={Send}
+      title="Xuất bản Blogger — P4 live"
+      desc="Wizard TB tự tạo Google Cloud OAuth → chọn blog thesource-x → bài duyệt Cổng 2 tự đăng bản VN."
+    >
+      <div className="space-y-3">
+        {/* Hàng trạng thái: blogUrl · blogId · tình trạng kết nối */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="max-w-full">
+            <a href={blogger.blogUrl} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 hover:text-primary">
+              <ExternalLink className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{blogger.blogUrl}</span>
+            </a>
+          </Badge>
+          <Badge variant="outline" className="text-muted-foreground">
+            {blogger.blogId ? `ID ${blogger.blogId}` : "Chưa có blog ID"}
+          </Badge>
+          {blogger.connected ? (
+            <Badge variant="outline" className="max-w-full border-chart-2/40 bg-chart-2/10 text-chart-2">
+              <span className="truncate">Đã kết nối{blogger.accountEmail ? ` — ${blogger.accountEmail}` : ""}</span>
+            </Badge>
+          ) : blogger.hasClient ? (
+            <Badge variant="outline" className="border-chart-3/40 bg-chart-3/15 text-chart-4">Có OAuth client — chưa consent</Badge>
+          ) : (
+            <Badge variant="outline" className="text-muted-foreground">Chưa cấu hình</Badge>
+          )}
+        </div>
+
+        {/* Hàng dry-run (BB 13.7): tắt = ĐĂNG THẬT — phải qua AlertDialog xác nhận */}
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2.5">
+          <Switch
+            id="blogger-dry-run"
+            checked={blogger.dryRun}
+            disabled={savingDryRun}
+            onCheckedChange={(c) => setDryRunAsk(c ? "dry" : "live")}
+            aria-label="Dry-run: chỉ render outbox local, không đăng thật"
+          />
+          <Label htmlFor="blogger-dry-run" className="min-w-0 flex-1 text-xs leading-relaxed">
+            Dry-run (chỉ render outbox local, không đăng thật)
+          </Label>
+          <Badge
+            variant="outline"
+            className={
+              blogger.dryRun
+                ? "border-chart-3/50 bg-chart-3/15 text-chart-4"
+                : "border-chart-2/40 bg-chart-2/10 text-chart-2"
+            }
+          >
+            {blogger.dryRun ? "Dry-run ON" : "ĐĂNG THẬT"}
+          </Badge>
+        </div>
+        {blogger.dryRun && (
+          <Alert className="text-xs">
+            <AlertDescription>
+              <p>Đang dry-run — bài được duyệt Cổng 2 chỉ ghi outbox local, chưa lên Blogger. Tắt switch để bật đăng thật (BB 13.7).</p>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Chưa consent — wizard 6 bước TB tự tạo Google Cloud OAuth */}
+        {!blogger.connected && (
+          <div className="space-y-3 border-t pt-3">
+            {blogger.hasClient && (
+              <p className="text-xs font-medium text-chart-4">Đã có OAuth client — chỉ còn Bước 6 “Kết nối Google”.</p>
+            )}
+            <ol className="space-y-3">
+              {BLOGGER_LINK_STEPS.map((s, i) => (
+                <li key={s.link} className="flex items-start gap-3">
+                  <StepNum n={i + 1} />
+                  <p className="min-w-0 flex-1 text-sm leading-relaxed">
+                    {s.title}. <ConsoleLink href={s.link} text={s.linkText} />
+                  </p>
+                </li>
+              ))}
+              <li className="flex items-start gap-3">
+                <StepNum n={4} />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-sm leading-relaxed">
+                    Tạo OAuth Client ID loại <strong>Web application</strong>; dán Redirect URI dưới đây vào mục{" "}
+                    <em>Authorized redirect URIs</em>.{" "}
+                    <ConsoleLink href="https://console.cloud.google.com/apis/credentials" text="Mở trang Credentials" />
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      readOnly
+                      value={redirectUri}
+                      placeholder="…"
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="h-11 min-w-0 flex-1 font-mono text-xs"
+                      aria-label="Redirect URI cần đăng ký với Google"
+                    />
+                    <Button variant="outline" className="h-11 shrink-0" onClick={copyRedirectUri} disabled={!redirectUri}>
+                      <Copy className="size-4" aria-hidden /> Sao chép
+                    </Button>
+                  </div>
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <StepNum n={5} />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="text-sm leading-relaxed">Dán Client ID + Client Secret từ OAuth client vừa tạo:</p>
+                  <Input
+                    placeholder="Client ID — dạng xxx.apps.googleusercontent.com"
+                    value={clientForm.clientId}
+                    onChange={(e) => setClientForm((f) => ({ ...f, clientId: e.target.value }))}
+                    className="h-11 font-mono text-xs"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="Google OAuth Client ID"
+                  />
+                  <Input
+                    type="password"
+                    placeholder="Client Secret"
+                    value={clientForm.clientSecret}
+                    onChange={(e) => setClientForm((f) => ({ ...f, clientSecret: e.target.value }))}
+                    className="h-11 font-mono text-xs"
+                    autoComplete="off"
+                    aria-label="Google OAuth Client Secret"
+                  />
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={saveClient}
+                    disabled={savingClient || !clientForm.clientId.trim() || !clientForm.clientSecret.trim()}
+                  >
+                    {savingClient && <Loader2 className="size-4 animate-spin" aria-hidden />} Lưu OAuth client
+                  </Button>
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <StepNum n={6} />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-sm leading-relaxed">Kết nối Google — đồng ý consent, trang sẽ quay về đây sau khi xong:</p>
+                  <Button className="h-11" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
+                    {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối Google
+                  </Button>
+                </div>
+              </li>
+            </ol>
+
+            {/* Fallback: consent kiểu Desktop app rồi dán URL code thủ công */}
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" className="group h-11 w-full justify-start px-2 text-muted-foreground hover:text-foreground sm:w-auto">
+                  <ChevronDown className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+                  Không chuyển hướng được? Dùng chế độ Desktop app
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2 pt-1">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Tạo thêm OAuth client loại <strong>Desktop app</strong> (không cần redirect URI), bấm nút bên dưới rồi đồng ý trên trang
+                  Google. Trình duyệt sẽ rơi vào trang lỗi localhost — đó là điều mong đợi: copy nguyên URL trên thanh địa chỉ (chứa{" "}
+                  <span className="font-mono">?code=…</span>) và dán vào ô dưới.
+                </p>
+                <Button variant="outline" className="h-11" onClick={openDesktopAuth} disabled={!blogger.hasClient || desktopBusy}>
+                  {desktopBusy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                  <Monitor className="size-4" aria-hidden /> Mở trang xác thực (Desktop)
+                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    placeholder="Dán nguyên URL chứa ?code=… hoặc code trần"
+                    value={manualInput}
+                    onChange={(e) => setManualInput(e.target.value)}
+                    className="h-11 min-w-0 flex-1 font-mono text-xs"
+                    aria-label="URL hoặc mã authorization lấy từ trang lỗi localhost"
+                  />
+                  <Button className="h-11 shrink-0" onClick={exchangeManualCode} disabled={exchanging || !manualInput.trim()}>
+                    {exchanging && <Loader2 className="size-4 animate-spin" aria-hidden />} Trao đổi mã
+                  </Button>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          </div>
+        )}
+
+        {/* Đã consent nhưng chưa live-ready — chọn blog đích */}
+        {blogger.connected && !blogger.liveReady && (
+          <div className="space-y-3 border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              Google đã consent — chọn blog đích để pipeline đăng bản VN (live-ready cần đủ: blog ID + dry-run tắt).
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button className="h-11" onClick={listMyBlogs} disabled={listingBlogs}>
+                {listingBlogs && <Loader2 className="size-4 animate-spin" aria-hidden />} Liệt kê blog của tôi
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11 text-destructive hover:text-destructive"
+                onClick={disconnectBlogger}
+                disabled={disconnecting}
+              >
+                {disconnecting && <Loader2 className="size-4 animate-spin" aria-hidden />} Gỡ kết nối
+              </Button>
+            </div>
+            {blogs && blogs.length === 0 && (
+              <p className="text-xs text-muted-foreground">Tài khoản Google này chưa có blog nào — tạo ở blogger.com rồi liệt kê lại.</p>
+            )}
+            {blogs && blogs.length > 0 && (
+              <ul className="space-y-2">
+                {blogs.map((b) => {
+                  const isSource = b.url.toLowerCase().includes("thesource-x")
+                  return (
+                    <li key={b.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium truncate">{b.name}</div>
+                        <div className="text-[11px] text-muted-foreground truncate">
+                          {b.url}
+                          {typeof b.postsCount === "number" ? ` · ${fmtNumber(b.postsCount)} bài` : ""}
+                        </div>
+                      </div>
+                      <Button
+                        variant={isSource ? "default" : "outline"}
+                        className="h-11 shrink-0"
+                        onClick={() => pickBlog(b.id)}
+                        disabled={connectingBlogId !== null}
+                        aria-label={`Dùng blog ${b.name} (${b.url})`}
+                      >
+                        {connectingBlogId === b.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                        Dùng blog này
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* live-ready — pipeline đăng thật */}
+        {blogger.liveReady && (
+          <Alert className="border-chart-2/40 bg-chart-2/10">
+            <AlertDescription className="text-chart-2">
+              <p className="text-sm font-medium">✅ Sẵn sàng đăng thật: TB duyệt Cổng 2 → pipeline tự dịch VN + đăng Blogger ngay.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 h-11 bg-transparent text-destructive hover:text-destructive"
+                onClick={disconnectBlogger}
+                disabled={disconnecting}
+              >
+                {disconnecting && <Loader2 className="size-4 animate-spin" aria-hidden />} Gỡ kết nối
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* AlertDialog xác nhận đổi dry-run — tắt dry-run là hành vi nguy hiểm (BB 13.7) */}
+        <AlertDialog open={dryRunAsk !== null} onOpenChange={(o) => { if (!o) setDryRunAsk(null) }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{dryRunAsk === "live" ? "Bật ĐĂNG THẬT lên Blogger?" : "Bật lại dry-run?"}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {dryRunAsk === "live"
+                  ? "Bài được duyệt Cổng 2 sẽ tự động đăng lên thesource-x.blogspot.com thật. Chỉ xác nhận khi đã kết nối đúng blog."
+                  : "Pipeline sẽ chỉ render outbox local, không đăng thật — an toàn để thử nghiệm."}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Huỷ</AlertDialogCancel>
+              <AlertDialogAction
+                className={dryRunAsk === "live" ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
+                onClick={() => void applyDryRun(dryRunAsk === "live" ? false : true)}
+              >
+                Xác nhận
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </SettingsCard>
+  )
+}
+
+// ── Màn chính ─────────────────────────────────────────────────────────────
+export function SettingsScreen() {
+  const { toast } = useToast()
+  const [data, setData] = useState<SettingsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  // form rubric + style guide
+  const [rubricWeights, setRubricWeights] = useState<Record<string, number> | null>(null)
+  const [styleMd, setStyleMd] = useState("")
+  const [savingRubric, setSavingRubric] = useState(false)
+  const [savingStyle, setSavingStyle] = useState(false)
+
+  // công cụ thử truy vấn
+  const [searchQ, setSearchQ] = useState("")
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [searchResults, setSearchResults] = useState<SearchResponse | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    api<SettingsResponse>("/api/settings")
+      .then((r) => {
+        if (!cancelled) {
+          setData(r)
+          setError(null)
+          setRubricWeights(Object.fromEntries(r.rubric.map((c) => [c.key, c.weight])))
+          setStyleMd(r.styleGuide?.contentMd ?? "")
+        }
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
+
+  const rubricTotal = useMemo(
+    () => Object.values(rubricWeights ?? {}).reduce((a, b) => a + b, 0),
+    [rubricWeights],
+  )
+  const rubricDirty = useMemo(() => {
+    if (!rubricWeights || !data) return false
+    return data.rubric.some((c) => (rubricWeights[c.key] ?? 0) !== c.weight)
+  }, [rubricWeights, data])
+  const styleDirty = !!data?.styleGuide && styleMd !== data.styleGuide.contentMd
+
+  async function saveRubric() {
+    if (!rubricWeights || rubricTotal !== 10) return
+    setSavingRubric(true)
+    try {
+      await apiPut("/api/settings", { rubricWeights })
+      toast({ title: "Đã lưu trọng số rubric", description: "Tổng 10 điểm — chuẩn chấm Cổng 2." })
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      toast({ title: "Không lưu được rubric", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingRubric(false)
+    }
+  }
+
+  async function saveStyle() {
+    if (!styleMd.trim()) return
+    setSavingStyle(true)
+    try {
+      await apiPut("/api/settings", { styleGuideMd: styleMd })
+      toast({ title: "Đã lưu style guide", description: "Phiên bản mới ghi vào trí nhớ thủ tục (BB 4.10)." })
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      toast({ title: "Không lưu được style guide", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingStyle(false)
+    }
+  }
+
+  async function runSearch() {
+    const q = searchQ.trim()
+    if (!q) return
+    setSearchLoading(true)
+    try {
+      const r = await api<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}&k=6`)
+      setSearchResults(r)
+    } catch (e) {
+      toast({ title: "Truy vấn lỗi", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSearchLoading(false)
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-6xl">
+        <Alert variant="destructive">
+          <AlertTitle>Không tải được cài đặt</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
+            >
+              <RotateCcw className="size-4" aria-hidden /> Thử lại
+            </button>
+          </AlertDescription>
+        </Alert>
+      </div>
+    )
+  }
+
+  if (loading || !data || !rubricWeights) {
+    return (
+      <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-6" aria-label="Đang tải cài đặt">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <Card key={i} className="p-4 md:p-6 gap-4">
+            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-32 w-full" />
+          </Card>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-6 items-start">
+      {/* ── Cột trái: khoá API · model embed · lịch cron ── */}
+      <div className="space-y-4 md:space-y-6">
+        <SettingsCard icon={KeyRound} title="Khoá API (sandbox secrets)" desc="Tình trạng cấu hình — giá trị thật chỉ nằm trong env sandbox, không hiển thị.">
+          <ul className="space-y-2">
+            {KEY_ROWS.map((row) => {
+              const ok = data.keys[row.key]
+              return (
+                <li key={row.key} className="flex items-center gap-3 rounded-lg border p-2.5">
+                  <span
+                    className={
+                      ok
+                        ? "mt-0.5 size-2.5 shrink-0 rounded-full bg-chart-2"
+                        : "mt-0.5 size-2.5 shrink-0 rounded-full bg-muted-foreground/30"
+                    }
+                    role="img"
+                    aria-label={ok ? "Đã cấu hình" : "Chưa cấu hình"}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{row.name}</div>
+                    <div className="text-[11px] text-muted-foreground truncate">
+                      {row.desc} — <span className="font-mono">{row.env}</span>
+                    </div>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={ok ? "border-chart-2/40 bg-chart-2/10 text-chart-2" : "text-muted-foreground"}
+                  >
+                    {ok ? "Sẵn sàng" : "Chưa có"}
+                  </Badge>
+                </li>
+              )
+            })}
+          </ul>
+          <Alert className="mt-3 text-xs">
+            <AlertDescription>
+              <p>Khoá chỉ nằm trong env sandbox — không vào DB, không vào repo (BB 3.11). OpenAlex BẮT BUỘC từ 02/2026 (không key: 100 credits/ngày chia IP dùng chung — đã cạn) — nạp vào <span className="font-mono">.env OPENALEX_API_KEY</span>. Medium/Google cấp theo pha P4.</p>
+            </AlertDescription>
+          </Alert>
+        </SettingsCard>
+
+        <SettingsCard icon={Boxes} title="Model embed — swap-provider" desc="Một model duy nhất cho toàn kho ở MVP; đổi model đồng nghĩa re-embed toàn kho.">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5">
+              <Badge className="bg-primary text-primary-foreground">{data.embed.provider}</Badge>
+              <span className="font-mono text-sm">{data.embed.model}</span>
+              <span className="text-xs text-muted-foreground">· {fmtNumber(data.embed.dim)} chiều</span>
+            </div>
+            <ul className="space-y-1.5">
+              {data.embed.providers.map((pr) => (
+                <li key={pr.key} className="flex items-center justify-between gap-2 rounded-lg border p-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium">{pr.label}</div>
+                    <div className="font-mono text-[11px] text-muted-foreground">{pr.key}</div>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={pr.available ? "border-chart-2/40 bg-chart-2/10 text-chart-2" : "text-muted-foreground"}
+                  >
+                    {pr.available ? "Sẵn sàng" : "Chưa có key"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-muted-foreground">1 model duy nhất cho toàn kho ở MVP (17.1 A1) — đổi model = re-embed toàn kho.</p>
+
+            <div className="space-y-2 border-t pt-3">
+              <Label htmlFor="emb-q" className="text-xs text-muted-foreground">Thử truy vấn 2 tầng</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="emb-q"
+                  placeholder="Thử: algorithmic fairness hiring…"
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") runSearch()
+                  }}
+                  aria-label="Truy vấn thử trên kho embedding"
+                />
+                <Button className="h-11 shrink-0" onClick={runSearch} disabled={searchLoading || !searchQ.trim()}>
+                  {searchLoading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Search className="size-4" aria-hidden />}
+                  Tìm
+                </Button>
+              </div>
+              {searchResults && (
+                <div className="space-y-1.5 rounded-lg border p-2.5">
+                  {searchResults.results.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Không tìm thấy node nào khớp truy vấn.</p>
+                  ) : (
+                    searchResults.results.map((r, i) => (
+                      <div key={i} className="flex items-center gap-2 px-1 py-0.5">
+                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums w-4 shrink-0">{i + 1}.</span>
+                        <span className="text-xs line-clamp-1 flex-1 min-w-0">{r.label}</span>
+                        <Badge variant="outline" className="text-[10px]">{r.kind}</Badge>
+                        {r.domain && <DomainBadge domain={r.domain} className="text-[10px]" />}
+                        <span className="text-[11px] tabular-nums text-muted-foreground shrink-0">{r.score.toFixed(3)}</span>
+                      </div>
+                    ))
+                  )}
+                  <p className="border-t pt-1.5 text-[11px] text-muted-foreground">
+                    {searchResults.provider} · {searchResults.model} · {fmtNumber(searchResults.dim)} chiều
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard icon={AlarmClock} title="Lịch cron 8 lượt (giờ VN)" desc="Mỗi lượt wake-up chạy pha tương ứng — idempotent, tiếp nối từ điểm dừng.">
+          <div className="space-y-3">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-xs text-muted-foreground w-24">Giờ VN</TableHead>
+                  <TableHead className="text-xs text-muted-foreground w-32">Pha</TableHead>
+                  <TableHead className="text-xs text-muted-foreground">Việc cần làm</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.cron.map((c, i) => (
+                  <TableRow key={i}>
+                    <TableCell>
+                      <Badge variant="outline" className="border-primary/40 text-primary font-mono">{c.timeVN}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-mono text-xs font-medium">{c.phase}</span>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      <span className="text-xs text-muted-foreground">{c.desc}</span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <p className="text-[11px] text-muted-foreground">Đã đăng ký qua Z.ai cron — mỗi lượt wake-up chạy pha tương ứng, idempotent, tiếp nối từ điểm dừng (BB mục 11).</p>
+          </div>
+        </SettingsCard>
+      </div>
+
+      {/* ── Cột phải: Blogger P4 live · rubric · style guide · truy vấn ingest ── */}
+      <div className="space-y-4 md:space-y-6">
+        {data.blogger ? (
+          <BloggerCard blogger={data.blogger} onReload={() => setReloadKey((k) => k + 1)} />
+        ) : null}
+
+        <SettingsCard icon={Scale} title="Rubric Ban biên tập" desc="7 tiêu chí chấm mù — tổng trọng số phải bằng 10.">
+          <div className="space-y-3">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-xs text-muted-foreground">Tiêu chí</TableHead>
+                  <TableHead className="text-xs text-muted-foreground w-24 text-right">Trọng số</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.rubric.map((c) => (
+                  <TableRow key={c.key}>
+                    <TableCell className="whitespace-normal">
+                      <div className="text-sm font-medium">{c.title}</div>
+                      <div className="text-xs text-muted-foreground">{c.desc}</div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={rubricWeights[c.key] ?? 1}
+                        onChange={(e) => {
+                          const n = parseInt(e.target.value, 10)
+                          const v = Number.isFinite(n) ? Math.min(5, Math.max(1, n)) : 1
+                          setRubricWeights((w) => ({ ...(w ?? {}), [c.key]: v }))
+                        }}
+                        className="w-16 h-11 text-center tabular-nums"
+                        disabled={savingRubric}
+                        aria-label={`Trọng số tiêu chí ${c.title}`}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium">Tổng:</span>
+                <span className="text-lg font-bold tabular-nums">{rubricTotal}</span>
+                {rubricTotal === 10 ? (
+                  <Badge variant="outline" className="border-chart-2/40 bg-chart-2/10 text-chart-2">Đúng chuẩn 10 điểm</Badge>
+                ) : (
+                  <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive">Tổng phải bằng 10</Badge>
+                )}
+              </div>
+              <Button className="h-11" onClick={saveRubric} disabled={rubricTotal !== 10 || !rubricDirty || savingRubric}>
+                {savingRubric && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                Lưu trọng số
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">≥7/10 mới lên Cổng 2; hiệu chỉnh theo phán quyết TB là 1 trong 7 hình thức học (BB 6).</p>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard icon={BookMarked} title="Style guide" desc="Bộ chuẩn giọng/định dạng — trí nhớ thủ tục của toàn viện.">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="style-md" className="text-xs text-muted-foreground">Nội dung style guide (markdown)</Label>
+              <span className="text-[11px] text-muted-foreground">
+                Phiên bản {data.styleGuide ? data.styleGuide.version : "—"}
+                {data.styleGuide ? ` · cập nhật ${relTime(data.styleGuide.updatedAt)}` : ""}
+              </span>
+            </div>
+            <Textarea
+              id="style-md"
+              className="min-h-[220px] font-mono text-sm thin-scroll"
+              value={styleMd}
+              onChange={(e) => setStyleMd(e.target.value)}
+              disabled={savingStyle}
+              aria-label="Nội dung style guide"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] text-muted-foreground">Mỗi lần lưu tạo version mới (procedural memory — BB 4.10).</p>
+              <Button className="h-11 shrink-0" onClick={saveStyle} disabled={!styleDirty || savingStyle}>
+                {savingStyle && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                Lưu phiên bản mới
+              </Button>
+            </div>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard icon={Database} title="Truy vấn ingest (kho tri thức)" desc="INGEST 05:30 mỗi ngày — chuỗi fallback OpenAlex → Crossref → arXiv (BB 19).">
+          <div className="space-y-3">
+            <div className="max-h-96 overflow-y-auto thin-scroll rounded-lg border">
+              <Table>
+                <TableHeader className="sticky top-0 z-10 bg-card">
+                  <TableRow>
+                    <TableHead className="text-xs text-muted-foreground">Khối</TableHead>
+                    <TableHead className="text-xs text-muted-foreground">Truy vấn</TableHead>
+                    <TableHead className="text-xs text-muted-foreground">Nguồn</TableHead>
+                    <TableHead className="text-xs text-muted-foreground">Bật</TableHead>
+                    <TableHead className="text-xs text-muted-foreground">Chạy cuối</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.ingestQueries.map((q) => (
+                    <TableRow key={q.id}>
+                      <TableCell><DomainBadge domain={q.domain} className="text-[10px]" /></TableCell>
+                      <TableCell className="max-w-[220px] whitespace-normal">
+                        <span className="font-mono text-[11px]">{q.query}</span>
+                      </TableCell>
+                      <TableCell><Badge variant="outline" className="text-[10px] uppercase">{q.source}</Badge></TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={q.enabled}
+                          disabled
+                          aria-label={`Truy vấn khối ${q.domain} — ${q.enabled ? "đang bật" : "đang tắt"} (chỉ đọc)`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-[11px] text-muted-foreground">{relTime(q.lastRunAt)}</span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border p-2.5 text-xs">
+              <span><span className="font-semibold">Nguồn</span> {fmtNumber(data.stats.sources)}</span>
+              <span><span className="font-semibold">Node</span> {fmtNumber(data.stats.nodes)}</span>
+              <span><span className="font-semibold">Cạnh</span> {fmtNumber(data.stats.edges)}</span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span className="size-2 rounded-full bg-chart-2" aria-hidden />
+                Máy dò rút hồi hoạt động — các nguồn bị rút hồi tự động cấm trích dẫn
+              </span>
+            </div>
+          </div>
+        </SettingsCard>
+      </div>
+    </div>
+  )
+}

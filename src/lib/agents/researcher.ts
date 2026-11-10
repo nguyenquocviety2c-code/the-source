@@ -1,0 +1,104 @@
+// AGENT RESEARCHER (BB 5.1) — retrieval nguồn thật 2 tầng LightRAG (BB 21.5):
+//  vector top-k (RPC/cosine) → mở rộng 1 hop đồ thị → dàn ý trích dẫn (outline)
+// Dữ liệu đọc từ GraphRAG ngay trong DB — KHÔNG bịa nguồn.
+import { db } from "../db"
+import { vectorTopK, expandHops } from "../graph"
+import { logAgentRun, llmJson } from "./llm"
+
+export type RetrievedSource = {
+  sourceId: string
+  nodeId: string
+  title: string
+  doi: string | null
+  venue: string | null
+  pubDate: Date | null
+  abstract: string | null
+  trust: number
+  score: number
+}
+
+export async function collectSources(project: {
+  id: string
+  code: string
+  researchQuestions: unknown
+}): Promise<RetrievedSource[]> {
+  const questions = (project.researchQuestions as { q: string }[]) || []
+  const seen = new Map<string, RetrievedSource>()
+
+  for (const rq of questions) {
+    // tầng cục bộ LightRAG: vector top-k → mở rộng 1 hop (k=6, hop=1 — BB 22.1)
+    const top = await vectorTopK(rq.q, 6, { kind: "paper" })
+    const hopIds = await expandHops(top.map((t) => t.id), 1)
+    const nodes = await db.graphNode.findMany({
+      where: { id: { in: [...hopIds] }, kind: "paper" },
+      take: 40,
+    })
+    const nodeById = new Map(nodes.map((n) => [n.id, n]))
+    const topScores = new Map(top.map((t) => [t.id, t.score]))
+    for (const t of top) {
+      const n = nodeById.get(t.id)
+      if (!n) continue
+      const sid = (n.props as Record<string, unknown> | null)?.sourceId as string | undefined
+      if (!sid) continue // stub node không có nguồn thật
+      const src = await db.source.findUnique({ where: { id: sid } })
+      if (!src || src.retracted) continue
+      if ((src.trustScore ?? 0) < 0.5) continue // min trust 0.5 (BB 22.1)
+      const key = src.id
+      if (!seen.has(key)) {
+        seen.set(key, {
+          sourceId: src.id,
+          nodeId: n.id,
+          title: src.title,
+          doi: src.doi,
+          venue: src.venue,
+          pubDate: src.pubDate,
+          abstract: src.abstract,
+          trust: src.trustScore ?? 0.5,
+          score: topScores.get(t.id) ?? 0.05,
+        })
+      }
+    }
+  }
+  const list = [...seen.values()].sort((a, b) => b.trust + b.score - (a.trust + a.score))
+  return list.slice(0, 8) // 8 nguồn lõi (BB 22.1)
+}
+
+export type Outline = {
+  thesis: string
+  sections: { heading: string; points: string[]; sourceRefs: number[] }[]
+}
+
+export async function makeOutline(project: {
+  id: string
+  researchQuestions: unknown
+  productType: string
+}, sources: RetrievedSource[]): Promise<Outline> {
+  const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
+  const out = await llmJson<Outline>({
+    projectId: project.id,
+    jsonMode: true,
+    messages: [
+      {
+        role: "assistant",
+        content:
+          "Bạn là RESEARCHER của The Source. Nhiệm vụ: dựng dàn ý bài viết nghiên cứu POPULAR SCIENCE CHUẨN — mỗi luận điểm gắn nguồn số [n] thật ở trên, không thêm nguồn ngoài. " +
+          'Trả JSON: {"thesis": "luận điểm 1 câu", "sections": [{"heading": "...", "points": ["..."], "sourceRefs": [1,2]}]}. 5–7 sections.',
+      },
+      {
+        role: "user",
+        content:
+          `Câu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\nLoại sản phẩm: ${project.productType}\n\nNguồn đã kiểm (trust ≥ 0.5, không rút hồi):\n${sourceList}`,
+      },
+    ],
+  })
+  return out
+}
+
+export async function logResearch(projectId: string, summary: string): Promise<string> {
+  return logAgentRun({
+    agentRole: "researcher",
+    action: "collect_and_outline",
+    projectId,
+    resultSummary: summary,
+  })
+}
