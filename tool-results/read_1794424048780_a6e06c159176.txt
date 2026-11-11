@@ -1,0 +1,879 @@
+     1→"use client"
+     2→// MÀN: Bảng điều khiển — "Hôm nay" (BB 9.2): TB mở dashboard buổi sáng, đi nhanh vào việc.
+     3→// Thẻ số nhanh · việc cần làm · pipeline step machine · chạy pha tay · nguồn mới nổi · lượt xem + hoạt động agent.
+     4→import { useEffect, useState } from "react"
+     5→import { useTheme } from "next-themes"
+     6→import {
+     7→  CartesianGrid,
+     8→  Line,
+     9→  LineChart,
+    10→  ResponsiveContainer,
+    11→  Tooltip as ChartTooltip,
+    12→  XAxis,
+    13→  YAxis,
+    14→} from "recharts"
+    15→import { useAppStore, type TabId } from "@/lib/store"
+    16→import { apiPost } from "@/lib/api-client"
+    17→import { useToast } from "@/hooks/use-toast"
+    18→import { StatusBadge } from "@/components/app/badges"
+    19→import { fmtDateTimeVN, fmtNumber, relTime } from "@/components/app/format"
+    20→import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+    21→import { Badge } from "@/components/ui/badge"
+    22→import { Button } from "@/components/ui/button"
+    23→import { ScrollArea } from "@/components/ui/scroll-area"
+    24→import { Separator } from "@/components/ui/separator"
+    25→import { Skeleton } from "@/components/ui/skeleton"
+    26→import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+    27→import {
+    28→  Activity,
+    29→  BookOpen,
+    30→  Bot,
+    31→  CheckCircle2,
+    32→  ChevronRight,
+    33→  Circle,
+    34→  ClipboardCheck,
+    35→  Cloud,
+    36→  Compass,
+    37→  Cpu,
+    38→  Database,
+    39→  Eye,
+    40→  ExternalLink,
+    41→  FileText,
+    42→  FlaskConical,
+    43→  Image,
+    44→  Info,
+    45→  Languages,
+    46→  ListChecks,
+    47→  LoaderCircle,
+    48→  MoonStar,
+    49→  Network,
+    50→  Newspaper,
+    51→  PenLine,
+    52→  Play,
+    53→  Rss,
+    54→  Scale,
+    55→  Search,
+    56→  Send,
+    57→  Server,
+    58→  ShieldCheck,
+    59→  XCircle,
+    60→} from "lucide-react"
+    61→import { cn } from "@/lib/utils"
+    62→import type { JobDTO, OverviewResponse, PlatformEntry, PlatformStatus, PlatformsResponse } from "@/lib/types"
+    63→
+    64→// ─────────────────────────────────────────────────────────────────────────────
+    65→// Hằng số nhãn/icon dùng chung trong màn
+    66→// ─────────────────────────────────────────────────────────────────────────────
+    67→
+    68→type IconType = React.ComponentType<{ className?: string }>
+    69→
+    70→const PHASE_META: Record<string, { label: string; icon: IconType }> = {
+    71→  ingest: { label: "Ingest", icon: Database },
+    72→  scout: { label: "Scout", icon: Compass },
+    73→  research: { label: "Research", icon: FlaskConical },
+    74→  review: { label: "Review", icon: Eye },
+    75→  publish: { label: "Publish", icon: Send },
+    76→  consolidate: { label: "Consolidate", icon: MoonStar },
+    77→}
+    78→
+    79→const PHASES: { key: string; short: string; label: string; icon: IconType; desc: string }[] = [
+    80→  { key: "ingest", short: "INGEST", label: "Ingest", icon: Database, desc: "Nạp nguồn mới theo các truy vấn OpenAlex" },
+    81→  { key: "scout", short: "SCOUT", label: "Scout", icon: Compass, desc: "Đề xuất charter đề tài từ kho nguồn" },
+    82→  { key: "research", short: "RESEARCH", label: "Research", icon: FlaskConical, desc: "Viết bài theo charter (có thể 30–90 giây)" },
+    83→  { key: "review", short: "REVIEW", label: "Review", icon: Eye, desc: "Hội đồng R1/R2/R3 chấm mù (có thể 30–90 giây)" },
+    84→  { key: "publish", short: "PUBLISH", label: "Publish", icon: Send, desc: "Dịch VN + lên kế hoạch Medium/Blogger (có thể 30–90 giây)" },
+    85→  { key: "consolidate", short: "CONSOLIDATE", label: "Consolidate", icon: MoonStar, desc: "Tổng hợp đêm: rà nguồn rút hồi + bộ nhớ" },
+    86→]
+    87→
+    88→const STEP_ICON: Record<string, IconType> = {
+    89→  done: CheckCircle2,
+    90→  failed: XCircle,
+    91→  running: LoaderCircle,
+    92→  skipped: Circle,
+    93→  pending: Circle,
+    94→  queued: Circle,
+    95→}
+    96→const STEP_TONE: Record<string, string> = {
+    97→  done: "text-chart-2",
+    98→  failed: "text-destructive",
+    99→  running: "text-chart-4",
+   100→  skipped: "text-muted-foreground/50",
+   101→  pending: "text-muted-foreground/50",
+   102→  queued: "text-muted-foreground/50",
+   103→}
+   104→
+   105→const AGENT_ICON: Record<string, IconType> = {
+   106→  scout: Compass,
+   107→  writer: PenLine,
+   108→  r1: Scale,
+   109→  r2: Scale,
+   110→  r3: Scale,
+   111→  translator: Languages,
+   112→  publisher: Send,
+   113→  consolidator: MoonStar,
+   114→  lead: Compass,
+   115→  researcher: Search,
+   116→  fact_checker: ShieldCheck,
+   117→}
+   118→
+   119→const SOURCE_KIND_LABELS: Record<string, string> = {
+   120→  paper: "Bài báo",
+   121→  dataset: "Dữ liệu",
+   122→  report: "Báo cáo",
+   123→  thesis: "Luận án",
+   124→  news: "Tin",
+   125→  preprint: "Bản thảo trước",
+   126→}
+   127→
+   128→const SUMMARY_LABELS: Record<string, string> = {
+   129→  newSources: "nguồn mới",
+   130→  newNodes: "node mới",
+   131→  newEdges: "cạnh mới",
+   132→  totalFetched: "kết quả gọi về",
+   133→  revivedSteps: "step phục hồi",
+   134→  proposed: "charter đề xuất",
+   135→  inserted: "charter ghi",
+   136→  processed: "bài xử lý",
+   137→  reviewed: "bài chấm",
+   138→  published: "kết quả publish",
+   139→  scheduled: "lượt lên lịch",
+   140→  avg: "điểm TB",
+   141→  claims: "claim",
+   142→  wordCount: "từ",
+   143→  checked: "nguồn rà",
+   144→  retractedFound: "rút hồi mới",
+   145→  runs: "lượt chạy",
+   146→  themes: "theme",
+   147→  sources: "nguồn",
+   148→  nodes: "node",
+   149→  edges: "cạnh",
+   150→  articles: "bài",
+   151→  recheck: "rà nguồn",
+   152→  memory: "bộ nhớ",
+   153→  stats: "kho",
+   154→}
+   155→
+   156→// ─────────────────────────────────────────────────────────────────────────────
+   157→// Helper
+   158→// ─────────────────────────────────────────────────────────────────────────────
+   159→
+   160→type PhaseRunResult = { jobId: string; phase: string; summary: Record<string, unknown> }
+   161→
+   162→// Rút gọn JSON summary của pha thành câu tiếng Việt — không dump JSON thô
+   163→function fmtPhaseSummary(summary: Record<string, unknown>): string {
+   164→  const parts: string[] = []
+   165→  for (const [key, val] of Object.entries(summary)) {
+   166→    if (val == null) continue
+   167→    const label = SUMMARY_LABELS[key]
+   168→    if (typeof val === "number") {
+   169→      if (label) parts.push(`${label}: ${fmtNumber(val)}`)
+   170→    } else if (Array.isArray(val)) {
+   171→      if (label) parts.push(`${label}: ${val.length}`)
+   172→    } else if (typeof val === "object") {
+   173→      if (!label) continue
+   174→      const subs: string[] = []
+   175→      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+   176→        if (typeof v === "number" && SUMMARY_LABELS[k] && subs.length < 3) {
+   177→          subs.push(`${fmtNumber(v)} ${SUMMARY_LABELS[k]}`)
+   178→        }
+   179→      }
+   180→      if (subs.length > 0) parts.push(`${label} — ${subs.join(" · ")}`)
+   181→    }
+   182→  }
+   183→  return parts.length > 0 ? parts.join(" · ") : "Hoàn tất, không có số liệu thay đổi"
+   184→}
+   185→
+   186→// Tên step ngắn: lấy đoạn sau dấu ":" cuối ("ingest:social:truy vấn…" → "truy vấn…")
+   187→function stepShort(name: string): string {
+   188→  const parts = name.split(":")
+   189→  return parts[parts.length - 1] || name
+   190→}
+   191→
+   192→// Đọc màu chart token theo theme hiện hành (recharts cần giá trị màu cụ thể)
+   193→function useChartToken(tokenName: string, fallback: string): string {
+   194→  const { resolvedTheme } = useTheme()
+   195→  const [color, setColor] = useState(fallback)
+   196→  useEffect(() => {
+   197→    let cancelled = false
+   198→    // đọc style qua rAF callback — tránh setState đồng bộ trong effect (cascading render)
+   199→    const raf = requestAnimationFrame(() => {
+   200→      const raw = getComputedStyle(document.documentElement).getPropertyValue(tokenName).trim()
+   201→      if (!cancelled && raw) setColor(raw)
+   202→    })
+   203→    return () => {
+   204→      cancelled = true
+   205→      cancelAnimationFrame(raf)
+   206→    }
+   207→  }, [tokenName, resolvedTheme])
+   208→  return color
+   209→}
+   210→
+   211→function AgentIcon({ role, className }: { role: string; className?: string }) {
+   212→  const Icon = AGENT_ICON[role] ?? Bot
+   213→  return <Icon className={className} aria-hidden />
+   214→}
+   215→
+   216→// ─────────────────────────────────────────────────────────────────────────────
+   217→// MÀN CHÍNH
+   218→// ─────────────────────────────────────────────────────────────────────────────
+   219→
+   220→export function DashboardScreen() {
+   221→  const { overview, refreshOverview, setTab } = useAppStore()
+   222→  const { toast } = useToast()
+   223→  const [busyPhase, setBusyPhase] = useState<string | null>(null)
+   224→  const chartColor = useChartToken("--chart-1", "#1a6f63")
+   225→
+   226→  async function runPhaseNow(phase: string) {
+   227→    const meta = PHASES.find((p) => p.key === phase)
+   228→    setBusyPhase(phase)
+   229→    try {
+   230→      const res = await apiPost<PhaseRunResult>("/api/pipeline", { phase })
+   231→      toast({
+   232→        title: `Pha ${meta?.label ?? phase} xong`,
+   233→        description: fmtPhaseSummary(res.summary ?? {}),
+   234→      })
+   235→    } catch (e) {
+   236→      toast({
+   237→        title: `Pha ${meta?.label ?? phase} lỗi`,
+   238→        description: (e as Error).message,
+   239→        variant: "destructive",
+   240→      })
+   241→    } finally {
+   242→      setBusyPhase(null)
+   243→      void refreshOverview()
+   244→    }
+   245→  }
+   246→
+   247→  if (!overview) return <DashboardSkeleton />
+   248→  const ov = overview satisfies OverviewResponse
+   249→
+   250→  const go = (t: TabId) => () => setTab(t)
+   251→  const byStatus = ov.articles.byStatus ?? {}
+   252→
+   253→  const activeJobs = ov.pipeline.activeJobs
+   254→  const todos: { icon: IconType; text: string; onClick?: () => void; spin?: boolean }[] = []
+   255→  if (ov.gates.gate1 > 0) {
+   256→    todos.push({ icon: ClipboardCheck, text: `Duyệt ${ov.gates.gate1} charter đề tài (Cổng 1)`, onClick: go("queue") })
+   257→  }
+   258→  if (ov.gates.gate2 > 0) {
+   259→    todos.push({ icon: Newspaper, text: `Duyệt ${ov.gates.gate2} bài đã chấm (Cổng 2)`, onClick: go("queue") })
+   260→  }
+   261→  if (activeJobs.length > 0) {
+   262→    todos.push({
+   263→      icon: LoaderCircle,
+   264→      spin: true,
+   265→      text: `Pipeline đang chạy: ${activeJobs.map((j) => PHASE_META[j.jobType]?.label ?? j.jobType).join(", ")}`,
+   266→    })
+   267→  }
+   268→
+   269→  return (
+   270→    <div className="max-w-6xl mx-auto w-full space-y-6">
+   271→      <p className="text-xs text-muted-foreground">
+   272→        Dữ liệu cập nhật {fmtDateTimeVN(ov.today)} · tự làm mới mỗi 60 giây
+   273→      </p>
+   274→
+   275→      {/* ── 1. Hàng thẻ số nhanh ─────────────────────────────────────────── */}
+   276→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-6">
+   277→        <StatCard label="Chờ Cổng 1" value={ov.gates.gate1} icon={ClipboardCheck} sub="Charter đề tài" onClick={go("queue")} />
+   278→        <StatCard label="Chờ Cổng 2" value={ov.gates.gate2} icon={Newspaper} sub="Bài đã chấm mù" onClick={go("queue")} />
+   279→        <StatCard
+   280→          label="Chờ Cổng 3"
+   281→          value={ov.gates.gate3}
+   282→          icon={BookOpen}
+   283→          sub="Sách — Phase 2"
+   284→          onClick={go("queue")}
+   285→          title="Cổng 3 (Sách) thuộc Phase 2 — hiện luôn trống"
+   286→        />
+   287→        <StatCard
+   288→          label="Nguồn"
+   289→          value={fmtNumber(ov.sources.total)}
+   290→          icon={Database}
+   291→          sub={`+${fmtNumber(ov.sources.newLast7d)} trong 7 ngày`}
+   292→          onClick={go("library")}
+   293→        />
+   294→        <StatCard
+   295→          label="Bài viết"
+   296→          value={fmtNumber(ov.articles.total)}
+   297→          icon={FileText}
+   298→          sub={`${fmtNumber(byStatus.published ?? 0)} đăng · ${fmtNumber(byStatus.scheduled ?? 0)} lịch · ${fmtNumber(byStatus.pending_gate2 ?? 0)} chờ C2`}
+   299→          onClick={go("queue")}
+   300→        />
+   301→        <StatCard
+   302→          label="Lượt xem 7 ngày"
+   303→          value={fmtNumber(ov.metrics.views7d)}
+   304→          icon={Eye}
+   305→          sub={`${fmtNumber(ov.metrics.reads7d)} đọc · ${fmtNumber(ov.metrics.engagements7d)} tương tác`}
+   306→          onClick={go("schedule")}
+   307→        />
+   308→      </div>
+   309→
+   310→      {/* ── 1.5. Nguồn thông tin + Nền tảng đăng bài + Hạ tầng dữ liệu ─────── */}
+   311→      <PlatformsGrid />
+   312→
+   313→      {/* ── 2 + 3. Việc cần làm + Pipeline (step machine) ─────────────────── */}
+   314→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+   315→        <Card>
+   316→          <CardHeader>
+   317→            <CardTitle className="flex items-center gap-2 text-base">
+   318→              <ListChecks className="size-4 text-primary" aria-hidden />
+   319→              Việc cần làm hôm nay
+   320→            </CardTitle>
+   321→            <CardDescription>Danh sách sinh từ dữ liệu pipeline và 3 cổng duyệt</CardDescription>
+   322→          </CardHeader>
+   323→          <CardContent>
+   324→            {todos.length === 0 ? (
+   325→              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+   326→                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-chart-2" aria-hidden />
+   327→                Không có việc chờ — pipeline 6 mốc cron tự chạy theo lịch giờ VN.
+   328→              </p>
+   329→            ) : (
+   330→              <ul className="space-y-1">
+   331→                {todos.map((t, i) => (
+   332→                  <li key={i} className="flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-accent/60">
+   333→                    <t.icon className={cn("size-4 shrink-0 text-primary", t.spin && "animate-spin")} aria-hidden />
+   334→                    <p className="min-w-0 flex-1 text-sm">{t.text}</p>
+   335→                    {t.onClick && (
+   336→                      <Button variant="ghost" size="sm" className="gap-0.5 text-primary" onClick={t.onClick}>
+   337→                        Đi tới
+   338→                        <ChevronRight className="size-3.5" aria-hidden />
+   339→                      </Button>
+   340→                    )}
+   341→                  </li>
+   342→                ))}
+   343→              </ul>
+   344→            )}
+   345→          </CardContent>
+   346→        </Card>
+   347→
+   348→        <Card>
+   349→          <CardHeader>
+   350→            <CardTitle className="flex items-center gap-2 text-base">
+   351→              <Activity className="size-4 text-primary" aria-hidden />
+   352→              Pipeline
+   353→            </CardTitle>
+   354→            <CardDescription>Step machine 6 pha — ghi lại từng lượt chạy</CardDescription>
+   355→          </CardHeader>
+   356→          <CardContent className="space-y-4">
+   357→            <section>
+   358→              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Đang chạy</h3>
+   359→              {activeJobs.length === 0 ? (
+   360→                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+   361→                  <CheckCircle2 className="size-4 text-chart-2" aria-hidden />
+   362→                  Không có pha nào đang chạy
+   363→                </p>
+   364→              ) : (
+   365→                <div className="space-y-2">
+   366→                  {activeJobs.map((j) => (
+   367→                    <JobRow key={j.id} job={j} />
+   368→                  ))}
+   369→                </div>
+   370→              )}
+   371→            </section>
+   372→            <Separator />
+   373→            <section>
+   374→              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lượt chạy gần nhất</h3>
+   375→              <ScrollArea className="max-h-64">
+   376→                <div className="space-y-2.5 pr-3">
+   377→                  {ov.pipeline.recentJobs.map((j) => (
+   378→                    <JobRow key={j.id} job={j} />
+   379→                  ))}
+   380→                </div>
+   381→              </ScrollArea>
+   382→            </section>
+   383→          </CardContent>
+   384→        </Card>
+   385→      </div>
+   386→
+   387→      {/* ── 4. Chạy pha ngay ─────────────────────────────────────────────── */}
+   388→      <Card>
+   389→        <CardHeader>
+   390→          <CardTitle className="flex items-center gap-2 text-base">
+   391→            <Play className="size-4 text-primary" aria-hidden />
+   392→            Chạy pha ngay
+   393→            <TooltipProvider>
+   394→              <Tooltip>
+   395→                <TooltipTrigger asChild>
+   396→                  <button
+   397→                    type="button"
+   398→                    className="rounded text-muted-foreground transition-colors hover:text-foreground"
+   399→                    aria-label="Về lịch cron tự chạy"
+   400→                  >
+   401→                    <Info className="size-3.5" aria-hidden />
+   402→                  </button>
+   403→                </TooltipTrigger>
+   404→                <TooltipContent className="max-w-64 text-xs">
+   405→                  Cron 8 lượt giờ VN tự chạy mỗi ngày (05:30/06:00/06:30/07:30/08:30/09:00/15:00/23:00) — nút này để chạy tay ngay.
+   406→                </TooltipContent>
+   407→              </Tooltip>
+   408→            </TooltipProvider>
+   409→          </CardTitle>
+   410→          <CardDescription>
+   411→            Pha research/publish có thể mất 30–90 giây (LLM) — nút hiện &quot;đang chạy...&quot; đến khi xong.
+   412→          </CardDescription>
+   413→        </CardHeader>
+   414→        <CardContent>
+   415→          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+   416→            {PHASES.map((p) => (
+   417→              <Button
+   418→                key={p.key}
+   419→                variant="outline"
+   420→                className="h-9"
+   421→                title={p.desc}
+   422→                disabled={busyPhase !== null}
+   423→                onClick={() => void runPhaseNow(p.key)}
+   424→                aria-label={`Chạy pha ${p.label}: ${p.desc}`}
+   425→              >
+   426→                {busyPhase === p.key ? (
+   427→                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
+   428→                ) : (
+   429→                  <p.icon className="size-4 shrink-0" aria-hidden />
+   430→                )}
+   431→                <span className="truncate">{busyPhase === p.key ? "đang chạy..." : p.short}</span>
+   432→              </Button>
+   433→            ))}
+   434→          </div>
+   435→        </CardContent>
+   436→      </Card>
+   437→
+   438→      {/* ── 5. Nguồn mới nổi ──────────────────────────────────────────────── */}
+   439→      <Card>
+   440→        <CardHeader>
+   441→          <CardTitle className="flex items-center gap-2 text-base">
+   442→            <Database className="size-4 text-primary" aria-hidden />
+   443→            Nguồn mới nổi
+   444→          </CardTitle>
+   445→          <CardDescription>
+   446→            {fmtNumber(ov.sources.total)} nguồn trong kho · 8 mới nhất (trust 1.0 = DOI sống, không rút hồi)
+   447→          </CardDescription>
+   448→        </CardHeader>
+   449→        <CardContent>
+   450→          <ScrollArea className="max-h-72">
+   451→            <ul className="space-y-0.5 pr-3">
+   452→              {ov.sources.recent.map((s) => (
+   453→                <li key={s.id} className="flex items-start gap-2 rounded-lg p-2 transition-colors hover:bg-accent/60">
+   454→                  <Badge variant="outline" className="mt-0.5 shrink-0 bg-paper tabular-nums text-muted-foreground">
+   455→                    {s.trustScore ?? "—"}
+   456→                  </Badge>
+   457→                  <Badge variant="outline" className="mt-0.5 shrink-0 bg-paper text-muted-foreground">
+   458→                    {SOURCE_KIND_LABELS[s.sourceKind] ?? s.sourceKind}
+   459→                  </Badge>
+   460→                  <div className="min-w-0 flex-1">
+   461→                    <p className="line-clamp-1 text-sm font-medium">{s.title}</p>
+   462→                    <p className="truncate text-xs text-muted-foreground">
+   463→                      {s.venue ?? "—"}
+   464→                      {s.pubDate ? ` · ${new Date(s.pubDate).getFullYear()}` : ""}
+   465→                    </p>
+   466→                    {s.retracted && (
+   467→                      <Badge variant="destructive" className="mt-1">
+   468→                        RÚT HỒI
+   469→                      </Badge>
+   470→                    )}
+   471→                  </div>
+   472→                  {s.doi && (
+   473→                    <a
+   474→                      href={`https://doi.org/${s.doi}`}
+   475→                      target="_blank"
+   476→                      rel="noreferrer"
+   477→                      className="mt-1 shrink-0 text-muted-foreground transition-colors hover:text-primary"
+   478→                      aria-label={`Mở DOI của nguồn "${s.title}"`}
+   479→                    >
+   480→                      <ExternalLink className="size-3.5" aria-hidden />
+   481→                    </a>
+   482→                  )}
+   483→                </li>
+   484→              ))}
+   485→            </ul>
+   486→          </ScrollArea>
+   487→        </CardContent>
+   488→      </Card>
+   489→
+   490→      {/* ── 6. Lượt xem 14 ngày + hoạt động agent ──────────────────────────── */}
+   491→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+   492→        <Card>
+   493→          <CardHeader>
+   494→            <CardTitle className="flex items-center gap-2 text-base">
+   495→              <Eye className="size-4 text-primary" aria-hidden />
+   496→              Lượt xem 14 ngày
+   497→            </CardTitle>
+   498→            <CardDescription>
+   499→              7 ngày: {fmtNumber(ov.metrics.views7d)} xem · {fmtNumber(ov.metrics.reads7d)} đọc ·{" "}
+   500→              {fmtNumber(ov.metrics.engagements7d)} tương tác
+   501→            </CardDescription>
+   502→          </CardHeader>
+   503→          <CardContent>
+   504→            <div className="h-[140px] w-full" role="img" aria-label="Biểu đồ đường: lượt xem theo ngày">
+   505→              <ResponsiveContainer width="100%" height="100%">
+   506→                <LineChart data={ov.metrics.series} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+   507→                  <CartesianGrid vertical={false} strokeDasharray="3 3" className="text-border/60" stroke="currentColor" />
+   508→                  <XAxis
+   509→                    dataKey="date"
+   510→                    tickLine={false}
+   511→                    axisLine={false}
+   512→                    minTickGap={24}
+   513→                    tick={{ fontSize: 10 }}
+   514→                    tickFormatter={(d: string) => {
+   515→                      const parts = d.split("-")
+   516→                      return `${parts[2] ?? ""}/${parts[1] ?? ""}`
+   517→                    }}
+   518→                  />
+   519→                  <YAxis tickLine={false} axisLine={false} width={36} tick={{ fontSize: 10 }} />
+   520→                  <ChartTooltip content={<ViewsChartTip />} />
+   521→                  <Line type="monotone" dataKey="views" stroke={chartColor} strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
+   522→                </LineChart>
+   523→              </ResponsiveContainer>
+   524→            </div>
+   525→          </CardContent>
+   526→        </Card>
+   527→
+   528→        <Card>
+   529→          <CardHeader>
+   530→            <CardTitle className="flex items-center gap-2 text-base">
+   531→              <Bot className="size-4 text-primary" aria-hidden />
+   532→              Hoạt động agent
+   533→            </CardTitle>
+   534→            <CardDescription>10 lượt chạy gần nhất của lực lượng agent</CardDescription>
+   535→          </CardHeader>
+   536→          <CardContent>
+   537→            <ScrollArea className="max-h-72">
+   538→              <ul className="space-y-3 pr-3">
+   539→                {ov.activity.map((a) => (
+   540→                  <li key={a.id} className="flex items-start gap-2.5">
+   541→                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
+   542→                      <AgentIcon role={a.agentRole} className="size-3.5" />
+   543→                    </span>
+   544→                    <div className="min-w-0 flex-1">
+   545→                      <p className="flex items-baseline gap-1.5 text-sm">
+   546→                        <span className="font-medium">{a.action}</span>
+   547→                      </p>
+   548→                      {a.resultSummary && <p className="line-clamp-2 text-xs text-muted-foreground">{a.resultSummary}</p>}
+   549→                    </div>
+   550→                    <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{relTime(a.createdAt)}</span>
+   551→                  </li>
+   552→                ))}
+   553→              </ul>
+   554→            </ScrollArea>
+   555→          </CardContent>
+   556→        </Card>
+   557→      </div>
+   558→    </div>
+   559→  )
+   560→}
+   561→
+   562→// ─────────────────────────────────────────────────────────────────────────────
+   563→// Components phụ (đặt sau function chính)
+   564→// ─────────────────────────────────────────────────────────────────────────────
+   565→
+   566→function StatCard({
+   567→  label,
+   568→  value,
+   569→  sub,
+   570→  icon: Icon,
+   571→  onClick,
+   572→  title,
+   573→}: {
+   574→  label: string
+   575→  value: string | number
+   576→  sub?: string
+   577→  icon: IconType
+   578→  onClick?: () => void
+   579→  title?: string
+   580→}) {
+   581→  return (
+   582→    <Card
+   583→      onClick={onClick}
+   584→      onKeyDown={(e) => {
+   585→        if (onClick && (e.key === "Enter" || e.key === " ")) {
+   586→          e.preventDefault()
+   587→          onClick()
+   588→        }
+   589→      }}
+   590→      role={onClick ? "button" : undefined}
+   591→      tabIndex={onClick ? 0 : undefined}
+   592→      title={title}
+   593→      aria-label={onClick ? `${label}: đi tới mục liên quan` : undefined}
+   594→      className={cn(
+   595→        "cursor-pointer transition-all hover:-translate-y-1 hover:bg-accent/60 hover:shadow-[inset_0_1px_0_0_oklch(1_0_0/0.7),0_16px_32px_-14px_oklch(0.3_0.05_145/0.32)] active:translate-y-0",
+   596→        onClick && "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+   597→      )}
+   598→    >
+   599→      <CardContent className="p-4">
+   600→        <div className="flex items-center justify-between gap-2">
+   601→          <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+   602→          <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+   603→        </div>
+   604→        <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
+   605→        {sub && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</p>}
+   606→      </CardContent>
+   607→    </Card>
+   608→  )
+   609→}
+   610→
+   611→// ─────────────────────────────────────────────────────────────────────────────
+   612→// Ô "Nguồn thông tin" + "Nền tảng đăng bài" + "Hạ tầng dữ liệu" — dữ liệu từ /api/platforms
+   613→// ─────────────────────────────────────────────────────────────────────────────
+   614→const PLATFORM_STATUS_META: Record<PlatformStatus, { label: string; className: string }> = {
+   615→  active: { label: "Hoạt động", className: "border-chart-2/40 bg-chart-2/10 text-chart-2" },
+   616→  connected: { label: "Đã kết nối", className: "border-chart-2/40 bg-chart-2/10 text-chart-2" },
+   617→  "no-key": { label: "Chưa có key", className: "border-chart-3/50 bg-chart-3/15 text-chart-4" },
+   618→  pending: { label: "Chờ hoàn tất", className: "border-chart-3/50 bg-chart-3/15 text-chart-4" },
+   619→  "not-connected": { label: "Chưa kết nối", className: "border-border bg-muted text-muted-foreground" },
+   620→  planned: { label: "Kế hoạch", className: "border-border bg-muted text-muted-foreground" },
+   621→}
+   622→
+   623→const SOURCE_ROW_ICON: Record<string, IconType> = {
+   624→  openalex: Search,
+   625→  crossref: ShieldCheck,
+   626→  s2: BookOpen,
+   627→  eupmc: FlaskConical,
+   628→  arxiv: FileText,
+   629→  hf: Bot,
+   630→  internal: Database,
+   631→}
+   632→
+   633→const PUBLISH_ROW_ICON: Record<string, IconType> = {
+   634→  blogger: PenLine,
+   635→  medium: Newspaper,
+   636→  r2: Image,
+   637→}
+   638→
+   639→const DB_ROW_ICON: Record<string, IconType> = {
+   640→  supabase: Database,
+   641→  r2store: Cloud,
+   642→  pgvector: Network,
+   643→  nim: Cpu,
+   644→}
+   645→
+   646→function PlatformRow({ p, fallbackIcon }: { p: PlatformEntry; fallbackIcon: IconType }) {
+   647→  const meta = PLATFORM_STATUS_META[p.status] ?? PLATFORM_STATUS_META.planned
+   648→  const Icon = DB_ROW_ICON[p.id] ?? SOURCE_ROW_ICON[p.id] ?? PUBLISH_ROW_ICON[p.id] ?? fallbackIcon
+   649→  return (
+   650→    <li className="flex items-start gap-3 rounded-lg p-2.5 transition-colors hover:bg-accent/60">
+   651→      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary shadow-[inset_0_1px_0_0_color-mix(in_oklab,white_45%,transparent),0_2px_0_0_color-mix(in_oklab,var(--primary)_22%,white)]">
+   652→        <Icon className="size-4" aria-hidden />
+   653→      </div>
+   654→      <div className="min-w-0 flex-1">
+   655→        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+   656→          <p className="text-sm font-semibold">{p.name}</p>
+   657→          <Badge variant="outline" className={cn("px-1.5 text-[10.5px]", meta.className)}>
+   658→            {meta.label}
+   659→          </Badge>
+   660→          {p.dryRun && p.status === "connected" && (
+   661→            <Badge variant="outline" className="border-chart-3/50 bg-chart-3/15 px-1.5 text-[10.5px] text-chart-4">
+   662→              Dry-run
+   663→            </Badge>
+   664→          )}
+   665→        </div>
+   666→        <p className="mt-0.5 text-xs text-muted-foreground">{p.detail}</p>
+   667→        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+   668→          {p.kind && <span className="text-muted-foreground/80">{p.kind}</span>}
+   669→          {p.metric && <span className="font-semibold text-primary">{p.metric}</span>}
+   670→          {p.url && (
+   671→            <a
+   672→              href={p.url}
+   673→              target="_blank"
+   674→              rel="noreferrer"
+   675→              className="inline-flex min-w-0 items-center gap-1 break-all text-primary transition-opacity hover:opacity-80 hover:underline"
+   676→            >
+   677→              <ExternalLink className="size-3" aria-hidden />
+   678→              {p.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+   679→            </a>
+   680→          )}
+   681→        </div>
+   682→      </div>
+   683→    </li>
+   684→  )
+   685→}
+   686→
+   687→function PlatformsGrid() {
+   688→  const [data, setData] = useState<PlatformsResponse | null>(null)
+   689→  const [failed, setFailed] = useState(false)
+   690→
+   691→  useEffect(() => {
+   692→    let alive = true
+   693→    fetch("/api/platforms", { cache: "no-store" })
+   694→      .then((r) => (r.ok ? (r.json() as Promise<PlatformsResponse>) : Promise.reject(new Error(`HTTP ${r.status}`))))
+   695→      .then((d) => {
+   696→        if (alive && d && Array.isArray(d.sources) && Array.isArray(d.publish)) setData(d)
+   697→        else if (alive) setFailed(true)
+   698→      })
+   699→      .catch(() => {
+   700→        if (alive) setFailed(true)
+   701→      })
+   702→    return () => {
+   703→      alive = false
+   704→    }
+   705→  }, [])
+   706→
+   707→  if (failed) {
+   708→    return (
+   709→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+   710→        <Card>
+   711→          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách nguồn thông tin.</CardContent>
+   712→        </Card>
+   713→        <Card>
+   714→          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách nền tảng đăng bài.</CardContent>
+   715→        </Card>
+   716→        <Card>
+   717→          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách hạ tầng dữ liệu.</CardContent>
+   718→        </Card>
+   719→      </div>
+   720→    )
+   721→  }
+   722→  if (!data) {
+   723→    return (
+   724→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+   725→        {[0, 1, 2].map((c) => (
+   726→          <Card key={c}>
+   727→            <CardContent className="space-y-3">
+   728→              {[0, 1, 2].map((i) => (
+   729→                <Skeleton key={i} className="h-14 w-full" />
+   730→              ))}
+   731→            </CardContent>
+   732→          </Card>
+   733→        ))}
+   734→      </div>
+   735→    )
+   736→  }
+   737→
+   738→  return (
+   739→    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+   740→      <Card>
+   741→        <CardHeader>
+   742→          <CardTitle className="flex items-center gap-2 text-base">
+   743→            <Rss className="size-4 text-primary" aria-hidden />
+   744→            Nguồn thông tin
+   745→          </CardTitle>
+   746→          <CardDescription>Kênh cấp dữ liệu nghiên cứu cho pipeline mỗi ngày</CardDescription>
+   747→        </CardHeader>
+   748→        <CardContent className="py-0">
+   749→          <ScrollArea className="max-h-[26rem]">
+   750→            <ul className="-my-2">
+   751→              {data.sources.map((s) => (
+   752→                <PlatformRow key={s.id} p={s} fallbackIcon={Database} />
+   753→              ))}
+   754→            </ul>
+   755→          </ScrollArea>
+   756→        </CardContent>
+   757→      </Card>
+   758→
+   759→      <Card>
+   760→        <CardHeader>
+   761→          <CardTitle className="flex items-center gap-2 text-base">
+   762→            <Send className="size-4 text-primary" aria-hidden />
+   763→            Nền tảng đăng bài
+   764→          </CardTitle>
+   765→          <CardDescription>Kênh phát hành nội dung sau khi TB duyệt cổng cuối</CardDescription>
+   766→        </CardHeader>
+   767→        <CardContent className="py-0">
+   768→          <ScrollArea className="max-h-[26rem]">
+   769→            <ul className="-my-2">
+   770→              {data.publish.map((p) => (
+   771→                <PlatformRow key={p.id} p={p} fallbackIcon={Send} />
+   772→              ))}
+   773→            </ul>
+   774→          </ScrollArea>
+   775→        </CardContent>
+   776→      </Card>
+   777→
+   778→      <Card>
+   779→        <CardHeader>
+   780→          <CardTitle className="flex items-center gap-2 text-base">
+   781→            <Server className="size-4 text-primary" aria-hidden />
+   782→            Hạ tầng dữ liệu
+   783→          </CardTitle>
+   784→          <CardDescription>Database &amp; dịch vụ lưu trữ đang vận hành</CardDescription>
+   785→        </CardHeader>
+   786→        <CardContent className="py-0">
+   787→          <ScrollArea className="max-h-[26rem]">
+   788→            <ul className="-my-2">
+   789→              {(data.databases ?? []).map((d) => (
+   790→                <PlatformRow key={d.id} p={d} fallbackIcon={Server} />
+   791→              ))}
+   792→            </ul>
+   793→          </ScrollArea>
+   794→        </CardContent>
+   795→      </Card>
+   796→    </div>
+   797→  )
+   798→}
+   799→
+   800→function JobRow({ job }: { job: JobDTO }) {
+   801→  const meta = PHASE_META[job.jobType] ?? { label: job.jobType, icon: Bot }
+   802→  return (
+   803→    <div className="glossy space-y-1.5 rounded-lg border bg-card p-2.5">
+   804→      <div className="flex flex-wrap items-center gap-2">
+   805→        <meta.icon className="size-4 shrink-0 text-primary" aria-hidden />
+   806→        <span className="text-sm font-medium">{meta.label}</span>
+   807→        <StatusBadge status={job.status} />
+   808→        {job.projectCode && (
+   809→          <Badge variant="outline" className="bg-paper font-mono text-[11px] text-muted-foreground">
+   810→            {job.projectCode}
+   811→          </Badge>
+   812→        )}
+   813→        <span className="ml-auto whitespace-nowrap text-[11px] text-muted-foreground">{relTime(job.createdAt)}</span>
+   814→      </div>
+   815→      {job.steps.length > 0 && (
+   816→        <div className="flex flex-wrap gap-1">
+   817→          {job.steps.map((s, i) => {
+   818→            const StepIcon = STEP_ICON[s.status] ?? Circle
+   819→            return (
+   820→              <span
+   821→                key={i}
+   822→                title={`${s.name}${s.error ? ` — ${s.error}` : ""}`}
+   823→                className="inline-flex max-w-52 items-center gap-1 rounded border bg-paper px-1.5 py-0.5"
+   824→              >
+   825→                <StepIcon
+   826→                  className={cn("size-3 shrink-0", STEP_TONE[s.status] ?? "text-muted-foreground/50", s.status === "running" && "animate-spin")}
+   827→                  aria-hidden
+   828→                />
+   829→                <span className="truncate text-[10px] text-muted-foreground">{stepShort(s.name)}</span>
+   830→              </span>
+   831→            )
+   832→          })}
+   833→        </div>
+   834→      )}
+   835→    </div>
+   836→  )
+   837→}
+   838→
+   839→type ChartTipProps = {
+   840→  active?: boolean
+   841→  payload?: { value?: number | string | (number | string)[] }[]
+   842→  label?: string
+   843→}
+   844→
+   845→function ViewsChartTip({ active, payload, label }: ChartTipProps) {
+   846→  if (!active || !payload || payload.length === 0) return null
+   847→  const raw = payload[0].value
+   848→  const v = Array.isArray(raw) ? raw[0] : raw
+   849→  return (
+   850→    <div className="rounded-md border bg-popover px-2.5 py-1.5 text-xs shadow-sm">
+   851→      <p className="text-muted-foreground">{label ?? ""}</p>
+   852→      <p className="font-semibold tabular-nums">{fmtNumber(typeof v === "number" ? v : Number(v ?? 0))} lượt xem</p>
+   853→    </div>
+   854→  )
+   855→}
+   856→
+   857→function DashboardSkeleton() {
+   858→  return (
+   859→    <div className="max-w-6xl mx-auto w-full space-y-6" aria-busy="true" aria-label="Đang tải bảng điều khiển">
+   860→      <Skeleton className="h-4 w-64" />
+   861→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-6">
+   862→        {Array.from({ length: 6 }).map((_, i) => (
+   863→          <Skeleton key={i} className="h-24 rounded-xl" />
+   864→        ))}
+   865→      </div>
+   866→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+   867→        <Skeleton className="h-56 rounded-xl" />
+   868→        <Skeleton className="h-56 rounded-xl" />
+   869→      </div>
+   870→      <Skeleton className="h-32 rounded-xl" />
+   871→      <Skeleton className="h-72 rounded-xl" />
+   872→      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+   873→        <Skeleton className="h-56 rounded-xl" />
+   874→        <Skeleton className="h-56 rounded-xl" />
+   875→      </div>
+   876→    </div>
+   877→  )
+   878→}
+   879→

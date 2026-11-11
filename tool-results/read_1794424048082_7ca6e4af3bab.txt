@@ -1,0 +1,898 @@
+     1→"use client"
+     2→// MÀN: Hàng chờ duyệt ⭐ (BB 9.2) — 3 cổng của Tổng biên tập:
+     3→// Cổng 1 charter đề tài (thẻ charter 6 trường) · Cổng 2 bài viết (điểm rubric từng reviewer + đối chiếu claim→DOI)
+     4→// · Cổng 3 sách (Phase 2). Hành động: Duyệt / Yêu cầu sửa / Từ chối — mọi phán quyết ghi vào sổ cổng.
+     5→import { useCallback, useEffect, useState } from "react"
+     6→import { api, apiPost } from "@/lib/api-client"
+     7→import { useAppStore } from "@/lib/store"
+     8→import { useToast } from "@/hooks/use-toast"
+     9→import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
+    10→import { fmtNumber, relTime } from "@/components/app/format"
+    11→import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+    12→import {
+    13→  AlertDialog,
+    14→  AlertDialogAction,
+    15→  AlertDialogCancel,
+    16→  AlertDialogContent,
+    17→  AlertDialogDescription,
+    18→  AlertDialogFooter,
+    19→  AlertDialogHeader,
+    20→  AlertDialogTitle,
+    21→} from "@/components/ui/alert-dialog"
+    22→import { Badge } from "@/components/ui/badge"
+    23→import { Button } from "@/components/ui/button"
+    24→import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+    25→import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+    26→import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+    27→import { Progress } from "@/components/ui/progress"
+    28→import { ScrollArea } from "@/components/ui/scroll-area"
+    29→import { Separator } from "@/components/ui/separator"
+    30→import { Skeleton } from "@/components/ui/skeleton"
+    31→import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+    32→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+    33→import { Textarea } from "@/components/ui/textarea"
+    34→import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+    35→import {
+    36→  BookOpen,
+    37→  Check,
+    38→  CheckCircle2,
+    39→  ChevronDown,
+    40→  Circle,
+    41→  ClipboardCheck,
+    42→  ExternalLink,
+    43→  Info,
+    44→  LoaderCircle,
+    45→  SquarePen,
+    46→  Newspaper,
+    47→  X,
+    48→} from "lucide-react"
+    49→import { cn } from "@/lib/utils"
+    50→import type { ArticleCard, CharterCard, ClaimCard, GatesResponse, ReviewCard } from "@/lib/types"
+    51→
+    52→// ─────────────────────────────────────────────────────────────────────────────
+    53→// Kiểu + hằng số
+    54→// ─────────────────────────────────────────────────────────────────────────────
+    55→
+    56→type Decision = "approve" | "reject" | "request_changes"
+    57→type DecisionTarget = { gate: 1 | 2; entityId: string; label: string }
+    58→type GateDecisionResult = { ok: boolean; decisionId: string; effects: string[] }
+    59→
+    60→// Rubric 7 tiêu chí (BB 14.2) — key khớp scores trong ReviewCard
+    61→const RUBRIC: { key: string; short: string; weight: number }[] = [
+    62→  { key: "c1", short: "Trích dẫn & đối chiếu", weight: 3 },
+    63→  { key: "c2", short: "Nguồn tươi & không rút hồi", weight: 1 },
+    64→  { key: "c3", short: "Độ sâu & giá trị thực nghiệm", weight: 2 },
+    65→  { key: "c4", short: "Cấu trúc, mạch lạc", weight: 1 },
+    66→  { key: "c5", short: "Đúng chuẩn nền tảng đích", weight: 1 },
+    67→  { key: "c6", short: "Không trùng bài cũ", weight: 1 },
+    68→  { key: "c7", short: "Disclosure AI + độ dài", weight: 1 },
+    69→]
+    70→
+    71→const REVIEWER_LABELS: Record<string, string> = {
+    72→  R1: "R1 — Sự thực & trích dẫn",
+    73→  R2: "R2 — Chuyên gia khối",
+    74→  R3: "R3 — Giáo dung & nền tảng",
+    75→}
+    76→
+    77→const QTYPE_TONE: Record<string, string> = {
+    78→  "mô tả": "border-muted-foreground/30",
+    79→  "nhân quả": "border-muted-foreground/30",
+    80→  "dự báo": "border-muted-foreground/30",
+    81→}
+    82→
+    83→function asNumber(v: unknown): number | null {
+    84→  return typeof v === "number" && Number.isFinite(v) ? v : null
+    85→}
+    86→
+    87→function fmtScore(n: number): string {
+    88→  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "")
+    89→}
+    90→
+    91→// ─────────────────────────────────────────────────────────────────────────────
+    92→// MÀN CHÍNH
+    93→// ─────────────────────────────────────────────────────────────────────────────
+    94→
+    95→export function QueueScreen() {
+    96→  const { overview, refreshOverview } = useAppStore()
+    97→  const { toast } = useToast()
+    98→  const [gates, setGates] = useState<GatesResponse | null>(null)
+    99→  const [loading, setLoading] = useState(true)
+   100→  const [error, setError] = useState<string | null>(null)
+   101→  const [activeTab, setActiveTab] = useState("gate1")
+   102→  const [busyId, setBusyId] = useState<string | null>(null)
+   103→  const [busyAction, setBusyAction] = useState<Decision | null>(null)
+   104→  const [submitting, setSubmitting] = useState(false)
+   105→
+   106→  // Dialog "Yêu cầu sửa" (ghi chú bắt buộc) + AlertDialog "Từ chối" (ghi chú tuỳ chọn)
+   107→  const [changesTarget, setChangesTarget] = useState<DecisionTarget | null>(null)
+   108→  const [changesNote, setChangesNote] = useState("")
+   109→  const [changesError, setChangesError] = useState<string | null>(null)
+   110→  const [rejectTarget, setRejectTarget] = useState<DecisionTarget | null>(null)
+   111→  const [rejectNote, setRejectNote] = useState("")
+   112→
+   113→  const loadGates = useCallback(async () => {
+   114→    setLoading(true)
+   115→    try {
+   116→      const data = await api<GatesResponse>("/api/gates")
+   117→      setGates(data)
+   118→      setError(null)
+   119→    } catch (e) {
+   120→      setError((e as Error).message)
+   121→    } finally {
+   122→      setLoading(false)
+   123→    }
+   124→  }, [])
+   125→
+   126→  // Fetch khi mount + sau mỗi lần đổi tab cổng (giữ data cũ, không nhấp nháy skeleton)
+   127→  useEffect(() => {
+   128→    void loadGates()
+   129→  }, [loadGates, activeTab])
+   130→
+   131→  async function decide(target: DecisionTarget, decision: Decision, note?: string): Promise<boolean> {
+   132→    setBusyId(target.entityId)
+   133→    setBusyAction(decision)
+   134→    setSubmitting(true)
+   135→    try {
+   136→      const body: { gate: 1 | 2; entityId: string; decision: Decision; note?: string } = {
+   137→        gate: target.gate,
+   138→        entityId: target.entityId,
+   139→        decision,
+   140→      }
+   141→      if (note && note.trim()) body.note = note.trim()
+   142→      const res = await apiPost<GateDecisionResult>("/api/gates", body)
+   143→      toast({
+   144→        title: "Đã ghi phán quyết",
+   145→        description: res.effects.length > 0 ? res.effects.join("; ") : `Cổng ${target.gate} — ${decision} đã ghi vào sổ cổng.`,
+   146→      })
+   147→      // Xoá thẻ khỏi list cục bộ, rồi refetch gates + overview (badge sidebar) cho chắc
+   148→      setGates((prev) =>
+   149→        prev
+   150→          ? {
+   151→              ...prev,
+   152→              gate1: target.gate === 1 ? prev.gate1.filter((c) => c.projectId !== target.entityId) : prev.gate1,
+   153→              gate2: target.gate === 2 ? prev.gate2.filter((a) => a.articleId !== target.entityId) : prev.gate2,
+   154→            }
+   155→          : prev,
+   156→      )
+   157→      void loadGates()
+   158→      void refreshOverview()
+   159→      return true
+   160→    } catch (e) {
+   161→      toast({
+   162→        title: "Không ghi được phán quyết",
+   163→        description: (e as Error).message,
+   164→        variant: "destructive",
+   165→      })
+   166→      return false
+   167→    } finally {
+   168→      setBusyId(null)
+   169→      setBusyAction(null)
+   170→      setSubmitting(false)
+   171→    }
+   172→  }
+   173→
+   174→  function openChanges(t: DecisionTarget) {
+   175→    setChangesNote("")
+   176→    setChangesError(null)
+   177→    setChangesTarget(t)
+   178→  }
+   179→
+   180→  function closeChanges() {
+   181→    setChangesTarget(null)
+   182→    setChangesNote("")
+   183→    setChangesError(null)
+   184→  }
+   185→
+   186→  async function submitChanges() {
+   187→    if (!changesTarget) return
+   188→    if (!changesNote.trim()) {
+   189→      setChangesError("Cần ghi chú để pipeline/Scout hiểu điều cần sửa.")
+   190→      return
+   191→    }
+   192→    const ok = await decide(changesTarget, "request_changes", changesNote)
+   193→    if (ok) closeChanges()
+   194→  }
+   195→
+   196→  function openReject(t: DecisionTarget) {
+   197→    setRejectNote("")
+   198→    setRejectTarget(t)
+   199→  }
+   200→
+   201→  function closeReject() {
+   202→    setRejectTarget(null)
+   203→    setRejectNote("")
+   204→  }
+   205→
+   206→  function submitReject() {
+   207→    const t = rejectTarget
+   208→    closeReject()
+   209→    if (t) void decide(t, "reject", rejectNote)
+   210→  }
+   211→
+   212→  const counts = {
+   213→    gate1: gates?.gate1.length ?? overview?.gates?.gate1 ?? 0,
+   214→    gate2: gates?.gate2.length ?? overview?.gates?.gate2 ?? 0,
+   215→  }
+   216→
+   217→  if (!gates && loading) return <QueueSkeleton />
+   218→  if (!gates && error) {
+   219→    return (
+   220→      <div className="max-w-6xl mx-auto w-full">
+   221→        <Alert variant="destructive">
+   222→          <AlertTitle>Không tải được hàng chờ duyệt</AlertTitle>
+   223→          <AlertDescription className="flex flex-col gap-2">
+   224→            <span>{error}</span>
+   225→            <Button variant="outline" size="sm" className="w-fit" onClick={() => void loadGates()}>
+   226→              Thử lại
+   227→            </Button>
+   228→          </AlertDescription>
+   229→        </Alert>
+   230→      </div>
+   231→    )
+   232→  }
+   233→
+   234→  const emptyDesc =
+   235→    "Pipeline tự chạy theo cron 8 lượt/ngày giờ VN — khi charter/bài mới sẵn sàng sẽ hiện tại đây để TB duyệt."
+   236→
+   237→  return (
+   238→    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-6">
+   239→      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4 md:gap-6">
+   240→        <TabsList className="grid h-auto w-full grid-cols-3 p-1">
+   241→          <TabsTrigger value="gate1" className="h-auto flex-col gap-0.5 py-2">
+   242→            <span className="flex items-center gap-1.5 text-xs sm:text-sm">
+   243→              Cổng 1
+   244→              <CountBadge n={counts.gate1} />
+   245→            </span>
+   246→            <span className="text-[10px] font-normal text-muted-foreground">Đề tài/Dự án</span>
+   247→          </TabsTrigger>
+   248→          <TabsTrigger value="gate2" className="h-auto flex-col gap-0.5 py-2">
+   249→            <span className="flex items-center gap-1.5 text-xs sm:text-sm">
+   250→              Cổng 2
+   251→              <CountBadge n={counts.gate2} />
+   252→            </span>
+   253→            <span className="text-[10px] font-normal text-muted-foreground">Bài viết</span>
+   254→          </TabsTrigger>
+   255→          <TabsTrigger value="gate3" className="h-auto flex-col gap-0.5 py-2">
+   256→            <span className="flex items-center gap-1.5 text-xs sm:text-sm">
+   257→              Cổng 3
+   258→              <Badge variant="secondary" className="text-[10px]">
+   259→                Phase 2
+   260→              </Badge>
+   261→            </span>
+   262→            <span className="text-[10px] font-normal text-muted-foreground">Sách</span>
+   263→          </TabsTrigger>
+   264→        </TabsList>
+   265→
+   266→        {loading && gates && (
+   267→          <p className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+   268→            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+   269→            Đang làm mới hàng chờ…
+   270→          </p>
+   271→        )}
+   272→
+   273→        {/* ── CỔNG 1 · Charter đề tài ─────────────────────────────────────── */}
+   274→        <TabsContent value="gate1" className="space-y-4 md:space-y-6">
+   275→          {gates && gates.gate1.length > 0 ? (
+   276→            gates.gate1.map((c) => (
+   277→              <CharterCardItem
+   278→                key={c.projectId}
+   279→                charter={c}
+   280→                busyId={busyId}
+   281→                busyAction={busyAction}
+   282→                onApprove={(t) => void decide(t, "approve")}
+   283→                onRequestChanges={openChanges}
+   284→                onReject={openReject}
+   285→              />
+   286→            ))
+   287→          ) : (
+   288→            <EmptyGate icon={ClipboardCheck} title="Cổng 1 — Không có gì chờ duyệt" desc={emptyDesc} />
+   289→          )}
+   290→        </TabsContent>
+   291→
+   292→        {/* ── CỔNG 2 · Bài viết ───────────────────────────────────────────── */}
+   293→        <TabsContent value="gate2" className="space-y-4 md:space-y-6">
+   294→          {gates && gates.gate2.length > 0 ? (
+   295→            gates.gate2.map((a) => (
+   296→              <ArticleCardItem
+   297→                key={a.articleId}
+   298→                article={a}
+   299→                busyId={busyId}
+   300→                busyAction={busyAction}
+   301→                onApprove={(t) => void decide(t, "approve")}
+   302→                onRequestChanges={openChanges}
+   303→                onReject={openReject}
+   304→              />
+   305→            ))
+   306→          ) : (
+   307→            <EmptyGate icon={Newspaper} title="Cổng 2 — Không có gì chờ duyệt" desc={emptyDesc} />
+   308→          )}
+   309→        </TabsContent>
+   310→
+   311→        {/* ── CỔNG 3 · Sách (Phase 2) ─────────────────────────────────────── */}
+   312→        <TabsContent value="gate3">
+   313→          <EmptyGate
+   314→            icon={BookOpen}
+   315→            title="Cổng 3 · Sách — Phase 2"
+   316→            desc="Book Binder + Leanpub thuộc Phase 2 — nhịp 1–2 tháng/lần (BB 2)."
+   317→            note={gates?.gate3Note ?? null}
+   318→          />
+   319→        </TabsContent>
+   320→      </Tabs>
+   321→
+   322→      {/* ── Dialog "Yêu cầu sửa" — ghi chú bắt buộc ─────────────────────────── */}
+   323→      <Dialog open={changesTarget !== null} onOpenChange={(o) => (!o ? closeChanges() : undefined)}>
+   324→        <DialogContent className="sm:max-w-md">
+   325→          <DialogHeader>
+   326→            <DialogTitle>Yêu cầu sửa — {changesTarget?.label}</DialogTitle>
+   327→            <DialogDescription>
+   328→              Ghi chú sẽ kèm phán quyết REQUEST_CHANGES — pipeline/Scout đọc và xử lý ở lượt chạy sau.
+   329→            </DialogDescription>
+   330→          </DialogHeader>
+   331→          <div className="space-y-1.5">
+   332→            <Textarea
+   333→              value={changesNote}
+   334→              onChange={(e) => {
+   335→                setChangesNote(e.target.value)
+   336→                setChangesError(null)
+   337→              }}
+   338→              placeholder="VD: Siết câu hỏi 2 — yêu cầu tiêu chí báo cáo sensitivity; giữ phạm vi 2018–2025; thêm 1 nguồn mồi 2024…"
+   339→              className="min-h-28"
+   340→              aria-label="Ghi chú cho pipeline/Scout"
+   341→            />
+   342→            {changesError && <p className="text-xs text-destructive">{changesError}</p>}
+   343→          </div>
+   344→          <DialogFooter>
+   345→            <Button variant="outline" onClick={closeChanges} disabled={submitting}>
+   346→              Huỷ
+   347→            </Button>
+   348→            <Button onClick={() => void submitChanges()} disabled={submitting || !changesNote.trim()}>
+   349→              {submitting ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <SquarePen className="size-4" aria-hidden />}
+   350→              Gửi yêu cầu sửa
+   351→            </Button>
+   352→          </DialogFooter>
+   353→        </DialogContent>
+   354→      </Dialog>
+   355→
+   356→      {/* ── AlertDialog "Từ chối" — xác nhận + ghi chú tuỳ chọn ─────────────── */}
+   357→      <AlertDialog open={rejectTarget !== null} onOpenChange={(o) => (!o ? closeReject() : undefined)}>
+   358→        <AlertDialogContent>
+   359→          <AlertDialogHeader>
+   360→            <AlertDialogTitle>Từ chối — {rejectTarget?.label}</AlertDialogTitle>
+   361→            <AlertDialogDescription>
+   362→              Phán quyết sẽ ghi vào sổ cổng{rejectTarget?.gate === 1 ? " và charter chuyển thành từ chối" : " và bài chuyển thành từ chối"}. Có thể
+   363→              kèm ghi chú (không bắt buộc).
+   364→            </AlertDialogDescription>
+   365→          </AlertDialogHeader>
+   366→          <Textarea
+   367→            value={rejectNote}
+   368→            onChange={(e) => setRejectNote(e.target.value)}
+   369→            placeholder="Lý do từ chối (tuỳ chọn)…"
+   370→            className="min-h-20"
+   371→            aria-label="Ghi chú khi từ chối"
+   372→          />
+   373→          <AlertDialogFooter>
+   374→            <AlertDialogCancel disabled={submitting}>Huỷ</AlertDialogCancel>
+   375→            <AlertDialogAction asChild>
+   376→              <Button variant="destructive" onClick={submitReject} disabled={submitting}>
+   377→                {submitting ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <X className="size-4" aria-hidden />}
+   378→                Từ chối
+   379→              </Button>
+   380→            </AlertDialogAction>
+   381→          </AlertDialogFooter>
+   382→        </AlertDialogContent>
+   383→      </AlertDialog>
+   384→    </div>
+   385→  )
+   386→}
+   387→
+   388→// ─────────────────────────────────────────────────────────────────────────────
+   389→// Components phụ
+   390→// ─────────────────────────────────────────────────────────────────────────────
+   391→
+   392→function CountBadge({ n }: { n: number }) {
+   393→  return (
+   394→    <Badge
+   395→      variant="outline"
+   396→      className={cn(
+   397→        "px-1.5 tabular-nums text-[10px]",
+   398→        n > 0 ? "border-chart-4/40 bg-chart-4/10 text-chart-4" : "bg-paper text-muted-foreground",
+   399→      )}
+   400→    >
+   401→      {n}
+   402→    </Badge>
+   403→  )
+   404→}
+   405→
+   406→function EmptyGate({
+   407→  icon: Icon,
+   408→  title,
+   409→  desc,
+   410→  note,
+   411→}: {
+   412→  icon: React.ComponentType<{ className?: string }>
+   413→  title: string
+   414→  desc: string
+   415→  note?: string | null
+   416→}) {
+   417→  return (
+   418→    <Card className="border-dashed">
+   419→      <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+   420→        <span className="flex size-12 items-center justify-center rounded-full bg-accent text-primary">
+   421→          <Icon className="size-6" aria-hidden />
+   422→        </span>
+   423→        <p className="font-medium">{title}</p>
+   424→        <p className="max-w-md text-sm text-muted-foreground">{desc}</p>
+   425→        {note && <p className="max-w-md text-xs text-muted-foreground/80">{note}</p>}
+   426→      </CardContent>
+   427→    </Card>
+   428→  )
+   429→}
+   430→
+   431→// 3 nút phán quyết dùng chung cho charter + bài — disable cả 3 khi 1 đang chạy
+   432→function GateActions({
+   433→  target,
+   434→  busyId,
+   435→  busyAction,
+   436→  onApprove,
+   437→  onRequestChanges,
+   438→  onReject,
+   439→  note,
+   440→}: {
+   441→  target: DecisionTarget
+   442→  busyId: string | null
+   443→  busyAction: Decision | null
+   444→  onApprove: (t: DecisionTarget) => void
+   445→  onRequestChanges: (t: DecisionTarget) => void
+   446→  onReject: (t: DecisionTarget) => void
+   447→  note?: string
+   448→}) {
+   449→  const busy = busyId !== null
+   450→  return (
+   451→    <div className="flex flex-col gap-2">
+   452→      <div className="flex flex-wrap items-center gap-2">
+   453→        <Button onClick={() => onApprove(target)} disabled={busy}>
+   454→          {busyId === target.entityId && busyAction === "approve" ? (
+   455→            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+   456→          ) : (
+   457→            <Check className="size-4" aria-hidden />
+   458→          )}
+   459→          Duyệt
+   460→        </Button>
+   461→        <Button variant="outline" onClick={() => onRequestChanges(target)} disabled={busy}>
+   462→          <SquarePen className="size-4" aria-hidden />
+   463→          Yêu cầu sửa
+   464→        </Button>
+   465→        <Button
+   466→          variant="outline"
+   467→          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+   468→          onClick={() => onReject(target)}
+   469→          disabled={busy}
+   470→        >
+   471→          <X className="size-4" aria-hidden />
+   472→          Từ chối
+   473→        </Button>
+   474→      </div>
+   475→      {note && (
+   476→        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+   477→          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+   478→          {note}
+   479→        </p>
+   480→      )}
+   481→    </div>
+   482→  )
+   483→}
+   484→
+   485→// ── Thẻ charter (Cổng 1) — 6 trường charter ──────────────────────────────────
+   486→
+   487→function CharterCardItem({
+   488→  charter,
+   489→  busyId,
+   490→  busyAction,
+   491→  onApprove,
+   492→  onRequestChanges,
+   493→  onReject,
+   494→}: {
+   495→  charter: CharterCard
+   496→  busyId: string | null
+   497→  busyAction: Decision | null
+   498→  onApprove: (t: DecisionTarget) => void
+   499→  onRequestChanges: (t: DecisionTarget) => void
+   500→  onReject: (t: DecisionTarget) => void
+   501→}) {
+   502→  const llmPct = charter.llmBudget > 0 ? Math.min(100, (charter.llmUsed / charter.llmBudget) * 100) : 0
+   503→  const target: DecisionTarget = { gate: 1, entityId: charter.projectId, label: charter.code }
+   504→  return (
+   505→    <Card className="gap-4">
+   506→      <CardHeader className="gap-2">
+   507→        <div className="flex flex-wrap items-center gap-2">
+   508→          <Badge className="bg-primary font-semibold text-primary-foreground">{charter.code}</Badge>
+   509→          <StatusBadge status={charter.gate?.decision ?? "pending"} />
+   510→          <span className="text-xs text-muted-foreground">đề xuất {relTime(charter.createdAt)}</span>
+   511→        </div>
+   512→        <CardTitle className="text-base leading-snug md:text-lg">{charter.title ?? "Đề tài chưa đặt tên"}</CardTitle>
+   513→        <div className="flex flex-wrap items-center gap-1.5">
+   514→          <DomainBadge domain={charter.domain} />
+   515→          <TierBadge tier={charter.productType} />
+   516→        </div>
+   517→        {charter.charterNote && (
+   518→          <p className="rounded-lg bg-accent/50 p-3 text-sm italic text-foreground/80">{charter.charterNote}</p>
+   519→        )}
+   520→      </CardHeader>
+   521→      <CardContent>
+   522→        <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+   523→          {/* ① Câu hỏi nghiên cứu */}
+   524→          <section className="space-y-1.5">
+   525→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">① Câu hỏi nghiên cứu</h4>
+   526→            <ul className="space-y-1.5">
+   527→              {charter.researchQuestions.map((q, i) => (
+   528→                <li key={i} className="flex items-start gap-2">
+   529→                  <Badge variant="outline" className={cn("shrink-0 bg-paper text-muted-foreground", QTYPE_TONE[q.type])}>
+   530→                    {q.type}
+   531→                  </Badge>
+   532→                  <p className="text-sm leading-snug">{q.q}</p>
+   533→                </li>
+   534→              ))}
+   535→            </ul>
+   536→          </section>
+   537→
+   538→          {/* ② Phạm vi */}
+   539→          <section className="space-y-1.5">
+   540→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">② Phạm vi</h4>
+   541→            <p className="flex items-start gap-1.5 text-sm leading-snug">
+   542→              <Check className="mt-0.5 size-4 shrink-0 text-chart-2" aria-hidden />
+   543→              <span>
+   544→                <span className="font-medium text-chart-2">Trong: </span>
+   545→                {charter.scopeIn}
+   546→              </span>
+   547→            </p>
+   548→            <p className="flex items-start gap-1.5 text-sm leading-snug">
+   549→              <X className="mt-0.5 size-4 shrink-0 text-chart-4" aria-hidden />
+   550→              <span>
+   551→                <span className="font-medium text-chart-4">Ngoài: </span>
+   552→                {charter.scopeOut}
+   553→              </span>
+   554→            </p>
+   555→          </section>
+   556→
+   557→          {/* ③ Từ khoá */}
+   558→          <section className="space-y-1.5">
+   559→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">③ Từ khoá</h4>
+   560→            <div className="flex flex-wrap gap-1.5">
+   561→              {charter.keywords.map((k) => (
+   562→                <Badge key={k} variant="outline" className="bg-paper text-muted-foreground">
+   563→                  {k}
+   564→                </Badge>
+   565→              ))}
+   566→            </div>
+   567→          </section>
+   568→
+   569→          {/* ④ Nguồn mồi */}
+   570→          <section className="space-y-1.5">
+   571→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">④ Nguồn mồi</h4>
+   572→            <ul className="space-y-2">
+   573→              {charter.seedSources.map((s, i) => (
+   574→                <li key={i} className="text-sm">
+   575→                  <p className="flex flex-wrap items-center gap-1.5 font-medium">
+   576→                    {s.title}
+   577→                    {s.doi && (
+   578→                      <a
+   579→                        href={`https://doi.org/${s.doi}`}
+   580→                        target="_blank"
+   581→                        rel="noreferrer"
+   582→                        className="inline-flex items-center gap-0.5 text-xs font-normal text-primary hover:underline"
+   583→                        aria-label={`Mở DOI nguồn mồi "${s.title}"`}
+   584→                      >
+   585→                        <ExternalLink className="size-3" aria-hidden />
+   586→                        doi.org
+   587→                      </a>
+   588→                    )}
+   589→                  </p>
+   590→                  {s.why && <p className="text-xs italic text-muted-foreground">{s.why}</p>}
+   591→                </li>
+   592→              ))}
+   593→            </ul>
+   594→          </section>
+   595→
+   596→          {/* ⑤ Mốc */}
+   597→          <section className="space-y-1.5">
+   598→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">⑤ Mốc</h4>
+   599→            <ul className="space-y-1">
+   600→              {charter.milestones.map((m, i) => (
+   601→                <li key={i} className="flex items-center gap-2 text-sm">
+   602→                  {m.done ? (
+   603→                    <CheckCircle2 className="size-4 shrink-0 text-chart-2" aria-hidden />
+   604→                  ) : (
+   605→                    <Circle className="size-4 shrink-0 text-muted-foreground/50" aria-hidden />
+   606→                  )}
+   607→                  <span className={cn("flex-1", !m.done && "text-muted-foreground")}>{m.name}</span>
+   608→                  <Badge variant="outline" className="bg-paper text-[10px] tabular-nums text-muted-foreground">
+   609→                    {m.target}
+   610→                  </Badge>
+   611→                </li>
+   612→              ))}
+   613→            </ul>
+   614→          </section>
+   615→
+   616→          {/* ⑥ Trần LLM */}
+   617→          <section className="space-y-1.5">
+   618→            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">⑥ Trần LLM</h4>
+   619→            <Progress value={llmPct} className="h-2" aria-label={`Trần LLM: đã dùng ${charter.llmUsed}/${charter.llmBudget}`} />
+   620→            <p className="text-xs tabular-nums text-muted-foreground">
+   621→              {fmtNumber(charter.llmUsed)} lệnh gọi / trần {fmtNumber(charter.llmBudget)} — chống vòng lặp (C2)
+   622→            </p>
+   623→          </section>
+   624→        </div>
+   625→      </CardContent>
+   626→      <Separator />
+   627→      <CardFooter>
+   628→        <GateActions
+   629→          target={target}
+   630→          busyId={busyId}
+   631→          busyAction={busyAction}
+   632→          onApprove={onApprove}
+   633→          onRequestChanges={onRequestChanges}
+   634→          onReject={onReject}
+   635→        />
+   636→      </CardFooter>
+   637→    </Card>
+   638→  )
+   639→}
+   640→
+   641→// ── Thẻ bài (Cổng 2) — điểm rubric từng reviewer + đối chiếu claim→DOI ───────
+   642→
+   643→function ArticleCardItem({
+   644→  article,
+   645→  busyId,
+   646→  busyAction,
+   647→  onApprove,
+   648→  onRequestChanges,
+   649→  onReject,
+   650→}: {
+   651→  article: ArticleCard
+   652→  busyId: string | null
+   653→  busyAction: Decision | null
+   654→  onApprove: (t: DecisionTarget) => void
+   655→  onRequestChanges: (t: DecisionTarget) => void
+   656→  onReject: (t: DecisionTarget) => void
+   657→}) {
+   658→  const target: DecisionTarget = { gate: 2, entityId: article.articleId, label: article.title }
+   659→  return (
+   660→    <Card className="gap-4">
+   661→      <CardHeader className="gap-2">
+   662→        <div className="flex items-start justify-between gap-3">
+   663→          <CardTitle className="text-lg font-semibold leading-snug">{article.title}</CardTitle>
+   664→          {article.avgScore != null && <ScoreBadge score={article.avgScore} total={10} className="mt-0.5 shrink-0 text-base" />}
+   665→        </div>
+   666→        <div className="flex flex-wrap items-center gap-1.5">
+   667→          <TierBadge tier={article.tier} />
+   668→          <LangBadge lang={article.lang} />
+   669→          <StatusBadge status={article.status} />
+   670→          {article.projectCode && (
+   671→            <Badge variant="outline" className="bg-paper font-mono text-[11px] text-muted-foreground">
+   672→              {article.projectCode}
+   673→            </Badge>
+   674→          )}
+   675→          <DomainBadge domain={article.domain ?? "social"} />
+   676→          {article.wordCount != null && (
+   677→            <span className="text-xs tabular-nums text-muted-foreground">{fmtNumber(article.wordCount)} từ</span>
+   678→          )}
+   679→        </div>
+   680→        {article.writtenBy && (
+   681→          <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+   682→            Viết bởi agent <span className="font-medium text-foreground/80">{article.writtenBy.role}</span>
+   683→            <span aria-hidden>·</span> {article.writtenBy.action} <span aria-hidden>·</span> {relTime(article.writtenBy.at)}
+   684→            <TooltipProvider>
+   685→              <Tooltip>
+   686→                <TooltipTrigger asChild>
+   687→                  <button
+   688→                    type="button"
+   689→                    className="rounded text-muted-foreground transition-colors hover:text-foreground"
+   690→                    aria-label="Lưu ý về người chấm"
+   691→                  >
+   692→                    <Info className="size-3.5" aria-hidden />
+   693→                  </button>
+   694→                </TooltipTrigger>
+   695→                <TooltipContent className="max-w-64 text-xs">
+   696→                  Người chấm ≠ người viết (BB 3.13) — hội đồng R1/R2/R3 chấm mù theo rubric 7 tiêu chí.
+   697→                </TooltipContent>
+   698→              </Tooltip>
+   699→            </TooltipProvider>
+   700→          </p>
+   701→        )}
+   702→        {article.summary && <p className="line-clamp-2 text-sm text-muted-foreground">{article.summary}</p>}
+   703→      </CardHeader>
+   704→
+   705→      <CardContent className="space-y-4 md:space-y-6">
+   706→        {/* 3 reviewer — bảng điểm rubric 7 tiêu chí */}
+   707→        <div className="grid gap-3 md:grid-cols-3">
+   708→          {article.reviews.map((r, i) => (
+   709→            <ReviewerCard key={i} review={r} />
+   710→          ))}
+   711→        </div>
+   712→
+   713→        {/* Đối chiếu claim → DOI */}
+   714→        {article.claims.length > 0 && <ClaimsTable claims={article.claims} />}
+   715→
+   716→        {/* Xem trước nội dung */}
+   717→        {article.contentPreview && <PreviewBlock content={article.contentPreview} />}
+   718→      </CardContent>
+   719→
+   720→      <Separator />
+   721→      <CardFooter>
+   722→        <GateActions
+   723→          target={target}
+   724→          busyId={busyId}
+   725→          busyAction={busyAction}
+   726→          onApprove={onApprove}
+   727→          onRequestChanges={onRequestChanges}
+   728→          onReject={onReject}
+   729→          note="Duyệt bài → pha PUBLISH tự chạy nền: dịch VN + lên kế hoạch Medium/Blogger (dry-run)."
+   730→        />
+   731→      </CardFooter>
+   732→    </Card>
+   733→  )
+   734→}
+   735→
+   736→function ReviewerCard({ review }: { review: ReviewCard }) {
+   737→  const scores = review.scores
+   738→  const fatal = Array.isArray(scores.fatal) ? scores.fatal : []
+   739→  return (
+   740→    <div className="space-y-2.5 rounded-lg border bg-card p-3">
+   741→      <div className="flex items-center justify-between gap-2">
+   742→        <p className="text-sm font-semibold">{REVIEWER_LABELS[review.reviewer] ?? review.reviewer}</p>
+   743→        {review.verdict ? (
+   744→          <Check className="size-4 shrink-0 text-chart-2" aria-label="Đạt" />
+   745→        ) : (
+   746→          <X className="size-4 shrink-0 text-destructive" aria-label="Không đạt" />
+   747→        )}
+   748→      </div>
+   749→      <div className="flex items-center gap-2">
+   750→        <ScoreBadge score={review.total} />
+   751→        <span className="text-[11px] text-muted-foreground">{relTime(review.createdAt)}</span>
+   752→      </div>
+   753→
+   754→      {fatal.length > 0 && (
+   755→        <Alert variant="destructive" className="py-2">
+   756→          <AlertTitle className="text-xs font-bold">ĐIỂM LIỆT</AlertTitle>
+   757→          <AlertDescription className="text-xs">
+   758→            <ul className="list-disc space-y-0.5 pl-4">
+   759→              {fatal.map((f, i) => (
+   760→                <li key={i}>{String(f)}</li>
+   761→              ))}
+   762→            </ul>
+   763→          </AlertDescription>
+   764→        </Alert>
+   765→      )}
+   766→
+   767→      <div className="space-y-1.5">
+   768→        {RUBRIC.map((c) => {
+   769→          const s = asNumber(scores[c.key])
+   770→          const pct = s != null && c.weight > 0 ? Math.min(100, (s / c.weight) * 100) : 0
+   771→          const full = s != null && s >= c.weight
+   772→          return (
+   773→            <div key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5">
+   774→              <p className="text-[11px] leading-tight text-muted-foreground">{c.short}</p>
+   775→              <p className="text-right text-[11px] tabular-nums text-muted-foreground">
+   776→                {s == null ? "—" : `${fmtScore(s)}/${c.weight}`}
+   777→              </p>
+   778→              <Progress
+   779→                value={pct}
+   780→                aria-label={`${c.short}: ${s ?? "—"}/${c.weight}`}
+   781→                className={cn(
+   782→                  "col-span-2 h-1.5",
+   783→                  full
+   784→                    ? "[&_[data-slot=progress-indicator]]:bg-chart-2"
+   785→                    : "[&_[data-slot=progress-indicator]]:bg-chart-4",
+   786→                )}
+   787→              />
+   788→            </div>
+   789→          )
+   790→        })}
+   791→      </div>
+   792→
+   793→      {review.notes && (
+   794→        <p className="thin-scroll max-h-24 overflow-y-auto whitespace-pre-wrap border-t pt-2 text-xs text-muted-foreground">
+   795→          {review.notes}
+   796→        </p>
+   797→      )}
+   798→    </div>
+   799→  )
+   800→}
+   801→
+   802→function ClaimsTable({ claims }: { claims: ClaimCard[] }) {
+   803→  return (
+   804→    <section className="space-y-2">
+   805→      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+   806→        Đối chiếu claim → DOI ({claims.length})
+   807→      </h3>
+   808→      <ScrollArea className="max-h-96 rounded-lg border">
+   809→        <Table>
+   810→          <TableHeader className="sticky top-0 z-10 bg-card">
+   811→            <TableRow>
+   812→              <TableHead className="w-12">#</TableHead>
+   813→              <TableHead className="min-w-56">Claim</TableHead>
+   814→              <TableHead>Nguồn</TableHead>
+   815→              <TableHead>Venue · năm</TableHead>
+   816→              <TableHead className="text-right">Trust</TableHead>
+   817→              <TableHead className="w-24">DOI</TableHead>
+   818→            </TableRow>
+   819→          </TableHeader>
+   820→          <TableBody>
+   821→            {claims.map((c) => (
+   822→              <TableRow key={c.citationNo} className={cn(c.retracted && "bg-destructive/5")}>
+   823→                <TableCell className="align-top">
+   824→                  <Badge variant="outline" className="bg-paper tabular-nums text-muted-foreground">
+   825→                    [{c.citationNo}]
+   826→                  </Badge>
+   827→                </TableCell>
+   828→                <TableCell className="max-w-80 align-top text-sm leading-snug">{c.claimText ?? "—"}</TableCell>
+   829→                <TableCell className="align-top">
+   830→                  <p className="max-w-48 line-clamp-1 text-sm font-medium">{c.sourceTitle}</p>
+   831→                  {c.retracted && (
+   832→                    <Badge variant="destructive" className="mt-1">
+   833→                      RÚT HỒI — điểm liệt
+   834→                    </Badge>
+   835→                  )}
+   836→                </TableCell>
+   837→                <TableCell className="align-top text-xs text-muted-foreground">
+   838→                  {c.venue ?? "—"}
+   839→                  {c.pubYear != null ? ` · ${c.pubYear}` : ""}
+   840→                </TableCell>
+   841→                <TableCell className="align-top text-right text-xs tabular-nums text-muted-foreground">
+   842→                  {c.trustScore ?? "—"}
+   843→                </TableCell>
+   844→                <TableCell className="align-top">
+   845→                  {c.doiUrl ? (
+   846→                    <Button asChild variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs">
+   847→                      <a
+   848→                        href={c.doiUrl}
+   849→                        target="_blank"
+   850→                        rel="noreferrer"
+   851→                        aria-label={`Mở DOI của trích dẫn ${c.citationNo} (${c.sourceTitle})`}
+   852→                      >
+   853→                        <ExternalLink className="size-3" aria-hidden />
+   854→                        doi.org
+   855→                      </a>
+   856→                    </Button>
+   857→                  ) : (
+   858→                    <span className="text-xs text-muted-foreground">—</span>
+   859→                  )}
+   860→                </TableCell>
+   861→              </TableRow>
+   862→            ))}
+   863→          </TableBody>
+   864→        </Table>
+   865→      </ScrollArea>
+   866→    </section>
+   867→  )
+   868→}
+   869→
+   870→function PreviewBlock({ content }: { content: string }) {
+   871→  return (
+   872→    <Collapsible>
+   873→      <CollapsibleTrigger asChild>
+   874→        <Button variant="ghost" size="sm" className="group gap-1.5 text-muted-foreground hover:text-foreground">
+   875→          <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+   876→          Xem trước nội dung
+   877→        </Button>
+   878→      </CollapsibleTrigger>
+   879→      <CollapsibleContent className="space-y-1.5">
+   880→        <div className="thin-scroll max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-paper p-4 text-sm">
+   881→          {content}
+   882→        </div>
+   883→        <p className="text-[11px] text-muted-foreground">Toàn bài trong Thư viện sau khi duyệt.</p>
+   884→      </CollapsibleContent>
+   885→    </Collapsible>
+   886→  )
+   887→}
+   888→
+   889→function QueueSkeleton() {
+   890→  return (
+   891→    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-6" aria-busy="true" aria-label="Đang tải hàng chờ duyệt">
+   892→      <Skeleton className="h-16 w-full rounded-xl" />
+   893→      <Skeleton className="h-96 w-full rounded-xl" />
+   894→      <Skeleton className="h-96 w-full rounded-xl" />
+   895→    </div>
+   896→  )
+   897→}
+   898→

@@ -1,0 +1,672 @@
+     1→"use client"
+     2→// MÀN: Thư viện ⭐ (BB 9.2) — lọc từ ngày–đến ngày + chip nhanh · trình đọc serif · chú thích nguồn bấm ra DOI
+     3→import { useEffect, useMemo, useState } from "react"
+     4→import {
+     5→  BookOpen,
+     6→  CheckCircle2,
+     7→  ExternalLink,
+     8→  Eye,
+     9→  FileText,
+    10→  Languages,
+    11→  MessageCircle,
+    12→  RotateCcw,
+    13→  Search,
+    14→  SearchX,
+    15→  Users,
+    16→  XCircle,
+    17→} from "lucide-react"
+    18→import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+    19→import { api } from "@/lib/api-client"
+    20→import { STATUS_LABELS } from "@/lib/config"
+    21→import { DomainBadge, LangBadge, PlatformBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
+    22→import { fmtDateInputVN, fmtDateVN, fmtDateTimeVN, fmtNumber, relTime } from "@/components/app/format"
+    23→import { Reader } from "@/components/app/reader"
+    24→import type { ArticleDetail, LibraryResponse, ProjectsResponse } from "@/lib/types"
+    25→import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+    26→import { Badge } from "@/components/ui/badge"
+    27→import { Button } from "@/components/ui/button"
+    28→import { Card } from "@/components/ui/card"
+    29→import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+    30→import { Input } from "@/components/ui/input"
+    31→import { Label } from "@/components/ui/label"
+    32→import { ScrollArea } from "@/components/ui/scroll-area"
+    33→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+    34→import { Skeleton } from "@/components/ui/skeleton"
+    35→import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+    36→import { cn } from "@/lib/utils"
+    37→
+    38→// ── Chip nhanh khoảng thời gian ──────────────────────────────────────────
+    39→type QuickId = "7d" | "30d" | "qtr" | "all"
+    40→const QUICK_CHIPS: { id: QuickId; label: string }[] = [
+    41→  { id: "7d", label: "7 ngày" },
+    42→  { id: "30d", label: "30 ngày" },
+    43→  { id: "qtr", label: "Quý này" },
+    44→  { id: "all", label: "Tất cả" },
+    45→]
+    46→
+    47→const STATUS_OPTIONS = ["published", "scheduled", "pending_gate2", "board_review", "draft", "revision", "rejected"]
+    48→const DOMAIN_OPTIONS: { value: string; label: string }[] = [
+    49→  { value: "formal", label: "Hình thức" },
+    50→  { value: "life", label: "Sự sống" },
+    51→  { value: "social", label: "Xã hội" },
+    52→  { value: "applied", label: "Ứng dụng" },
+    53→]
+    54→
+    55→function quickRange(id: QuickId): { from: string; to: string } {
+    56→  if (id === "all") return { from: "", to: "" }
+    57→  const today = new Date()
+    58→  const to = fmtDateInputVN(today)
+    59→  if (id === "7d" || id === "30d") {
+    60→    const d = new Date(today)
+    61→    d.setDate(d.getDate() - (id === "7d" ? 6 : 29))
+    62→    return { from: fmtDateInputVN(d), to }
+    63→  }
+    64→  // quý hiện tại
+    65→  const qStart = Math.floor(today.getMonth() / 3) * 3
+    66→  return { from: fmtDateInputVN(new Date(today.getFullYear(), qStart, 1)), to }
+    67→}
+    68→
+    69→// ── Biểu đồ số liệu mini (views theo ngày, màu theo nền tảng) ─────────────
+    70→type MetricRow = ArticleDetail["metrics"][number]
+    71→
+    72→function MetricsChart({ platform, rows }: { platform: string; rows: MetricRow[] }) {
+    73→  const data = rows.map((m) => ({
+    74→    label: new Date(m.metricDate).toLocaleDateString("vi-VN", {
+    75→      day: "2-digit",
+    76→      month: "2-digit",
+    77→      timeZone: "Asia/Ho_Chi_Minh",
+    78→    }),
+    79→    views: m.views,
+    80→  }))
+    81→  const color = platform === "blogger" ? "var(--chart-4)" : "var(--chart-1)"
+    82→  return (
+    83→    <div className="h-[120px] w-full" role="img" aria-label="Biểu đồ lượt xem theo ngày">
+    84→      <ResponsiveContainer width="100%" height="100%">
+    85→        <LineChart data={data} margin={{ top: 6, right: 6, bottom: 0, left: 6 }}>
+    86→          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+    87→          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} interval="preserveStartEnd" tickLine={false} axisLine={false} />
+    88→          <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={32} />
+    89→          <Tooltip
+    90→            formatter={(value) => [`${fmtNumber(value as number)} lượt xem`, "Lượt xem"]}
+    91→            labelFormatter={(l) => `Ngày ${l}`}
+    92→            contentStyle={{ borderRadius: 8, border: "1px solid var(--border)", background: "var(--card)", fontSize: 12 }}
+    93→          />
+    94→          <Line type="monotone" dataKey="views" stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
+    95→        </LineChart>
+    96→      </ResponsiveContainer>
+    97→    </div>
+    98→  )
+    99→}
+   100→
+   101→function MetricStat({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: number }) {
+   102→  return (
+   103→    <div className="rounded-lg border bg-card p-2.5 space-y-0.5">
+   104→      <Icon className="size-3.5 text-primary" aria-hidden />
+   105→      <div className="text-base font-semibold tabular-nums leading-none">{fmtNumber(value)}</div>
+   106→      <div className="text-[11px] text-muted-foreground">{label}</div>
+   107→    </div>
+   108→  )
+   109→}
+   110→
+   111→// ── Trình đọc bài trong dialog ────────────────────────────────────────────
+   112→function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClose: () => void; onSwitch: (slug: string) => void }) {
+   113→  const [detail, setDetail] = useState<ArticleDetail | null>(null)
+   114→  const [loading, setLoading] = useState(false)
+   115→  const [error, setError] = useState<string | null>(null)
+   116→
+   117→  useEffect(() => {
+   118→    if (!slug) return
+   119→    let cancelled = false
+   120→    // setters qua microtask — tránh setState đồng bộ trong effect (cascading render)
+   121→    Promise.resolve()
+   122→      .then(() => {
+   123→        if (!cancelled) {
+   124→          setLoading(true)
+   125→          setError(null)
+   126→          setDetail(null)
+   127→        }
+   128→      })
+   129→      .then(() => api<ArticleDetail>(`/api/library/${slug}`))
+   130→      .then((d) => {
+   131→        if (!cancelled) setDetail(d)
+   132→      })
+   133→      .catch((e: Error) => {
+   134→        if (!cancelled) setError(e.message)
+   135→      })
+   136→      .finally(() => {
+   137→        if (!cancelled) setLoading(false)
+   138→      })
+   139→    return () => {
+   140→      cancelled = true
+   141→    }
+   142→  }, [slug])
+   143→
+   144→  const metricPlatforms = useMemo(() => Array.from(new Set((detail?.metrics ?? []).map((m) => m.platform))), [detail])
+   145→
+   146→  const totals = useMemo(() => {
+   147→    const latest = new Map<string, MetricRow>()
+   148→    for (const m of detail?.metrics ?? []) latest.set(m.platform, m) // metrics asc → cuối cùng = mới nhất
+   149→    let views = 0
+   150→    let reads = 0
+   151→    let engagements = 0
+   152→    let followers = 0
+   153→    latest.forEach((m) => {
+   154→      views += m.views
+   155→      reads += m.reads
+   156→      engagements += m.engagements
+   157→      followers += m.followers
+   158→    })
+   159→    return { views, reads, engagements, followers }
+   160→  }, [detail])
+   161→
+   162→  return (
+   163→    <Dialog open={!!slug} onOpenChange={(open) => !open && onClose()}>
+   164→      <DialogContent
+   165→        className="max-w-3xl w-[95vw] h-[90vh] gap-0 p-0 flex flex-col overflow-hidden"
+   166→        aria-describedby={undefined}
+   167→      >
+   168→        {/* DialogTitle luôn present (kể cả skeleton) — Radix a11y yêu cầu; khi có bài thì title thật nằm ở header */}
+   169→        {!detail && <DialogTitle className="sr-only">Trình đọc bài viết</DialogTitle>}
+   170→        {loading && (
+   171→          <div className="space-y-3 p-6" aria-label="Đang tải bài">
+   172→            <Skeleton className="h-6 w-3/4" />
+   173→            <Skeleton className="h-4 w-1/2" />
+   174→            <Skeleton className="h-24 w-full" />
+   175→            <Skeleton className="h-64 w-full" />
+   176→          </div>
+   177→        )}
+   178→        {!loading && error && (
+   179→          <div className="p-6">
+   180→            <Alert variant="destructive">
+   181→              <AlertTitle>Không tải được bài</AlertTitle>
+   182→              <AlertDescription>{error}</AlertDescription>
+   183→            </Alert>
+   184→          </div>
+   185→        )}
+   186→        {!loading && detail && (
+   187→          <>
+   188→            <DialogHeader className="p-4 md:p-6 pb-3 border-b space-y-2 text-left shrink-0">
+   189→              <DialogTitle className="font-serif font-semibold text-lg md:text-xl leading-snug">{detail.title}</DialogTitle>
+   190→              {/* DialogDescription chỉ chứa sr-only — phần thị giác dùng div để tránh div lồng trong <p> */}
+   191→              <DialogDescription className="sr-only">Chi tiết bài viết và chú thích nguồn</DialogDescription>
+   192→              <div className="space-y-2 text-left">
+   193→                <div className="flex flex-wrap items-center gap-1.5">
+   194→                  <StatusBadge status={detail.status} />
+   195→                  <TierBadge tier={detail.tier} />
+   196→                  <LangBadge lang={detail.lang} />
+   197→                  {detail.publish.map((p) => (
+   198→                    <PlatformBadge key={p.platform} platform={p.platform} />
+   199→                  ))}
+   200→                  {detail.projectCode && <Badge variant="outline" className="font-mono text-[11px]">{detail.projectCode}</Badge>}
+   201→                  {detail.domain && <DomainBadge domain={detail.domain} />}
+   202→                </div>
+   203→                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+   204→                  <span>{fmtNumber(detail.wordCount)} từ</span>
+   205→                  <span className="text-muted-foreground">tạo {fmtDateVN(detail.createdAt)}</span>
+   206→                  {detail.publishedAt && <span className="text-muted-foreground">đăng {fmtDateVN(detail.publishedAt)}</span>}
+   207→                  {detail.githubPath && (
+   208→                    <span className="font-mono text-[11px] text-muted-foreground inline-flex items-center gap-1">
+   209→                      <FileText className="size-3" aria-hidden />
+   210→                      {detail.githubPath}
+   211→                    </span>
+   212→                  )}
+   213→                </div>
+   214→                {(detail.translations.length > 0 || detail.parent) && (
+   215→                  <div className="flex flex-wrap gap-2 pt-1">
+   216→                    {detail.parent && (
+   217→                      <Button variant="outline" size="sm" className="h-8" onClick={() => onSwitch(detail.parent?.slug ?? "")}>
+   218→                        <Languages className="size-4" />
+   219→                        Mở bài gốc
+   220→                      </Button>
+   221→                    )}
+   222→                    {detail.translations.map((t) => (
+   223→                      <Button key={t.slug} variant="outline" size="sm" className="h-8" onClick={() => onSwitch(t.slug)}>
+   224→                        <Languages className="size-4" />
+   225→                        Mở bản {t.lang === "vi" ? "VI" : "EN"}
+   226→                      </Button>
+   227→                    ))}
+   228→                  </div>
+   229→                )}
+   230→              </div>
+   231→            </DialogHeader>
+   232→            <div className="flex-1 min-h-0">
+   233→              <ScrollArea className="h-full thin-scroll">
+   234→                <div className="px-4 md:px-8 py-4 md:py-6 space-y-5">
+   235→                  {detail.contentMd ? (
+   236→                    <Reader contentMd={detail.contentMd} />
+   237→                  ) : (
+   238→                    <p className="text-sm text-muted-foreground italic">Bài chưa có nội dung hiển thị.</p>
+   239→                  )}
+   240→
+   241→                  {/* Chú thích nguồn — bấm ra DOI */}
+   242→                  {detail.sources.length > 0 && (
+   243→                    <Card className="p-4 md:p-5 gap-3">
+   244→                      <h3 className="text-sm font-semibold">Chú thích nguồn — bấm ra DOI</h3>
+   245→                      <Table>
+   246→                        <TableHeader>
+   247→                          <TableRow>
+   248→                            <TableHead className="text-xs text-muted-foreground">[n]</TableHead>
+   249→                            <TableHead className="text-xs text-muted-foreground">Nhận định</TableHead>
+   250→                            <TableHead className="text-xs text-muted-foreground">Nguồn</TableHead>
+   251→                            <TableHead className="text-xs text-muted-foreground">Độ tin cậy</TableHead>
+   252→                            <TableHead className="text-xs text-muted-foreground">DOI</TableHead>
+   253→                          </TableRow>
+   254→                        </TableHeader>
+   255→                        <TableBody>
+   256→                          {detail.sources.map((s) => (
+   257→                            <TableRow key={s.citationNo}>
+   258→                              <TableCell>
+   259→                                <Badge variant="outline" className="font-mono tabular-nums">[{s.citationNo}]</Badge>
+   260→                              </TableCell>
+   261→                              <TableCell className="max-w-[200px] whitespace-normal">
+   262→                                <span className="text-xs line-clamp-2">{s.claimText ?? "—"}</span>
+   263→                              </TableCell>
+   264→                              <TableCell className="max-w-[260px] whitespace-normal">
+   265→                                <div className="space-y-1">
+   266→                                  <div className="text-xs font-medium line-clamp-1">{s.sourceTitle}</div>
+   267→                                  <div className="text-[11px] text-muted-foreground">
+   268→                                    {s.venue ?? "—"}
+   269→                                    {s.pubYear ? ` · ${s.pubYear}` : ""}
+   270→                                  </div>
+   271→                                  {s.retracted && (
+   272→                                    <Badge variant="destructive" className="text-[10px]">RÚT HỒI</Badge>
+   273→                                  )}
+   274→                                </div>
+   275→                              </TableCell>
+   276→                              <TableCell className="text-xs tabular-nums">{s.trustScore != null ? s.trustScore.toFixed(2) : "—"}</TableCell>
+   277→                              <TableCell>
+   278→                                {s.doiUrl ? (
+   279→                                  <a
+   280→                                    href={s.doiUrl}
+   281→                                    target="_blank"
+   282→                                    rel="noopener noreferrer"
+   283→                                    className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
+   284→                                    aria-label={`Mở DOI của nguồn ${s.citationNo}`}
+   285→                                  >
+   286→                                    DOI <ExternalLink className="size-3" aria-hidden />
+   287→                                  </a>
+   288→                                ) : (
+   289→                                  <span className="text-xs text-muted-foreground">—</span>
+   290→                                )}
+   291→                              </TableCell>
+   292→                            </TableRow>
+   293→                          ))}
+   294→                        </TableBody>
+   295→                      </Table>
+   296→                    </Card>
+   297→                  )}
+   298→
+   299→                  {/* Hội đồng chấm */}
+   300→                  {detail.reviews.length > 0 && (
+   301→                    <Card className="p-4 md:p-5 gap-3">
+   302→                      <h3 className="text-sm font-semibold">Hội đồng chấm mù</h3>
+   303→                      <div className="grid gap-3 sm:grid-cols-3">
+   304→                        {detail.reviews.map((r) => (
+   305→                          <div key={r.reviewer} className="rounded-lg border p-3 space-y-1.5">
+   306→                            <div className="flex items-center gap-1.5 flex-wrap">
+   307→                              <span className="text-xs font-semibold">{r.reviewer}</span>
+   308→                              <ScoreBadge score={r.total} />
+   309→                              {r.verdict ? (
+   310→                                <CheckCircle2 className="size-4 text-chart-2" aria-label="Đạt" />
+   311→                              ) : (
+   312→                                <XCircle className="size-4 text-destructive" aria-label="Không đạt" />
+   313→                              )}
+   314→                            </div>
+   315→                            <p className="text-xs text-muted-foreground line-clamp-3">{r.notes ?? "—"}</p>
+   316→                            <div className="text-[11px] text-muted-foreground">{relTime(r.createdAt)}</div>
+   317→                          </div>
+   318→                        ))}
+   319→                      </div>
+   320→                    </Card>
+   321→                  )}
+   322→
+   323→                  {/* Xuất bản & số liệu */}
+   324→                  {(detail.publish.length > 0 || detail.metrics.length > 0) && (
+   325→                    <Card className="p-4 md:p-5 gap-3">
+   326→                      <h3 className="text-sm font-semibold">Xuất bản &amp; số liệu</h3>
+   327→                      {detail.publish.length > 0 && (
+   328→                        <div className="space-y-2">
+   329→                          {detail.publish.map((pu) => (
+   330→                            <div key={pu.platform} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-xs">
+   331→                              <PlatformBadge platform={pu.platform} />
+   332→                              <StatusBadge status={pu.status} />
+   333→                              <span className="text-muted-foreground">
+   334→                                {pu.publishedAt ? `Đăng ${fmtDateTimeVN(pu.publishedAt)}` : `Kế hoạch ${fmtDateTimeVN(pu.plannedAt)}`}
+   335→                              </span>
+   336→                              {pu.canonicalUrl && (
+   337→                                <a
+   338→                                  href={pu.canonicalUrl}
+   339→                                  target="_blank"
+   340→                                  rel="noopener noreferrer"
+   341→                                  className="font-mono text-[11px] text-primary hover:underline max-w-[220px] truncate"
+   342→                                >
+   343→                                  canonical ↗
+   344→                                </a>
+   345→                              )}
+   346→                              {pu.note && <span className="w-full text-muted-foreground">{pu.note}</span>}
+   347→                            </div>
+   348→                          ))}
+   349→                        </div>
+   350→                      )}
+   351→                      {metricPlatforms.map((pf) => {
+   352→                        const rows = detail.metrics.filter((m) => m.platform === pf)
+   353→                        return (
+   354→                          <div key={pf} className="space-y-2 rounded-lg border p-3">
+   355→                            <div className="flex items-center justify-between">
+   356→                              <PlatformBadge platform={pf} />
+   357→                              <span className="text-[11px] text-muted-foreground">{rows.length} điểm số liệu</span>
+   358→                            </div>
+   359→                            <MetricsChart platform={pf} rows={rows} />
+   360→                          </div>
+   361→                        )
+   362→                      })}
+   363→                      {detail.metrics.length > 0 && (
+   364→                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+   365→                          <MetricStat icon={Eye} label="Lượt xem" value={totals.views} />
+   366→                          <MetricStat icon={BookOpen} label="Lượt đọc" value={totals.reads} />
+   367→                          <MetricStat icon={MessageCircle} label="Tương tác" value={totals.engagements} />
+   368→                          <MetricStat icon={Users} label="Người theo dõi" value={totals.followers} />
+   369→                        </div>
+   370→                      )}
+   371→                    </Card>
+   372→                  )}
+   373→                </div>
+   374→              </ScrollArea>
+   375→            </div>
+   376→          </>
+   377→        )}
+   378→      </DialogContent>
+   379→    </Dialog>
+   380→  )
+   381→}
+   382→
+   383→// ── Màn chính ─────────────────────────────────────────────────────────────
+   384→export function LibraryScreen() {
+   385→  // bộ lọc
+   386→  const [from, setFrom] = useState("")
+   387→  const [to, setTo] = useState("")
+   388→  const [quick, setQuick] = useState<QuickId | null>("all")
+   389→  const [status, setStatus] = useState("all")
+   390→  const [platform, setPlatform] = useState("all")
+   391→  const [projectId, setProjectId] = useState("all")
+   392→  const [domain, setDomain] = useState("all")
+   393→  const [q, setQ] = useState("")
+   394→  const [qDebounced, setQDebounced] = useState("")
+   395→
+   396→  // dữ liệu
+   397→  const [data, setData] = useState<LibraryResponse | null>(null)
+   398→  const [loading, setLoading] = useState(true)
+   399→  const [error, setError] = useState<string | null>(null)
+   400→  const [reloadKey, setReloadKey] = useState(0)
+   401→  const [projectOptions, setProjectOptions] = useState<{ id: string; code: string }[]>([])
+   402→  const [activeSlug, setActiveSlug] = useState<string | null>(null)
+   403→
+   404→  // debounce ô tìm kiếm 400ms
+   405→  useEffect(() => {
+   406→    const t = setTimeout(() => setQDebounced(q.trim()), 400)
+   407→    return () => clearTimeout(t)
+   408→  }, [q])
+   409→
+   410→  // danh sách dự án cho bộ lọc
+   411→  useEffect(() => {
+   412→    api<ProjectsResponse>("/api/projects")
+   413→      .then((r) => {
+   414→        setProjectOptions([...r.pending, ...r.active, ...r.archived].map((p) => ({ id: p.id, code: p.code })))
+   415→      })
+   416→      .catch(() => {
+   417→        // bộ lọc dự án bỏ trống khi lỗi — không chặn màn
+   418→      })
+   419→  }, [])
+   420→
+   421→  const query = useMemo(() => {
+   422→    const p = new URLSearchParams()
+   423→    if (from) p.set("from", from)
+   424→    if (to) p.set("to", to)
+   425→    if (status !== "all") p.set("status", status)
+   426→    if (platform !== "all") p.set("platform", platform)
+   427→    if (projectId !== "all") p.set("project", projectId)
+   428→    if (domain !== "all") p.set("domain", domain)
+   429→    if (qDebounced) p.set("q", qDebounced)
+   430→    const s = p.toString()
+   431→    return s ? `?${s}` : ""
+   432→  }, [from, to, status, platform, projectId, domain, qDebounced])
+   433→
+   434→  useEffect(() => {
+   435→    let cancelled = false
+   436→    // setters qua microtask — tránh setState đồng bộ trong effect (cascading render)
+   437→    Promise.resolve()
+   438→      .then(() => {
+   439→        if (!cancelled) setLoading(true)
+   440→      })
+   441→      .then(() => api<LibraryResponse>(`/api/library${query}`))
+   442→      .then((r) => {
+   443→        if (!cancelled) {
+   444→          setData(r)
+   445→          setError(null)
+   446→        }
+   447→      })
+   448→      .catch((e: Error) => {
+   449→        if (!cancelled) setError(e.message)
+   450→      })
+   451→      .finally(() => {
+   452→        if (!cancelled) setLoading(false)
+   453→      })
+   454→    return () => {
+   455→      cancelled = true
+   456→    }
+   457→  }, [query, reloadKey])
+   458→
+   459→  function applyQuick(id: QuickId) {
+   460→    const r = quickRange(id)
+   461→    setQuick(id)
+   462→    setFrom(r.from)
+   463→    setTo(r.to)
+   464→  }
+   465→
+   466→  const articles = data?.articles ?? []
+   467→
+   468→  return (
+   469→    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-6">
+   470→      {/* ── Bộ lọc ── */}
+   471→      <Card className="p-4 md:p-5 gap-4">
+   472→        <div className="flex flex-col gap-3">
+   473→          <div className="flex flex-wrap items-end gap-3">
+   474→            <div className="space-y-1.5">
+   475→              <Label htmlFor="lib-from" className="text-xs text-muted-foreground">Từ ngày</Label>
+   476→              <Input
+   477→                id="lib-from"
+   478→                type="date"
+   479→                className="w-[150px]"
+   480→                value={from}
+   481→                onChange={(e) => {
+   482→                  setFrom(e.target.value)
+   483→                  setQuick(null)
+   484→                }}
+   485→                aria-label="Lọc từ ngày"
+   486→              />
+   487→            </div>
+   488→            <div className="space-y-1.5">
+   489→              <Label htmlFor="lib-to" className="text-xs text-muted-foreground">Đến ngày</Label>
+   490→              <Input
+   491→                id="lib-to"
+   492→                type="date"
+   493→                className="w-[150px]"
+   494→                value={to}
+   495→                onChange={(e) => {
+   496→                  setTo(e.target.value)
+   497→                  setQuick(null)
+   498→                }}
+   499→                aria-label="Lọc đến ngày"
+   500→              />
+   501→            </div>
+   502→            <div className="flex flex-wrap gap-2" role="group" aria-label="Khoảng thời gian nhanh">
+   503→              {QUICK_CHIPS.map((c) => (
+   504→                <button
+   505→                  key={c.id}
+   506→                  type="button"
+   507→                  onClick={() => applyQuick(c.id)}
+   508→                  aria-pressed={quick === c.id}
+   509→                  className={cn(
+   510→                    "h-9 sm:h-8 rounded-md border px-3 text-xs font-medium transition-colors",
+   511→                    quick === c.id
+   512→                      ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground border-primary shadow-[inset_0_1px_0_0_oklch(1_0_0/0.4),0_2px_0_0_var(--primary-deep)]"
+   513→                      : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+   514→                  )}
+   515→                >
+   516→                  {c.label}
+   517→                </button>
+   518→              ))}
+   519→            </div>
+   520→          </div>
+   521→          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+   522→            <div className="space-y-1.5">
+   523→              <Label className="text-xs text-muted-foreground">Trạng thái</Label>
+   524→              <Select value={status} onValueChange={setStatus}>
+   525→                <SelectTrigger className="w-full" aria-label="Lọc theo trạng thái">
+   526→                  <SelectValue />
+   527→                </SelectTrigger>
+   528→                <SelectContent>
+   529→                  <SelectItem value="all">Tất cả</SelectItem>
+   530→                  {STATUS_OPTIONS.map((s) => (
+   531→                    <SelectItem key={s} value={s}>{STATUS_LABELS[s] ?? s}</SelectItem>
+   532→                  ))}
+   533→                </SelectContent>
+   534→              </Select>
+   535→            </div>
+   536→            <div className="space-y-1.5">
+   537→              <Label className="text-xs text-muted-foreground">Nền tảng</Label>
+   538→              <Select value={platform} onValueChange={setPlatform}>
+   539→                <SelectTrigger className="w-full" aria-label="Lọc theo nền tảng">
+   540→                  <SelectValue />
+   541→                </SelectTrigger>
+   542→                <SelectContent>
+   543→                  <SelectItem value="all">Tất cả</SelectItem>
+   544→                  <SelectItem value="medium">Medium (EN)</SelectItem>
+   545→                  <SelectItem value="blogger">Blogger (VN)</SelectItem>
+   546→                </SelectContent>
+   547→              </Select>
+   548→            </div>
+   549→            <div className="space-y-1.5">
+   550→              <Label className="text-xs text-muted-foreground">Dự án</Label>
+   551→              <Select value={projectId} onValueChange={setProjectId}>
+   552→                <SelectTrigger className="w-full" aria-label="Lọc theo dự án">
+   553→                  <SelectValue />
+   554→                </SelectTrigger>
+   555→                <SelectContent>
+   556→                  <SelectItem value="all">Tất cả</SelectItem>
+   557→                  {projectOptions.map((p) => (
+   558→                    <SelectItem key={p.id} value={p.id}>{p.code}</SelectItem>
+   559→                  ))}
+   560→                </SelectContent>
+   561→              </Select>
+   562→            </div>
+   563→            <div className="space-y-1.5">
+   564→              <Label className="text-xs text-muted-foreground">Khối</Label>
+   565→              <Select value={domain} onValueChange={setDomain}>
+   566→                <SelectTrigger className="w-full" aria-label="Lọc theo khối">
+   567→                  <SelectValue />
+   568→                </SelectTrigger>
+   569→                <SelectContent>
+   570→                  <SelectItem value="all">Tất cả</SelectItem>
+   571→                  {DOMAIN_OPTIONS.map((d) => (
+   572→                    <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>
+   573→                  ))}
+   574→                </SelectContent>
+   575→              </Select>
+   576→            </div>
+   577→            <div className="space-y-1.5 col-span-2 md:col-span-1">
+   578→              <Label htmlFor="lib-q" className="text-xs text-muted-foreground">Tìm kiếm</Label>
+   579→              <div className="relative">
+   580→                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden />
+   581→                <Input
+   582→                  id="lib-q"
+   583→                  className="pl-8"
+   584→                  placeholder="Tìm theo tiêu đề…"
+   585→                  value={q}
+   586→                  onChange={(e) => setQ(e.target.value)}
+   587→                  aria-label="Tìm bài theo tiêu đề hoặc tóm tắt"
+   588→                />
+   589→              </div>
+   590→            </div>
+   591→          </div>
+   592→        </div>
+   593→      </Card>
+   594→
+   595→      {/* ── Danh sách ── */}
+   596→      {error ? (
+   597→        <Alert variant="destructive">
+   598→          <AlertTitle>Không tải được thư viện</AlertTitle>
+   599→          <AlertDescription className="space-y-2">
+   600→            <p>{error}</p>
+   601→            <Button variant="outline" className="h-9" onClick={() => setReloadKey((k) => k + 1)}>
+   602→              <RotateCcw className="size-4" />
+   603→              Thử lại
+   604→            </Button>
+   605→          </AlertDescription>
+   606→        </Alert>
+   607→      ) : loading ? (
+   608→        <div className="grid md:grid-cols-2 gap-4" aria-label="Đang tải danh sách bài">
+   609→          {[0, 1, 2, 3].map((i) => (
+   610→            <Card key={i} className="p-5 gap-3">
+   611→              <Skeleton className="h-5 w-3/4" />
+   612→              <Skeleton className="h-4 w-full" />
+   613→              <Skeleton className="h-4 w-2/3" />
+   614→              <Skeleton className="h-6 w-1/2 mt-2" />
+   615→            </Card>
+   616→          ))}
+   617→        </div>
+   618→      ) : (
+   619→        <div className="space-y-3">
+   620→          <p className="text-sm text-muted-foreground">
+   621→            <span className="font-semibold text-foreground tabular-nums">{data?.total ?? 0}</span> bài
+   622→          </p>
+   623→          {articles.length === 0 ? (
+   624→            <Card className="p-10 gap-2 items-center text-center">
+   625→              <SearchX className="size-8 text-muted-foreground" aria-hidden />
+   626→              <p className="text-sm text-muted-foreground">Không có bài trong khoảng lọc</p>
+   627→            </Card>
+   628→          ) : (
+   629→            <div className="grid md:grid-cols-2 gap-4">
+   630→              {articles.map((a) => (
+   631→                <Card
+   632→                  key={a.id}
+   633→                  role="button"
+   634→                  tabIndex={0}
+   635→                  aria-label={`Mở bài: ${a.title}`}
+   636→                  onClick={() => setActiveSlug(a.slug)}
+   637→                  onKeyDown={(e) => {
+   638→                    if (e.key === "Enter" || e.key === " ") {
+   639→                      e.preventDefault()
+   640→                      setActiveSlug(a.slug)
+   641→                    }
+   642→                  }}
+   643→                  className="cursor-pointer p-4 md:p-5 gap-2 text-left hover:border-primary/40 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+   644→                >
+   645→                  <h3 className="font-semibold leading-snug line-clamp-2">{a.title}</h3>
+   646→                  <p className="text-sm text-muted-foreground line-clamp-2">{a.summary ?? "—"}</p>
+   647→                  <div className="flex flex-wrap gap-1.5 pt-1">
+   648→                    <StatusBadge status={a.status} />
+   649→                    <TierBadge tier={a.tier} />
+   650→                    <LangBadge lang={a.lang} />
+   651→                    {a.platforms.map((p) => (
+   652→                      <PlatformBadge key={p} platform={p} />
+   653→                    ))}
+   654→                    {a.projectCode && <Badge variant="outline" className="font-mono text-[11px]">{a.projectCode}</Badge>}
+   655→                    {a.domain && <DomainBadge domain={a.domain} />}
+   656→                  </div>
+   657→                  <p className="text-xs text-muted-foreground pt-1">
+   658→                    {fmtNumber(a.wordCount)} từ · tạo {fmtDateVN(a.createdAt)}
+   659→                    {a.publishedAt ? ` · đăng ${fmtDateVN(a.publishedAt)}` : ""}
+   660→                  </p>
+   661→                </Card>
+   662→              ))}
+   663→            </div>
+   664→          )}
+   665→        </div>
+   666→      )}
+   667→
+   668→      <ReaderDialog slug={activeSlug} onClose={() => setActiveSlug(null)} onSwitch={(s) => setActiveSlug(s)} />
+   669→    </div>
+   670→  )
+   671→}
+   672→
