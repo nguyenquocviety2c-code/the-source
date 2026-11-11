@@ -89,37 +89,38 @@ export default function Home() {
   const todayVN = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" })
 
   return (
-    <div className="min-h-screen flex flex-col bg-background aurora-bg">
-      <div className="flex flex-1 min-h-0">
-        {/* ── Sidebar (desktop) — kính mờ ── */}
-        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-sidebar-border/70 bg-sidebar/70 backdrop-blur-xl text-sidebar-foreground">
-          <div className="flex items-center gap-3 px-5 pt-6 pb-4">
-            <img src="/logo.png" alt="Logo The Source" className="size-10 rounded-lg" />
-            <div>
-              <div className="font-bold tracking-tight leading-tight">The Source</div>
-              <div className="text-[11px] text-muted-foreground">Research, Verified</div>
-            </div>
+    // Bố cục app-scroll (TB yêu cầu 11/2026): sidebar + header + footer cố định,
+    // chỉ <main> cuộn — lăn chuột sidebar không di chuyển, footer luôn sát đáy viewport
+    <div className="h-dvh flex overflow-hidden bg-background aurora-bg">
+      {/* ── Sidebar (desktop) — kính mờ, cố định trọn chiều cao ── */}
+      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-sidebar-border/70 bg-sidebar/70 backdrop-blur-xl text-sidebar-foreground">
+        <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
+          <img src="/logo.png" alt="Logo The Source" className="size-8 rounded-lg" />
+          <div>
+            <div className="font-bold tracking-tight leading-tight text-sm">The Source</div>
+            <div className="text-[10px] text-muted-foreground">Research, Verified</div>
           </div>
-          <nav className="flex-1 px-3 py-2 space-y-1" aria-label="Điều hướng chính">
-            {TABS.map((t) => {
-              const active = tab === t.id
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all",
+        </div>
+        <nav className="flex-1 px-2.5 py-1.5 space-y-1 overflow-y-auto thin-scroll" aria-label="Điều hướng chính">
+          {TABS.map((t) => {
+            const active = tab === t.id
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "w-full flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all",
                     active
                       ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground shadow-[inset_0_1px_0_0_oklch(1_0_0/0.4),0_2px_0_0_var(--primary-deep),0_6px_14px_-6px_color-mix(in_oklab,var(--primary)_50%,transparent)]"
                       : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
                   )}
                 >
-                  <t.icon className="size-4.5 shrink-0" />
+                  <t.icon className="size-4 shrink-0" />
                   <span className="flex-1 text-left">{t.label}</span>
                   {t.star && active && <span aria-hidden>⭐</span>}
                   {t.id === "queue" && queueCount > 0 && (
-                    <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums", active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-chart-4/15 text-chart-4")}>
+                    <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums", active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-chart-4/15 text-chart-4")}>
                       {queueCount}
                     </span>
                   )}
@@ -127,16 +128,16 @@ export default function Home() {
               )
             })}
           </nav>
-          <div className="border-t px-4 py-4 space-y-3">
+          <div className="border-t px-3 py-3 space-y-2">
             <div className="flex items-center gap-2 text-sm">
-              <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-xs">TB</div>
+              <div className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[11px]">TB</div>
               <div className="leading-tight">
-                <div className="font-medium text-sm">Tổng biên tập</div>
-                <div className="text-[11px] text-muted-foreground">Duyệt 3 cổng · ~15–20 phút/bài</div>
+                <div className="font-medium text-xs">Tổng biên tập</div>
+                <div className="text-[10px] text-muted-foreground">Duyệt 3 cổng · ~15–20 phút/bài</div>
               </div>
             </div>
-            <Button variant="outline" size="sm" className="w-full" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            <Button variant="outline" size="sm" className="h-8 w-full text-xs" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
               {theme === "dark" ? "Sáng" : "Tối"}
             </Button>
           </div>
@@ -144,15 +145,15 @@ export default function Home() {
 
         {/* ── Main ── */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* header di động + desktop — kính mờ */}
-          <header className="glass border-b px-4 md:px-8 py-3">
+          {/* header di động + desktop — kính mờ, cố định */}
+          <header className="glass border-b px-4 md:px-6 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="text-base md:text-lg font-bold tracking-tight truncate">
                   {TABS.find((t) => t.id === tab)?.label}
                   {tab === "queue" && <span aria-hidden className="ml-1">⭐</span>}
                 </h1>
-                <p className="text-xs text-muted-foreground capitalize hidden sm:block">{todayVN}</p>
+                <p className="text-[11px] text-muted-foreground capitalize hidden sm:block">{todayVN}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {overview?.dryRun && (
@@ -178,15 +179,15 @@ export default function Home() {
             </div>
           </header>
 
-          {/* thanh điều hướng di động — kính mờ */}
+          {/* thanh điều hướng di động — kính mờ, cố định */}
           <nav className="md:hidden glass border-b overflow-x-auto" aria-label="Điều hướng di động">
-            <div className="flex min-w-max px-2 py-2 gap-1">
+            <div className="flex min-w-max px-2 py-1.5 gap-1">
               {TABS.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all",
+                    "flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium whitespace-nowrap transition-all",
                     tab === t.id
                       ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground shadow-[inset_0_1px_0_0_oklch(1_0_0/0.35),0_2px_0_0_var(--primary-deep)]"
                       : "text-sidebar-foreground/70 hover:bg-sidebar-accent",
@@ -199,7 +200,7 @@ export default function Home() {
             </div>
           </nav>
 
-          <main className="flex-1 px-4 md:px-8 py-5 md:py-7 min-w-0">
+          <main className="flex-1 overflow-y-auto thin-scroll px-4 md:px-6 py-4 min-w-0">
             {tab === "dashboard" && <DashboardScreen />}
             {tab === "queue" && <QueueScreen />}
             {tab === "library" && <LibraryScreen />}
@@ -208,8 +209,9 @@ export default function Home() {
             {tab === "settings" && <SettingsScreen />}
           </main>
 
-          <footer className="glass mt-auto border-t px-4 md:px-8 py-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
+          {/* footer luôn sát đáy viewport — main cuộn bên trên */}
+          <footer className="glass border-t px-4 md:px-6 py-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[10px] text-muted-foreground">
               <div>
                 <span className="font-semibold text-foreground/70">The Source</span> — Viện nghiên cứu một người + lực lượng agent · Niche ML × Xã hội
               </div>
@@ -217,7 +219,6 @@ export default function Home() {
             </div>
           </footer>
         </div>
-      </div>
     </div>
   )
 }

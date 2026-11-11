@@ -168,7 +168,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
         {/* DialogTitle luôn present (kể cả skeleton) — Radix a11y yêu cầu; khi có bài thì title thật nằm ở header */}
         {!detail && <DialogTitle className="sr-only">Trình đọc bài viết</DialogTitle>}
         {loading && (
-          <div className="space-y-3 p-6" aria-label="Đang tải bài">
+          <div className="space-y-3 p-4" aria-label="Đang tải bài">
             <Skeleton className="h-6 w-3/4" />
             <Skeleton className="h-4 w-1/2" />
             <Skeleton className="h-24 w-full" />
@@ -176,7 +176,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
           </div>
         )}
         {!loading && error && (
-          <div className="p-6">
+          <div className="p-4">
             <Alert variant="destructive">
               <AlertTitle>Không tải được bài</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
@@ -185,8 +185,8 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
         )}
         {!loading && detail && (
           <>
-            <DialogHeader className="p-4 md:p-6 pb-3 border-b space-y-2 text-left shrink-0">
-              <DialogTitle className="font-serif font-semibold text-lg md:text-xl leading-snug">{detail.title}</DialogTitle>
+            <DialogHeader className="p-4 md:p-4 pb-3 border-b space-y-2 text-left shrink-0">
+              <DialogTitle className="font-serif font-semibold text-lg md:text-base leading-snug">{detail.title}</DialogTitle>
               {/* DialogDescription chỉ chứa sr-only — phần thị giác dùng div để tránh div lồng trong <p> */}
               <DialogDescription className="sr-only">Chi tiết bài viết và chú thích nguồn</DialogDescription>
               <div className="space-y-2 text-left">
@@ -231,7 +231,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
             </DialogHeader>
             <div className="flex-1 min-h-0">
               <ScrollArea className="h-full thin-scroll">
-                <div className="px-4 md:px-8 py-4 md:py-6 space-y-5">
+                <div className="px-4 md:px-6 py-4 md:py-4 space-y-3">
                   {detail.contentMd ? (
                     <Reader contentMd={detail.contentMd} />
                   ) : (
@@ -240,7 +240,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
 
                   {/* Chú thích nguồn — bấm ra DOI */}
                   {detail.sources.length > 0 && (
-                    <Card className="p-4 md:p-5 gap-3">
+                    <Card className="p-4 md:p-4 gap-3">
                       <h3 className="text-sm font-semibold">Chú thích nguồn — bấm ra DOI</h3>
                       <Table>
                         <TableHeader>
@@ -298,7 +298,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
 
                   {/* Hội đồng chấm */}
                   {detail.reviews.length > 0 && (
-                    <Card className="p-4 md:p-5 gap-3">
+                    <Card className="p-4 md:p-4 gap-3">
                       <h3 className="text-sm font-semibold">Hội đồng chấm mù</h3>
                       <div className="grid gap-3 sm:grid-cols-3">
                         {detail.reviews.map((r) => (
@@ -322,7 +322,7 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
 
                   {/* Xuất bản & số liệu */}
                   {(detail.publish.length > 0 || detail.metrics.length > 0) && (
-                    <Card className="p-4 md:p-5 gap-3">
+                    <Card className="p-4 md:p-4 gap-3">
                       <h3 className="text-sm font-semibold">Xuất bản &amp; số liệu</h3>
                       {detail.publish.length > 0 && (
                         <div className="space-y-2">
@@ -466,9 +466,9 @@ export function LibraryScreen() {
   const articles = data?.articles ?? []
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-4">
       {/* ── Bộ lọc ── */}
-      <Card className="p-4 md:p-5 gap-4">
+      <Card className="p-4 md:p-4 gap-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
@@ -607,7 +607,7 @@ export function LibraryScreen() {
       ) : loading ? (
         <div className="grid md:grid-cols-2 gap-4" aria-label="Đang tải danh sách bài">
           {[0, 1, 2, 3].map((i) => (
-            <Card key={i} className="p-5 gap-3">
+            <Card key={i} className="p-4 gap-3">
               <Skeleton className="h-5 w-3/4" />
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-2/3" />
@@ -640,7 +640,7 @@ export function LibraryScreen() {
                       setActiveSlug(a.slug)
                     }
                   }}
-                  className="cursor-pointer p-4 md:p-5 gap-2 text-left hover:border-primary/40 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="cursor-pointer p-4 md:p-4 gap-2 text-left hover:border-primary/40 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <h3 className="font-semibold leading-snug line-clamp-2">{a.title}</h3>
                   <p className="text-sm text-muted-foreground line-clamp-2">{a.summary ?? "—"}</p>

@@ -81,7 +81,7 @@ function ProjectTile({ p, onOpen }: { p: ProjectCard; onOpen: () => void }) {
           onOpen()
         }
       }}
-      className="cursor-pointer p-4 md:p-5 gap-2.5 text-left hover:border-primary/40 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="cursor-pointer p-4 md:p-4 gap-2.5 text-left hover:border-primary/40 hover:shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex items-start justify-between gap-2">
         <Badge className="bg-primary text-primary-foreground font-mono text-[11px]">{p.code}</Badge>
@@ -130,7 +130,7 @@ function ProjectDialog({ project, onClose, onOpenLibrary }: { project: ProjectCa
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-3xl w-[95vw] h-[90vh] gap-0 p-0 flex flex-col overflow-hidden">
-        <DialogHeader className="p-4 md:p-6 pb-3 border-b space-y-2 text-left shrink-0">
+        <DialogHeader className="p-4 md:p-4 pb-3 border-b space-y-2 text-left shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
             <Badge className="bg-primary text-primary-foreground font-mono text-[11px]">{p.code}</Badge>
             <StatusBadge status={p.status} />
@@ -146,7 +146,7 @@ function ProjectDialog({ project, onClose, onOpenLibrary }: { project: ProjectCa
         </DialogHeader>
         <div className="flex-1 min-h-0">
           <ScrollArea className="h-full thin-scroll">
-            <div className="px-4 md:px-6 py-4 md:py-5 space-y-5">
+            <div className="px-4 md:px-6 py-4 md:py-4 space-y-3">
               {/* ── Charter ── */}
               <section className="space-y-3" aria-label="Charter dự án">
                 <h3 className="text-sm font-semibold inline-flex items-center gap-1.5">
@@ -281,7 +281,7 @@ function ProjectDialog({ project, onClose, onOpenLibrary }: { project: ProjectCa
                         <button
                           type="button"
                           onClick={onOpenLibrary}
-                          className="w-full min-h-10 flex items-center gap-2 rounded-lg border p-2.5 text-left hover:bg-accent transition-colors"
+                          className="w-full min-h-9 flex items-center gap-2 rounded-lg border p-2.5 text-left hover:bg-accent transition-colors"
                           aria-label={`Mở thư viện — ${a.title}`}
                         >
                           <span className="flex-1 min-w-0 text-sm line-clamp-1">{a.title}</span>
@@ -401,7 +401,7 @@ export function ProjectsScreen() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-4">
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>Không tải được danh sách dự án</AlertTitle>
@@ -419,7 +419,7 @@ export function ProjectsScreen() {
       ) : loading ? (
         <div className="grid md:grid-cols-2 gap-4" aria-label="Đang tải dự án">
           {[0, 1, 2, 3].map((i) => (
-            <Card key={i} className="p-5 gap-3">
+            <Card key={i} className="p-4 gap-3">
               <Skeleton className="h-5 w-1/3" />
               <Skeleton className="h-5 w-3/4" />
               <Skeleton className="h-4 w-2/3" />

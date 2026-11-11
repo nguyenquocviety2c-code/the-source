@@ -267,7 +267,7 @@ export function DashboardScreen() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto w-full space-y-6">
+    <div className="max-w-6xl mx-auto w-full space-y-4">
       <p className="text-xs text-muted-foreground">
         Dữ liệu cập nhật {fmtDateTimeVN(ov.today)} · tự làm mới mỗi 60 giây
       </p>
@@ -311,7 +311,7 @@ export function DashboardScreen() {
       <PlatformsGrid />
 
       {/* ── 2 + 3. Việc cần làm + Pipeline (step machine) ─────────────────── */}
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -488,7 +488,7 @@ export function DashboardScreen() {
       </Card>
 
       {/* ── 6. Lượt xem 14 ngày + hoạt động agent ──────────────────────────── */}
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -601,7 +601,7 @@ function StatCard({
           <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
           <Icon className="size-4 shrink-0 text-primary" aria-hidden />
         </div>
-        <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
+        <p className="mt-1 text-xl font-bold tabular-nums tracking-tight">{value}</p>
         {sub && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</p>}
       </CardContent>
     </Card>
@@ -706,7 +706,7 @@ function PlatformsGrid() {
 
   if (failed) {
     return (
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <Card>
           <CardContent className="text-sm text-muted-foreground">Không tải được danh sách nguồn thông tin.</CardContent>
         </Card>
@@ -721,7 +721,7 @@ function PlatformsGrid() {
   }
   if (!data) {
     return (
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {[0, 1, 2].map((c) => (
           <Card key={c}>
             <CardContent className="space-y-3">
@@ -736,7 +736,7 @@ function PlatformsGrid() {
   }
 
   return (
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid gap-4 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -856,20 +856,20 @@ function ViewsChartTip({ active, payload, label }: ChartTipProps) {
 
 function DashboardSkeleton() {
   return (
-    <div className="max-w-6xl mx-auto w-full space-y-6" aria-busy="true" aria-label="Đang tải bảng điều khiển">
+    <div className="max-w-6xl mx-auto w-full space-y-4" aria-busy="true" aria-label="Đang tải bảng điều khiển">
       <Skeleton className="h-4 w-64" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 xl:grid-cols-6">
         {Array.from({ length: 6 }).map((_, i) => (
           <Skeleton key={i} className="h-24 rounded-xl" />
         ))}
       </div>
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2">
         <Skeleton className="h-56 rounded-xl" />
         <Skeleton className="h-56 rounded-xl" />
       </div>
       <Skeleton className="h-32 rounded-xl" />
       <Skeleton className="h-72 rounded-xl" />
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-4 lg:grid-cols-2">
         <Skeleton className="h-56 rounded-xl" />
         <Skeleton className="h-56 rounded-xl" />
       </div>

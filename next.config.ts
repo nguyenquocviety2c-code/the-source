@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  // Tắt nút dev-indicator nổi (chữ N) góc màn — tránh đè lên sidebar (TB 11/2026)
+  devIndicators: false,
   // Dev: cho phép origin của Preview Panel/sandbox truy cập tài nguyên /_next/* (Next 16)
   allowedDevOrigins: [
     "localhost",

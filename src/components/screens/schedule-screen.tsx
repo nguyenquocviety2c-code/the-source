@@ -49,7 +49,7 @@ function LiveChip({ label, live }: { label: string; live: boolean }) {
 function StatChip({ value, label, tone }: { value: number; label: string; tone: string }) {
   return (
     <div className="rounded-lg border p-3 space-y-0.5">
-      <div className={cn("text-xl font-bold tabular-nums leading-none", tone)}>{value}</div>
+      <div className={cn("text-lg font-bold tabular-nums leading-none", tone)}>{value}</div>
       <div className="text-[11px] text-muted-foreground">{label}</div>
     </div>
   )
@@ -85,7 +85,7 @@ function PlatformTable({
     .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt))
 
   return (
-    <Card className="p-4 md:p-5 gap-4">
+    <Card className="p-4 md:p-4 gap-4">
       <div className="flex items-center gap-2">
         <Icon className="size-4 text-primary" aria-hidden />
         <PlatformBadge platform={platform} />
@@ -166,13 +166,13 @@ function PlatformTable({
                   {item.status === "planned" &&
                     (editingId === item.id ? (
                       <div className="flex items-center gap-1">
-                        <Button size="icon" className="size-11" onClick={onSave} disabled={saving} aria-label="Lưu giờ đăng">
+                        <Button size="icon" className="size-9" onClick={onSave} disabled={saving} aria-label="Lưu giờ đăng">
                           <Check className="size-4" />
                         </Button>
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="size-11"
+                          className="size-9"
                           onClick={onCancelEdit}
                           disabled={saving}
                           aria-label="Huỷ chỉnh giờ đăng"
@@ -184,7 +184,7 @@ function PlatformTable({
                       <Button
                         size="icon"
                         variant="outline"
-                        className="size-11"
+                        className="size-9"
                         onClick={() => onStartEdit(item)}
                         aria-label={`Chỉnh giờ đăng: ${item.articleTitle}`}
                       >
@@ -261,7 +261,7 @@ export function ScheduleScreen() {
   }, [editingId, editValue, toast])
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-4">
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>Không tải được lịch đăng</AlertTitle>

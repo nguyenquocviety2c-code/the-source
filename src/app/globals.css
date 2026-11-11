@@ -3,6 +3,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ── CHẾ ĐỘ ĐẶC (dense UI — TB yêu cầu 11/2026): toàn kho co giãn theo hệ số nhỏ
+      · --spacing 0.2rem: mọi tiện ích padding, gap, height, size co 20% (p-4 = 12.8px, nút h-9 = 28.8px)
+      · Cỡ chữ hạ 1 bậc: base 14px · sm 13px · xs 11px — đủ đọc, bớt tức vùng
+      · Gốc rem KHÔNG đổi → giá trị tuyệt đối (text-[1.02rem] của trình đọc...) giữ nguyên ── */
+@theme {
+  --spacing: 0.2rem;
+  --text-xs: 0.6875rem; /* 11px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-base: 0.875rem; /* 14px */
+  --text-lg: 1rem; /* 16px */
+  --text-xl: 1.125rem; /* 18px */
+  --text-2xl: 1.375rem; /* 22px */
+  --text-3xl: 1.625rem; /* 26px */
+  --text-4xl: 1.875rem; /* 30px */
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -47,7 +63,7 @@
 
 /* ── THE SOURCE — xanh non (young green): tươi, nổi 3D, kính mờ ── */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(0.978 0.008 125); /* trắng phơn xanh non */
   --foreground: oklch(0.24 0.03 145); /* mực xanh-lá đậm */
   --card: oklch(0.993 0.005 120);
@@ -136,10 +152,11 @@
   }
 }
 
-/* Trình đọc serif — Thư viện (mục 9.2) */
+/* Trình đọc serif — Thư viện (mục 9.2) — giữ cỡ dễ đọc (không theo chế độ đặc) */
 .reader-prose {
   font-family: var(--font-serif);
-  line-height: 1.85;
+  font-size: 0.9375rem; /* 15px — đọc dài vẫn thoải mái */
+  line-height: 1.8;
 }
 .reader-prose h1,
 .reader-prose h2,

@@ -64,7 +64,7 @@ type IconType = React.ComponentType<{ className?: string }>
 
 function SettingsCard({ icon: Icon, title, desc, children }: { icon: IconType; title: string; desc: string; children: React.ReactNode }) {
   return (
-    <Card className="p-4 md:p-6 gap-4">
+    <Card className="p-4 md:p-4 gap-4">
       <CardHeader className="px-0">
         <CardTitle className="flex items-center gap-2 text-base">
           <Icon className="size-4.5 text-primary shrink-0" aria-hidden />
@@ -663,9 +663,9 @@ export function SettingsScreen() {
 
   if (loading || !data || !rubricWeights) {
     return (
-      <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-6" aria-label="Đang tải cài đặt">
+      <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-4" aria-label="Đang tải cài đặt">
         {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-          <Card key={i} className="p-4 md:p-6 gap-4">
+          <Card key={i} className="p-4 md:p-4 gap-4">
             <Skeleton className="h-5 w-1/3" />
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-32 w-full" />
@@ -676,9 +676,9 @@ export function SettingsScreen() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-6 items-start">
+    <div className="mx-auto w-full max-w-6xl grid xl:grid-cols-2 gap-4 md:gap-4 items-start">
       {/* ── Cột trái: khoá API · model embed · lịch cron ── */}
-      <div className="space-y-4 md:space-y-6">
+      <div className="space-y-4 md:space-y-4">
         <SettingsCard icon={KeyRound} title="Khoá API (sandbox secrets)" desc="Tình trạng cấu hình — giá trị thật chỉ nằm trong env sandbox, không hiển thị.">
           <ul className="space-y-2">
             {KEY_ROWS.map((row) => {
@@ -816,7 +816,7 @@ export function SettingsScreen() {
       </div>
 
       {/* ── Cột phải: Blogger P4 live · rubric · style guide · truy vấn ingest ── */}
-      <div className="space-y-4 md:space-y-6">
+      <div className="space-y-4 md:space-y-4">
         {data.blogger ? (
           <BloggerCard blogger={data.blogger} onReload={() => setReloadKey((k) => k + 1)} />
         ) : null}

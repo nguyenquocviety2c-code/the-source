@@ -235,8 +235,8 @@ export function QueueScreen() {
     "Pipeline tự chạy theo cron 8 lượt/ngày giờ VN — khi charter/bài mới sẵn sàng sẽ hiện tại đây để TB duyệt."
 
   return (
-    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-6">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4 md:gap-6">
+    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4 md:gap-4">
         <TabsList className="grid h-auto w-full grid-cols-3 p-1">
           <TabsTrigger value="gate1" className="h-auto flex-col gap-0.5 py-2">
             <span className="flex items-center gap-1.5 text-xs sm:text-sm">
@@ -271,7 +271,7 @@ export function QueueScreen() {
         )}
 
         {/* ── CỔNG 1 · Charter đề tài ─────────────────────────────────────── */}
-        <TabsContent value="gate1" className="space-y-4 md:space-y-6">
+        <TabsContent value="gate1" className="space-y-4 md:space-y-4">
           {gates && gates.gate1.length > 0 ? (
             gates.gate1.map((c) => (
               <CharterCardItem
@@ -290,7 +290,7 @@ export function QueueScreen() {
         </TabsContent>
 
         {/* ── CỔNG 2 · Bài viết ───────────────────────────────────────────── */}
-        <TabsContent value="gate2" className="space-y-4 md:space-y-6">
+        <TabsContent value="gate2" className="space-y-4 md:space-y-4">
           {gates && gates.gate2.length > 0 ? (
             gates.gate2.map((a) => (
               <ArticleCardItem
@@ -519,7 +519,7 @@ function CharterCardItem({
         )}
       </CardHeader>
       <CardContent>
-        <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+        <div className="grid gap-4 md:grid-cols-2 md:gap-4">
           {/* ① Câu hỏi nghiên cứu */}
           <section className="space-y-1.5">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">① Câu hỏi nghiên cứu</h4>
@@ -702,7 +702,7 @@ function ArticleCardItem({
         {article.summary && <p className="line-clamp-2 text-sm text-muted-foreground">{article.summary}</p>}
       </CardHeader>
 
-      <CardContent className="space-y-4 md:space-y-6">
+      <CardContent className="space-y-4 md:space-y-4">
         {/* 3 reviewer — bảng điểm rubric 7 tiêu chí */}
         <div className="grid gap-3 md:grid-cols-3">
           {article.reviews.map((r, i) => (
@@ -888,7 +888,7 @@ function PreviewBlock({ content }: { content: string }) {
 
 function QueueSkeleton() {
   return (
-    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-6" aria-busy="true" aria-label="Đang tải hàng chờ duyệt">
+    <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4" aria-busy="true" aria-label="Đang tải hàng chờ duyệt">
       <Skeleton className="h-16 w-full rounded-xl" />
       <Skeleton className="h-96 w-full rounded-xl" />
       <Skeleton className="h-96 w-full rounded-xl" />
