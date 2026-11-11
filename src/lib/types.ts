@@ -194,6 +194,7 @@ export type BloggerStatus = {
   blogUrl: string
   blogId: string | null
   hasClient: boolean // GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET đã nạp
+  clientIdMasked: string | null // Client ID đang lưu (che bớt — ID công khai, có sẵn trong URL consent)
   connected: boolean // GOOGLE_REFRESH_TOKEN đã có
   accountEmail: string | null
   dryRun: boolean

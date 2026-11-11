@@ -140,11 +140,18 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
   async function saveClient() {
     setSavingClient(true)
     try {
+      const saved = clientForm.clientId.trim()
       await apiPost<{ ok: boolean; hasClient: boolean }>("/api/blogger/setup", {
-        clientId: clientForm.clientId.trim(),
+        clientId: saved,
         clientSecret: clientForm.clientSecret.trim(),
       })
-      toast({ title: "Đã lưu OAuth client", description: "Bước cuối: bấm “Kết nối Google” để đồng ý consent." })
+      const short = saved.replace(/\.apps\.googleusercontent\.com$/, "")
+      const masked = short.length <= 24 ? short : `${short.slice(0, 17)}…${short.slice(-6)}`
+      toast({
+        title: "Đã lưu OAuth client",
+        description: `Client ID ${masked} đã nạp vào hệ thống — chỉ còn Bước 6 “Kết nối Google”.`,
+      })
+      setClientForm({ clientId: "", clientSecret: "" }) // đã lưu — xoá form để tránh nhập lại nhầm client khác
       onReload()
     } catch (e) {
       toast({ title: "Không lưu được OAuth client", description: (e as Error).message, variant: "destructive" })
@@ -320,7 +327,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
         {!blogger.connected && (
           <div className="space-y-3 border-t pt-3">
             {blogger.hasClient && (
-              <p className="text-xs font-medium text-chart-4">Đã có OAuth client — chỉ còn Bước 6 “Kết nối Google”.</p>
+              <p className="text-xs font-medium text-chart-4">
+                Đã lưu OAuth client: <span className="font-mono">{blogger.clientIdMasked ?? "—"}</span> — chỉ còn Bước 6
+                “Kết nối Google”.
+              </p>
             )}
             <ol className="space-y-3">
               {BLOGGER_LINK_STEPS.map((s, i) => (
@@ -395,6 +405,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   <Button className="h-9" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
                     {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối Google
                   </Button>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Nếu Google báo <span className="font-mono">Error 403: access_denied</span> — app đang ở chế độ
+                    Testing: vào <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="OAuth consent screen → Audience" />{" "}
+                    → mục <em>Test users</em> → <strong>+ Add users</strong> → thêm đúng email Google của bạn → chờ ~2 phút rồi bấm lại.
+                  </p>
                 </div>
               </li>
             </ol>

@@ -13,6 +13,14 @@ import type { SettingsResponse } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
+// Client ID là thông tin công khai (hiện trong mọi URL consent Google) — che bớt phần giữa cho gọn UI,
+// đủ để TB đối chiếu với OAuth client đang mở trong Google Cloud Console (BB 3.11: không trả secret).
+function maskClientId(cid: string | undefined): string | null {
+  if (!cid) return null
+  const short = cid.replace(/\.apps\.googleusercontent\.com$/, "")
+  return short.length <= 24 ? short : `${short.slice(0, 17)}…${short.slice(-6)}`
+}
+
 const CRON_SLOTS: SettingsResponse["cron"] = [
   { phase: "INGEST", slot: "cron 05:30", timeVN: "05:30", desc: "Kéo nguồn mới 4 khối, kiểm rút hồi, cờ >6 tháng" },
   { phase: "SCOUT", slot: "cron 06:00", timeVN: "06:00", desc: "Đề xuất charter mới vào Cổng 1" },
@@ -60,6 +68,7 @@ export async function GET() {
         blogUrl: bloggerBlogUrl(),
         blogId: bloggerBlogId(),
         hasClient: hasOAuthClient(),
+        clientIdMasked: maskClientId(process.env.GOOGLE_CLIENT_ID),
         connected: isConnected(),
         accountEmail: null, // email không lưu env (BB 3.11) — hiển thị từ luồng connect
         dryRun: config.publishDryRun,
