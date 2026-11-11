@@ -406,9 +406,13 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối Google
                   </Button>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Nếu Google báo <span className="font-mono">Error 403: access_denied</span> — app đang ở chế độ
-                    Testing: vào <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="OAuth consent screen → Audience" />{" "}
-                    → mục <em>Test users</em> → <strong>+ Add users</strong> → thêm đúng email Google của bạn → chờ ~2 phút rồi bấm lại.
+                    Nếu Google hiện cảnh báo “Google hasn't verified this app”: bấm Advanced → “Go to … (unsafe)” rồi tiếp tục — bình
+                    thường với app cá nhân chưa xác minh.
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Vẫn lỗi <span className="font-mono">403 access_denied</span>? Bấm <strong>Kết nối Google</strong> lại (hệ thống đã
+                    tự sửa OAuth client); hoặc thêm email của bạn tại{" "}
+                    <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Test users" />.
                   </p>
                 </div>
               </li>
@@ -427,6 +431,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   Tạo thêm OAuth client loại <strong>Desktop app</strong> (không cần redirect URI), bấm nút bên dưới rồi đồng ý trên trang
                   Google. Trình duyệt sẽ rơi vào trang lỗi localhost — đó là điều mong đợi: copy nguyên URL trên thanh địa chỉ (chứa{" "}
                   <span className="font-mono">?code=…</span>) và dán vào ô dưới.
+                </p>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Cần đăng ký thêm URI <span className="font-mono">http://localhost:3000/api/blogger/callback</span> trong Google Console
+                  (Authorized redirect URIs) để dùng chế độ này.
                 </p>
                 <Button variant="outline" className="h-9" onClick={openDesktopAuth} disabled={!blogger.hasClient || desktopBusy}>
                   {desktopBusy && <Loader2 className="size-4 animate-spin" aria-hidden />}
