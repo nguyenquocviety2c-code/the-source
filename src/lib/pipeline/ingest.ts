@@ -65,6 +65,7 @@ export async function upsertWork(w: IngestedWork): Promise<{ sourceId: string; c
       doi: w.doi,
       openalexId: w.openalexId,
       arxivId: w.arxivId,
+      s2Id: w.s2Id ?? null,
       title: w.title,
       abstract: w.abstract,
       authors: w.authors.filter((a) => a.name),
@@ -128,6 +129,46 @@ export async function upsertEdge(srcId: string, dstId: string, rel: string): Pro
   }
 }
 
+// Nạp HÀNG LOẠI node paper (stub + node có nguồn) cho references — 2 truy vấn/chunk
+// thay vì 2 truy vấn/MỖI node (nâng cấp 11/2026: đồ thị lớn, bắt buộc batch)
+export async function bulkEnsurePaperNodes(
+  domain: string,
+  items: { refId: string; label: string; sourceId?: string }[],
+): Promise<Map<string, string>> {
+  const key = scopeKey(domain)
+  const map = new Map<string, string>()
+  const uniq = [...new Map(items.map((i) => [i.refId, i])).values()].filter((i) => i.refId)
+  const CHUNK = 400
+  for (let c = 0; c < uniq.length; c += CHUNK) {
+    const chunk = uniq.slice(c, c + CHUNK)
+    const existing = await db.graphNode.findMany({
+      where: { scopeKey: key, kind: "paper", refId: { in: chunk.map((i) => i.refId) } },
+      select: { id: true, refId: true },
+    })
+    for (const n of existing) map.set(n.refId!, n.id)
+    const missing = chunk.filter((i) => !map.has(i.refId))
+    if (missing.length === 0) continue
+    const toCreate = missing.map((i) => ({
+      item: i,
+      id: uuidv4(),
+    }))
+    await db.graphNode.createMany({
+      data: toCreate.map(({ id, item }) => ({
+        id,
+        namespace: DOMAIN_NS,
+        domain,
+        kind: "paper",
+        label: item.label.slice(0, 300),
+        refId: item.refId,
+        scopeKey: key,
+        props: (item.sourceId ? { sourceId: item.sourceId } : undefined) as Prisma.InputJsonValue | undefined,
+      })),
+    })
+    for (const { id, item } of toCreate) map.set(item.refId, id)
+  }
+  return map
+}
+
 export type IngestSummary = {
   queryResults: { query: string; provider: string; fetched: number; newSources: number }[]
   totalFetched: number
@@ -150,11 +191,14 @@ export async function runIngestion(runner: StepRunner, opts?: { cap?: number }):
     try {
       const out = await runner.runStep(stepName, stepKey, async () => {
         const cap = opts?.cap ?? 25
-        const { works, provider, note } = await searchWorks(q.query, cap)
+        // q.source = provider ưu tiên cho query này (openalex|s2|eupmc|arxiv|hf|crossref|auto) — định tuyến theo lĩnh vực (BB 19 mở rộng)
+        const { works, provider, note } = await searchWorks(q.query, cap, { provider: q.source, domain: q.domain })
         const fetched = works.length
         let created = 0,
           nodes = 0,
           edges = 0
+        // 1) nguồn + node chính (có embed) cho từng work — lẻ, chỉ ~cap lượt
+        const edgePairs: { src: string; dstRef: string }[] = []
         for (const w of works) {
           const { sourceId, created: isNew } = await upsertWork(w)
           if (isNew) created++
@@ -169,21 +213,32 @@ export async function runIngestion(runner: StepRunner, opts?: { cap?: number }):
             props: { sourceId, doi: w.doi, venue: w.venue, trust: trustHeuristic(w) },
           })
           nodes++
-          // cạnh cites từ Crossref references (miễn phí như OpenAlex referenced_works — BB 4.9)
-          for (const refDoi of w.references.slice(0, 30)) {
-            const target = await db.source.findUnique({ where: { doi: refDoi } })
-            const targetId = target
-              ? await ensurePaperNode({
-                  sourceId: target.id,
-                  domain: q.domain,
-                  label: target.title,
-                  refId: target.openalexId || target.doi || refDoi,
-                  props: { sourceId: target.id },
-                })
-              : await ensurePaperNode({ sourceId: "", domain: q.domain, label: `DOI ${refDoi}`, refId: refDoi })
-            await upsertEdge(nodeId, targetId, "cites")
-            edges++
-          }
+          for (const ref of w.references.slice(0, 30)) edgePairs.push({ src: nodeId, dstRef: ref })
+        }
+        // 2) tra nguồn thật theo DOI cho các ref (bulk 1 truy vấn)
+        const dstRefs = [...new Set(edgePairs.map((p) => p.dstRef))]
+        const doiRefs = dstRefs.filter((r) => !/^W[0-9]{5,}$/.test(r))
+        const srcByDoi = new Map<string, string>()
+        if (doiRefs.length > 0) {
+          const found = await db.source.findMany({ where: { doi: { in: doiRefs } }, select: { id: true, doi: true } })
+          for (const f of found) srcByDoi.set(f.doi!, f.id)
+        }
+        // 3) nạp node cho mọi ref HÀNG LOẠI (stub W-id/DOI; DOI trùng nguồn → gắn sourceId)
+        const refNodeMap = await bulkEnsurePaperNodes(
+          q.domain,
+          dstRefs.map((ref) => ({
+            refId: ref,
+            label: /^W[0-9]{5,}$/.test(ref) ? `OpenAlex ${ref}` : `DOI ${ref}`,
+            sourceId: srcByDoi.get(ref),
+          })),
+        )
+        // 4) cạnh cites HÀNG LOẠI — skipDuplicates giữ idempotent theo composite PK
+        if (edgePairs.length > 0) {
+          await db.graphEdge.createMany({
+            data: edgePairs.map((p) => ({ srcId: p.src, dstId: refNodeMap.get(p.dstRef)!, rel: "cites" })),
+            skipDuplicates: true,
+          })
+          edges = edgePairs.length
         }
         const watermark = {
           lastRunAt: new Date().toISOString(),
@@ -192,7 +247,7 @@ export async function runIngestion(runner: StepRunner, opts?: { cap?: number }):
           // kẹp không vượt hôm nay (bài học 21.3 #3)
           lastMaxPubDate: new Date(Math.min(today.getTime(), Date.now())).toISOString().slice(0, 10),
         }
-        await db.ingestionQuery.update({ where: { id: q.id }, data: { lastRunAt: new Date(), watermark, source: provider } })
+        await db.ingestionQuery.update({ where: { id: q.id }, data: { lastRunAt: new Date(), watermark } }) // KHÔNG đè q.source — giữ làm cấu hình provider ưu tiên
         return { fetched, created, nodes, edges, provider, note }
       })
       // StepOutcome wrapper: {result, skipped, skipReason} — đọc .result cho cả nhánh chạy mới lẫn skip (↷ done ở lượt trước)

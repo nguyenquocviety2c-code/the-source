@@ -281,7 +281,7 @@ function ProjectDialog({ project, onClose, onOpenLibrary }: { project: ProjectCa
                         <button
                           type="button"
                           onClick={onOpenLibrary}
-                          className="w-full min-h-11 flex items-center gap-2 rounded-lg border p-2.5 text-left hover:bg-accent transition-colors"
+                          className="w-full min-h-10 flex items-center gap-2 rounded-lg border p-2.5 text-left hover:bg-accent transition-colors"
                           aria-label={`Mở thư viện — ${a.title}`}
                         >
                           <span className="flex-1 min-w-0 text-sm line-clamp-1">{a.title}</span>
@@ -314,8 +314,8 @@ function ProjectDialog({ project, onClose, onOpenLibrary }: { project: ProjectCa
                   <h3 className="text-sm font-semibold inline-flex items-center gap-1.5">
                     <History className="size-4 text-primary" aria-hidden /> Lịch sử chạy agent ({p.agentRuns.length})
                   </h3>
-                  <ScrollArea className="max-h-72 rounded-lg border p-3 thin-scroll">
-                    <div className="space-y-3">
+                  <ScrollArea className="max-h-72 rounded-lg border thin-scroll">
+                    <div className="p-3 space-y-3">
                       {p.agentRuns.map((run) => {
                         const meta = ROLE_ICONS[run.agentRole]
                         const RoleIcon = meta?.icon ?? Bot
@@ -410,7 +410,7 @@ export function ProjectsScreen() {
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
             >
               <RotateCcw className="size-4" aria-hidden /> Thử lại
             </button>
@@ -431,13 +431,13 @@ export function ProjectsScreen() {
       ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(v as SectionId)}>
           <TabsList className="w-full h-auto flex-wrap justify-start md:w-fit">
-            <TabsTrigger value="pending" className="h-11 sm:h-9 gap-2 px-3">
+            <TabsTrigger value="pending" className="h-9 sm:h-8 gap-2 px-3">
               Chờ Cổng 1 <CountChip n={data?.pending.length ?? 0} />
             </TabsTrigger>
-            <TabsTrigger value="active" className="h-11 sm:h-9 gap-2 px-3">
+            <TabsTrigger value="active" className="h-9 sm:h-8 gap-2 px-3">
               Đang chạy <CountChip n={data?.active.length ?? 0} />
             </TabsTrigger>
-            <TabsTrigger value="archived" className="h-11 sm:h-9 gap-2 px-3">
+            <TabsTrigger value="archived" className="h-9 sm:h-8 gap-2 px-3">
               Đã lưu trữ <CountChip n={data?.archived.length ?? 0} />
             </TabsTrigger>
           </TabsList>

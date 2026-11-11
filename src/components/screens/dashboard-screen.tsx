@@ -32,28 +32,34 @@ import {
   ChevronRight,
   Circle,
   ClipboardCheck,
+  Cloud,
   Compass,
+  Cpu,
   Database,
   Eye,
   ExternalLink,
   FileText,
   FlaskConical,
+  Image,
   Info,
   Languages,
   ListChecks,
   LoaderCircle,
   MoonStar,
+  Network,
   Newspaper,
   PenLine,
   Play,
+  Rss,
   Scale,
   Search,
   Send,
+  Server,
   ShieldCheck,
   XCircle,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { JobDTO, OverviewResponse } from "@/lib/types"
+import type { JobDTO, OverviewResponse, PlatformEntry, PlatformStatus, PlatformsResponse } from "@/lib/types"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hằng số nhãn/icon dùng chung trong màn
@@ -301,6 +307,9 @@ export function DashboardScreen() {
         />
       </div>
 
+      {/* ── 1.5. Nguồn thông tin + Nền tảng đăng bài + Hạ tầng dữ liệu ─────── */}
+      <PlatformsGrid />
+
       {/* ── 2 + 3. Việc cần làm + Pipeline (step machine) ─────────────────── */}
       <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
         <Card>
@@ -408,7 +417,7 @@ export function DashboardScreen() {
               <Button
                 key={p.key}
                 variant="outline"
-                className="h-11"
+                className="h-9"
                 title={p.desc}
                 disabled={busyPhase !== null}
                 onClick={() => void runPhaseNow(p.key)}
@@ -583,7 +592,7 @@ function StatCard({
       title={title}
       aria-label={onClick ? `${label}: đi tới mục liên quan` : undefined}
       className={cn(
-        "cursor-pointer transition-colors hover:bg-accent/60",
+        "cursor-pointer transition-all hover:-translate-y-1 hover:bg-accent/60 hover:shadow-[inset_0_1px_0_0_oklch(1_0_0/0.7),0_16px_32px_-14px_oklch(0.3_0.05_145/0.32)] active:translate-y-0",
         onClick && "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
       )}
     >
@@ -599,10 +608,199 @@ function StatCard({
   )
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Ô "Nguồn thông tin" + "Nền tảng đăng bài" + "Hạ tầng dữ liệu" — dữ liệu từ /api/platforms
+// ─────────────────────────────────────────────────────────────────────────────
+const PLATFORM_STATUS_META: Record<PlatformStatus, { label: string; className: string }> = {
+  active: { label: "Hoạt động", className: "border-chart-2/40 bg-chart-2/10 text-chart-2" },
+  connected: { label: "Đã kết nối", className: "border-chart-2/40 bg-chart-2/10 text-chart-2" },
+  "no-key": { label: "Chưa có key", className: "border-chart-3/50 bg-chart-3/15 text-chart-4" },
+  pending: { label: "Chờ hoàn tất", className: "border-chart-3/50 bg-chart-3/15 text-chart-4" },
+  "not-connected": { label: "Chưa kết nối", className: "border-border bg-muted text-muted-foreground" },
+  planned: { label: "Kế hoạch", className: "border-border bg-muted text-muted-foreground" },
+}
+
+const SOURCE_ROW_ICON: Record<string, IconType> = {
+  openalex: Search,
+  crossref: ShieldCheck,
+  s2: BookOpen,
+  eupmc: FlaskConical,
+  arxiv: FileText,
+  hf: Bot,
+  internal: Database,
+}
+
+const PUBLISH_ROW_ICON: Record<string, IconType> = {
+  blogger: PenLine,
+  medium: Newspaper,
+  r2: Image,
+}
+
+const DB_ROW_ICON: Record<string, IconType> = {
+  supabase: Database,
+  r2store: Cloud,
+  pgvector: Network,
+  nim: Cpu,
+}
+
+function PlatformRow({ p, fallbackIcon }: { p: PlatformEntry; fallbackIcon: IconType }) {
+  const meta = PLATFORM_STATUS_META[p.status] ?? PLATFORM_STATUS_META.planned
+  const Icon = DB_ROW_ICON[p.id] ?? SOURCE_ROW_ICON[p.id] ?? PUBLISH_ROW_ICON[p.id] ?? fallbackIcon
+  return (
+    <li className="flex items-start gap-3 rounded-lg p-2.5 transition-colors hover:bg-accent/60">
+      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary shadow-[inset_0_1px_0_0_color-mix(in_oklab,white_45%,transparent),0_2px_0_0_color-mix(in_oklab,var(--primary)_22%,white)]">
+        <Icon className="size-4" aria-hidden />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-sm font-semibold">{p.name}</p>
+          <Badge variant="outline" className={cn("px-1.5 text-[10.5px]", meta.className)}>
+            {meta.label}
+          </Badge>
+          {p.dryRun && p.status === "connected" && (
+            <Badge variant="outline" className="border-chart-3/50 bg-chart-3/15 px-1.5 text-[10.5px] text-chart-4">
+              Dry-run
+            </Badge>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">{p.detail}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          {p.kind && <span className="text-muted-foreground/80">{p.kind}</span>}
+          {p.metric && <span className="font-semibold text-primary">{p.metric}</span>}
+          {p.url && (
+            <a
+              href={p.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-w-0 items-center gap-1 break-all text-primary transition-opacity hover:opacity-80 hover:underline"
+            >
+              <ExternalLink className="size-3" aria-hidden />
+              {p.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+            </a>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function PlatformsGrid() {
+  const [data, setData] = useState<PlatformsResponse | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetch("/api/platforms", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<PlatformsResponse>) : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((d) => {
+        if (alive && d && Array.isArray(d.sources) && Array.isArray(d.publish)) setData(d)
+        else if (alive) setFailed(true)
+      })
+      .catch(() => {
+        if (alive) setFailed(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  if (failed) {
+    return (
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+        <Card>
+          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách nguồn thông tin.</CardContent>
+        </Card>
+        <Card>
+          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách nền tảng đăng bài.</CardContent>
+        </Card>
+        <Card>
+          <CardContent className="text-sm text-muted-foreground">Không tải được danh sách hạ tầng dữ liệu.</CardContent>
+        </Card>
+      </div>
+    )
+  }
+  if (!data) {
+    return (
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+        {[0, 1, 2].map((c) => (
+          <Card key={c}>
+            <CardContent className="space-y-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-14 w-full" />
+              ))}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Rss className="size-4 text-primary" aria-hidden />
+            Nguồn thông tin
+          </CardTitle>
+          <CardDescription>Kênh cấp dữ liệu nghiên cứu cho pipeline mỗi ngày</CardDescription>
+        </CardHeader>
+        <CardContent className="py-0">
+          <ScrollArea className="max-h-[26rem]">
+            <ul className="-my-2">
+              {data.sources.map((s) => (
+                <PlatformRow key={s.id} p={s} fallbackIcon={Database} />
+              ))}
+            </ul>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Send className="size-4 text-primary" aria-hidden />
+            Nền tảng đăng bài
+          </CardTitle>
+          <CardDescription>Kênh phát hành nội dung sau khi TB duyệt cổng cuối</CardDescription>
+        </CardHeader>
+        <CardContent className="py-0">
+          <ScrollArea className="max-h-[26rem]">
+            <ul className="-my-2">
+              {data.publish.map((p) => (
+                <PlatformRow key={p.id} p={p} fallbackIcon={Send} />
+              ))}
+            </ul>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Server className="size-4 text-primary" aria-hidden />
+            Hạ tầng dữ liệu
+          </CardTitle>
+          <CardDescription>Database &amp; dịch vụ lưu trữ đang vận hành</CardDescription>
+        </CardHeader>
+        <CardContent className="py-0">
+          <ScrollArea className="max-h-[26rem]">
+            <ul className="-my-2">
+              {(data.databases ?? []).map((d) => (
+                <PlatformRow key={d.id} p={d} fallbackIcon={Server} />
+              ))}
+            </ul>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
 function JobRow({ job }: { job: JobDTO }) {
   const meta = PHASE_META[job.jobType] ?? { label: job.jobType, icon: Bot }
   return (
-    <div className="space-y-1.5 rounded-lg border bg-card p-2.5">
+    <div className="glossy space-y-1.5 rounded-lg border bg-card p-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <meta.icon className="size-4 shrink-0 text-primary" aria-hidden />
         <span className="text-sm font-medium">{meta.label}</span>

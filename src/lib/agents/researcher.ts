@@ -2,7 +2,7 @@
 //  vector top-k (RPC/cosine) → mở rộng 1 hop đồ thị → dàn ý trích dẫn (outline)
 // Dữ liệu đọc từ GraphRAG ngay trong DB — KHÔNG bịa nguồn.
 import { db } from "../db"
-import { vectorTopK, expandHops } from "../graph"
+import { vectorTopK, expandHops, globalTopCommunities, communityPaperNodes } from "../graph"
 import { logAgentRun, llmJson } from "./llm"
 
 export type RetrievedSource = {
@@ -56,6 +56,34 @@ export async function collectSources(project: {
           trust: src.trustScore ?? 0.5,
           score: topScores.get(t.id) ?? 0.05,
         })
+      }
+    }
+  }
+  // GraphRAG global mode (Phase 2): câu hỏi rộng / kho cục bộ còn non → tìm CỘNG ĐỒNG Leiden
+  // phù hợp nhất rồi lấy paper lõi của cộng đồng đó — không bị giới hạn ở top-k cục bộ
+  if (seen.size < 3) {
+    for (const rq of questions) {
+      const comms = await globalTopCommunities(rq.q, 2)
+      for (const c of comms) {
+        if (c.score <= 0.02 || seen.size >= 6) break
+        const papers = await communityPaperNodes(c.key, 5)
+        for (const p of papers) {
+          if (seen.has(p.sourceId)) continue
+          const src = await db.source.findUnique({ where: { id: p.sourceId } })
+          if (!src || src.retracted) continue
+          if ((src.trustScore ?? 0) < 0.5) continue
+          seen.set(p.sourceId, {
+            sourceId: src.id,
+            nodeId: p.nodeId,
+            title: src.title,
+            doi: src.doi,
+            venue: src.venue,
+            pubDate: src.pubDate,
+            abstract: src.abstract,
+            trust: src.trustScore ?? 0.5,
+            score: c.score * 0.8, // điểm cộng đồng — hạ nhẹ so với khớp trực tiếp
+          })
+        }
       }
     }
   }

@@ -1,12 +1,9 @@
 import { NextRequest } from "next/server"
-import { config } from "@/lib/config"
 import { setSessionCookie } from "@/lib/auth"
 
-export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as { password?: string }
-  if ((body.password || "") !== config.tbPassword) {
-    return Response.json({ error: "Sai mật khẩu" }, { status: 401 })
-  }
+// Đơn nhân sự: bỏ kiểm mật khẩu — luôn thành công.
+// Giữ endpoint để cron (login → chạy pipeline) và script cũ vẫn chạy unchanged.
+export async function POST(_req: NextRequest) {
   await setSessionCookie()
   return Response.json({ ok: true })
 }

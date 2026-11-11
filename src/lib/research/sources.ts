@@ -5,13 +5,14 @@ export type IngestedWork = {
   doi: string | null
   openalexId: string | null
   arxivId: string | null
+  s2Id?: string | null
   title: string
   abstract: string | null
   authors: { name: string }[]
   venue: string | null
   pubDate: Date | null
   sourceKind: "paper" | "preprint" | "report" | "dataset"
-  references: string[] // DOI của tài liệu được trích — nạp cạnh cites miễn phí
+  references: string[] // id tài liệu được trích — DOI (Crossref) | W-id OpenAlex → nạp cạnh cites miễn phí
   provider: string
 }
 
@@ -128,7 +129,7 @@ export async function openalexSearch(query: string, rows: number, fromYear = 201
     venue: w.primary_location?.source?.display_name || null,
     pubDate: w.publication_date ? new Date(w.publication_date) : null,
     sourceKind: (w.type === "preprint" ? "preprint" : "paper") as "paper" | "preprint",
-    references: [], // referenced_works là W-id — cần map sang node stub (BB 21.1)
+    references: (w.referenced_works ?? []).map((r) => r.replace("https://openalex.org/", "")).slice(0, 30), // W-id của tài liệu được trích → stub node (BB 21.1 + mở rộng 11/2026)
     provider: "openalex",
   }))
 }
@@ -164,20 +165,158 @@ export async function arxivSearch(query: string, rows: number): Promise<Ingested
   })
 }
 
-// Chuỗi fallback: OpenAlex → Crossref → arXiv (BB 19)
-export async function searchWorks(query: string, rows: number): Promise<{ works: IngestedWork[]; provider: string; note?: string }> {
-  try {
-    if (config.openalexKey) {
-      const works = await openalexSearch(query, rows)
-      return { works, provider: "openalex" }
-    }
-    return { works: await crossrefSearch(query, rows), provider: "crossref", note: "OpenAlex chờ OPENALEX_API_KEY (IP dùng chung cạn credit — BB 18.1)" }
-  } catch (e) {
+// ── Semantic Scholar (S2) — mạnh CS/ML & khoa học xã hội; miễn key (giới hạn IP dùng chung, đủ cho ~vài chục call/ngày) ──
+type S2Paper = {
+  paperId?: string
+  title?: string
+  abstract?: string | null
+  year?: number
+  publicationDate?: string
+  venue?: string | null
+  authors?: { name?: string }[]
+  externalIds?: { DOI?: string; ArXiv?: string }
+  publicationTypes?: string[]
+}
+
+export async function s2Search(query: string, rows: number): Promise<IngestedWork[]> {
+  const fields = "title,abstract,year,publicationDate,venue,authors,externalIds,publicationTypes"
+  const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&limit=${Math.min(rows, 100)}&fields=${fields}`
+  const res = await fetchWithRetry(url, { retries: 1 })
+  if (!res.ok) throw new Error(`S2 HTTP ${res.status}`)
+  const json = (await res.json()) as { data?: S2Paper[] }
+  return (json.data ?? [])
+    .filter((p) => (p.title ?? "").length > 8)
+    .map((p) => ({
+      doi: p.externalIds?.DOI || null,
+      openalexId: null,
+      arxivId: p.externalIds?.ArXiv || null,
+      s2Id: p.paperId || null,
+      title: p.title || "",
+      abstract: p.abstract ? p.abstract.slice(0, 1600) : null,
+      authors: (p.authors ?? []).slice(0, 12).map((a) => ({ name: a.name || "" })),
+      venue: p.venue || null,
+      pubDate: p.publicationDate ? new Date(p.publicationDate) : p.year ? new Date(Date.UTC(p.year, 0, 1)) : null,
+      sourceKind: "paper" as const,
+      references: [],
+      provider: "s2",
+    }))
+}
+
+// ── Europe PMC — xương sống Khoa học sự sống (journal + preprint bioRxiv/medRxiv qua SRC:PRE); miễn key, public REST ──
+type EpmcResult = {
+  id?: string
+  source?: string // MED = journal, PPR = preprint (bioRxiv/medRxiv)
+  title?: string
+  abstractText?: string
+  authorString?: string
+  journalTitle?: string
+  pubYear?: string
+  firstPublicationDate?: string
+  doi?: string
+  preprintIdPrefix?: string
+}
+
+export async function eupmcSearch(query: string, rows: number, fromYear = 2018): Promise<IngestedWork[]> {
+  const url =
+    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(query)}` +
+    `&format=json&resultType=core&pageSize=${Math.min(rows, 100)}&filter=FIRST_PDATE:[${fromYear}-01-01 TO 3000-12-31]`
+  const res = await fetchWithRetry(url)
+  if (!res.ok) throw new Error(`EuropePMC HTTP ${res.status}`)
+  const json = (await res.json()) as { resultList?: { result?: EpmcResult[] } }
+  return (json.resultList?.result ?? [])
+    .filter((r) => (r.title ?? "").length > 8)
+    .map((r) => ({
+      doi: r.doi || null,
+      openalexId: null,
+      arxivId: null,
+      title: (r.title || "").replace(/\s+/g, " ").trim(),
+      abstract: r.abstractText ? r.abstractText.replace(/<[^>]+>/g, " ").slice(0, 1600) : null,
+      authors: (r.authorString || "")
+        .split(/,\s*/)
+        .slice(0, 12)
+        .map((a) => ({ name: a.replace(/\.$/, "").trim() }))
+        .filter((a) => a.name),
+      venue: r.journalTitle || (r.source === "PPR" ? `${r.preprintIdPrefix || "bioRxiv"} (preprint)` : null),
+      pubDate: r.firstPublicationDate ? new Date(r.firstPublicationDate) : r.pubYear ? new Date(Date.UTC(parseInt(r.pubYear, 10), 0, 1)) : null,
+      sourceKind: (r.source === "PPR" ? "preprint" : "paper") as "preprint" | "paper",
+      references: [],
+      provider: "eupmc",
+    }))
+}
+
+// ── Hugging Face Daily Papers — ML trending mỗi ngày do cộng đồng HF bình chọn; miễn key ──
+type HfPaper = {
+  paper?: { id?: string; title?: string; summary?: string }
+  publishedAt?: string
+  upvotes?: number
+}
+
+export async function hfDailyPapers(rows = 20): Promise<IngestedWork[]> {
+  const res = await fetchWithRetry("https://huggingface.co/api/daily_papers")
+  if (!res.ok) throw new Error(`HF HTTP ${res.status}`)
+  const json = (await res.json()) as HfPaper[]
+  return json
+    .slice(0, Math.min(rows, 30))
+    .filter((p) => (p.paper?.title ?? "").length > 8)
+    .map((p) => ({
+      doi: null,
+      openalexId: null,
+      arxivId: p.paper?.id || null, // HF daily paper id = arXiv id
+      title: (p.paper?.title || "").replace(/\s+/g, " ").trim(),
+      abstract: p.paper?.summary ? p.paper.summary.slice(0, 1600) : null,
+      authors: [],
+      venue: "Hugging Face Papers",
+      pubDate: p.publishedAt ? new Date(p.publishedAt) : null,
+      sourceKind: "preprint" as const,
+      references: [],
+      provider: "hf",
+    }))
+}
+
+export type WorkProvider = "openalex" | "crossref" | "arxiv" | "s2" | "eupmc" | "hf"
+
+// Chuỗi fallback theo lĩnh vực (BB 19 + mở rộng 11/2026):
+//  life    → OpenAlex → EuropePMC → Crossref
+//  formal  → OpenAlex → S2 → arXiv
+//  social  → OpenAlex → S2 → Crossref
+//  applied → OpenAlex → S2 → Crossref
+//  provider ưu tiên (IngestionQuery.source) được thử TRƯỚC xương sống OpenAlex
+export async function searchWorks(
+  query: string,
+  rows: number,
+  opts?: { provider?: string; domain?: string },
+): Promise<{ works: IngestedWork[]; provider: string; note?: string }> {
+  const domain = opts?.domain ?? ""
+  const preferred = opts?.provider && opts.provider !== "auto" && opts.provider !== "" ? opts.provider : null
+
+  // Truy vấn đặc biệt: HF daily papers (không theo query text — lấy trending hôm nay)
+  if (preferred === "hf" || query === "__daily__") {
+    return { works: await hfDailyPapers(rows), provider: "hf" }
+  }
+
+  const chain: { id: string; fn: () => Promise<IngestedWork[]> }[] = []
+  if (preferred === "s2") chain.push({ id: "s2", fn: () => s2Search(query, rows) })
+  if (preferred === "eupmc") chain.push({ id: "eupmc", fn: () => eupmcSearch(query, rows) })
+  if (preferred === "arxiv") chain.push({ id: "arxiv", fn: () => arxivSearch(query, rows) })
+  if (config.openalexKey) chain.push({ id: "openalex", fn: () => openalexSearch(query, rows) })
+  if (!preferred && domain === "life") chain.push({ id: "eupmc", fn: () => eupmcSearch(query, rows) })
+  if (!preferred && ["formal", "social", "applied"].includes(domain)) chain.push({ id: "s2", fn: () => s2Search(query, rows) })
+  chain.push({ id: "crossref", fn: () => crossrefSearch(query, rows) })
+  chain.push({ id: "arxiv", fn: () => arxivSearch(query, rows) })
+
+  const notes: string[] = []
+  for (let i = 0; i < chain.length; i++) {
+    const { id, fn } = chain[i]
     try {
-      return { works: await crossrefSearch(query, rows), provider: "crossref", note: `OpenAlex lỗi: ${(e as Error).message}` }
-    } catch (e2) {
-      const works = await arxivSearch(query, rows)
-      return { works, provider: "arxiv", note: `Crossref lỗi: ${(e2 as Error).message}` }
+      const works = await fn()
+      if (works.length === 0 && i < chain.length - 1) {
+        notes.push(`${id}: 0 kết quả`)
+        continue
+      }
+      return { works, provider: id, note: notes.length ? notes.join("; ") : undefined }
+    } catch (e) {
+      notes.push(`${id}: ${(e as Error).message}`)
     }
   }
+  throw new Error(`Tất cả provider lỗi — ${notes.join("; ")}`)
 }

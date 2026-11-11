@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -51,4 +52,7 @@ prompt
 
 server.log
 # Skills directory
-/skills/
+/skills/tool-results/
+
+# Bảo mật: file OAuth secret tải lên (giá trị đã chuyển vào env sandbox)
+upload/client_secret*

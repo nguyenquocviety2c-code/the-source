@@ -271,6 +271,26 @@ export type OverviewResponse = {
   dryRun: boolean
 }
 
+// Ô "Nguồn thông tin" & "Nền tảng đăng bài" & "Hạ tầng dữ liệu" trên Bảng điều khiển (/api/platforms)
+export type PlatformStatus = "active" | "no-key" | "connected" | "pending" | "not-connected" | "planned"
+
+export type PlatformEntry = {
+  id: string
+  name: string
+  detail: string
+  kind?: string
+  url?: string
+  status: PlatformStatus
+  dryRun?: boolean
+  metric?: string
+}
+
+export type PlatformsResponse = {
+  sources: PlatformEntry[]
+  publish: PlatformEntry[]
+  databases?: PlatformEntry[]
+}
+
 export type SearchResponse = {
   results: { label: string; kind: string; score: number; domain: string | null }[]
   provider: string

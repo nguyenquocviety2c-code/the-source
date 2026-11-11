@@ -210,8 +210,8 @@ export function QueueScreen() {
   }
 
   const counts = {
-    gate1: gates?.gate1.length ?? overview?.gates.gate1 ?? 0,
-    gate2: gates?.gate2.length ?? overview?.gates.gate2 ?? 0,
+    gate1: gates?.gate1.length ?? overview?.gates?.gate1 ?? 0,
+    gate2: gates?.gate2.length ?? overview?.gates?.gate2 ?? 0,
   }
 
   if (!gates && loading) return <QueueSkeleton />

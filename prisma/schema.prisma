@@ -95,11 +95,31 @@ model GraphNode {
   embed     String? // JSON mảng float — pgvector thay bằng swap-provider (mục 8)
   refId     String? // openalex W-id | doi | arxiv id → upsert idempotent
   scopeKey  String // `${namespace}:${domain ?? projectId ?? '-'}`
+  community String? // key cộng đồng Leiden — `scopeKey#c{i}` (gom đêm bởi CONSOLIDATE)
   createdAt DateTime @default(now())
   project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([scopeKey, kind, refId])
   @@index([namespace, kind])
+  @@index([community])
+}
+
+// Cộng đồng Leiden (GraphRAG Phase 2 — 11/2026): gom đồ thị theo modularity mỗi đêm,
+// tóm tắt cộng đồng được embed → truy vấn TOÀN CỤC (global mode) cho câu hỏi rộng
+model GraphCommunity {
+  id           String   @id @default(uuid())
+  scopeKey     String
+  communityKey String // `${scopeKey}#c${i}`
+  label        String // nhãn ngắn = node nổi bật nhất
+  summary      String // top labels ghép — chất liệu cho embed + đọc nhanh
+  memberCount  Int
+  topLabels    Json // string[] — node nổi bật theo bậc trong cộng đồng
+  embed        String? // JSON mảng float — vector tóm tắt cộng đồng
+  modularity   Float?
+  computedAt   DateTime @default(now())
+
+  @@unique([scopeKey, communityKey])
+  @@index([scopeKey])
 }
 
 model GraphEdge {

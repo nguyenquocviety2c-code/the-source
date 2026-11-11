@@ -335,8 +335,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                 <StepNum n={4} />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <p className="text-sm leading-relaxed">
-                    Tạo OAuth Client ID loại <strong>Web application</strong>; dán Redirect URI dưới đây vào mục{" "}
-                    <em>Authorized redirect URIs</em>.{" "}
+                    Tạo OAuth Client ID loại <strong>Web application</strong>. Ô dưới đây app <strong>tự điền sẵn</strong> (chỉ đọc —
+                    không cần gõ gì trong app): bấm <strong>Sao chép</strong> rồi dán sang Google Cloud Console → OAuth client của bạn →
+                    mục <em>Authorized redirect URIs</em> → <strong>Save</strong>. Chưa đăng ký URI này bên Google thì bước "Kết nối
+                    Google" sẽ bị Google chặn (redirect_uri_mismatch).{" "}
                     <ConsoleLink href="https://console.cloud.google.com/apis/credentials" text="Mở trang Credentials" />
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -345,10 +347,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                       value={redirectUri}
                       placeholder="…"
                       onFocus={(e) => e.currentTarget.select()}
-                      className="h-11 min-w-0 flex-1 font-mono text-xs"
+                      className="h-9 min-w-0 flex-1 font-mono text-xs"
                       aria-label="Redirect URI cần đăng ký với Google"
                     />
-                    <Button variant="outline" className="h-11 shrink-0" onClick={copyRedirectUri} disabled={!redirectUri}>
+                    <Button variant="outline" className="h-9 shrink-0" onClick={copyRedirectUri} disabled={!redirectUri}>
                       <Copy className="size-4" aria-hidden /> Sao chép
                     </Button>
                   </div>
@@ -362,7 +364,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     placeholder="Client ID — dạng xxx.apps.googleusercontent.com"
                     value={clientForm.clientId}
                     onChange={(e) => setClientForm((f) => ({ ...f, clientId: e.target.value }))}
-                    className="h-11 font-mono text-xs"
+                    className="h-9 font-mono text-xs"
                     autoComplete="off"
                     spellCheck={false}
                     aria-label="Google OAuth Client ID"
@@ -372,13 +374,13 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     placeholder="Client Secret"
                     value={clientForm.clientSecret}
                     onChange={(e) => setClientForm((f) => ({ ...f, clientSecret: e.target.value }))}
-                    className="h-11 font-mono text-xs"
+                    className="h-9 font-mono text-xs"
                     autoComplete="off"
                     aria-label="Google OAuth Client Secret"
                   />
                   <Button
                     variant="outline"
-                    className="h-11"
+                    className="h-9"
                     onClick={saveClient}
                     disabled={savingClient || !clientForm.clientId.trim() || !clientForm.clientSecret.trim()}
                   >
@@ -390,7 +392,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                 <StepNum n={6} />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <p className="text-sm leading-relaxed">Kết nối Google — đồng ý consent, trang sẽ quay về đây sau khi xong:</p>
-                  <Button className="h-11" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
+                  <Button className="h-9" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
                     {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối Google
                   </Button>
                 </div>
@@ -400,7 +402,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
             {/* Fallback: consent kiểu Desktop app rồi dán URL code thủ công */}
             <Collapsible>
               <CollapsibleTrigger asChild>
-                <Button variant="ghost" className="group h-11 w-full justify-start px-2 text-muted-foreground hover:text-foreground sm:w-auto">
+                <Button variant="ghost" className="group h-9 w-full justify-start px-2 text-muted-foreground hover:text-foreground sm:w-auto">
                   <ChevronDown className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
                   Không chuyển hướng được? Dùng chế độ Desktop app
                 </Button>
@@ -411,7 +413,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   Google. Trình duyệt sẽ rơi vào trang lỗi localhost — đó là điều mong đợi: copy nguyên URL trên thanh địa chỉ (chứa{" "}
                   <span className="font-mono">?code=…</span>) và dán vào ô dưới.
                 </p>
-                <Button variant="outline" className="h-11" onClick={openDesktopAuth} disabled={!blogger.hasClient || desktopBusy}>
+                <Button variant="outline" className="h-9" onClick={openDesktopAuth} disabled={!blogger.hasClient || desktopBusy}>
                   {desktopBusy && <Loader2 className="size-4 animate-spin" aria-hidden />}
                   <Monitor className="size-4" aria-hidden /> Mở trang xác thực (Desktop)
                 </Button>
@@ -420,10 +422,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     placeholder="Dán nguyên URL chứa ?code=… hoặc code trần"
                     value={manualInput}
                     onChange={(e) => setManualInput(e.target.value)}
-                    className="h-11 min-w-0 flex-1 font-mono text-xs"
+                    className="h-9 min-w-0 flex-1 font-mono text-xs"
                     aria-label="URL hoặc mã authorization lấy từ trang lỗi localhost"
                   />
-                  <Button className="h-11 shrink-0" onClick={exchangeManualCode} disabled={exchanging || !manualInput.trim()}>
+                  <Button className="h-9 shrink-0" onClick={exchangeManualCode} disabled={exchanging || !manualInput.trim()}>
                     {exchanging && <Loader2 className="size-4 animate-spin" aria-hidden />} Trao đổi mã
                   </Button>
                 </div>
@@ -439,12 +441,12 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
               Google đã consent — chọn blog đích để pipeline đăng bản VN (live-ready cần đủ: blog ID + dry-run tắt).
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button className="h-11" onClick={listMyBlogs} disabled={listingBlogs}>
+              <Button className="h-9" onClick={listMyBlogs} disabled={listingBlogs}>
                 {listingBlogs && <Loader2 className="size-4 animate-spin" aria-hidden />} Liệt kê blog của tôi
               </Button>
               <Button
                 variant="outline"
-                className="h-11 text-destructive hover:text-destructive"
+                className="h-9 text-destructive hover:text-destructive"
                 onClick={disconnectBlogger}
                 disabled={disconnecting}
               >
@@ -469,7 +471,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                       </div>
                       <Button
                         variant={isSource ? "default" : "outline"}
-                        className="h-11 shrink-0"
+                        className="h-9 shrink-0"
                         onClick={() => pickBlog(b.id)}
                         disabled={connectingBlogId !== null}
                         aria-label={`Dùng blog ${b.name} (${b.url})`}
@@ -493,7 +495,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-2 h-11 bg-transparent text-destructive hover:text-destructive"
+                className="mt-2 h-9 bg-transparent text-destructive hover:text-destructive"
                 onClick={disconnectBlogger}
                 disabled={disconnecting}
               >
@@ -634,7 +636,7 @@ export function SettingsScreen() {
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
             >
               <RotateCcw className="size-4" aria-hidden /> Thử lại
             </button>
@@ -738,7 +740,7 @@ export function SettingsScreen() {
                   }}
                   aria-label="Truy vấn thử trên kho embedding"
                 />
-                <Button className="h-11 shrink-0" onClick={runSearch} disabled={searchLoading || !searchQ.trim()}>
+                <Button className="h-9 shrink-0" onClick={runSearch} disabled={searchLoading || !searchQ.trim()}>
                   {searchLoading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Search className="size-4" aria-hidden />}
                   Tìm
                 </Button>
@@ -831,7 +833,7 @@ export function SettingsScreen() {
                           const v = Number.isFinite(n) ? Math.min(5, Math.max(1, n)) : 1
                           setRubricWeights((w) => ({ ...(w ?? {}), [c.key]: v }))
                         }}
-                        className="w-16 h-11 text-center tabular-nums"
+                        className="w-16 h-9 text-center tabular-nums"
                         disabled={savingRubric}
                         aria-label={`Trọng số tiêu chí ${c.title}`}
                       />
@@ -850,7 +852,7 @@ export function SettingsScreen() {
                   <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive">Tổng phải bằng 10</Badge>
                 )}
               </div>
-              <Button className="h-11" onClick={saveRubric} disabled={rubricTotal !== 10 || !rubricDirty || savingRubric}>
+              <Button className="h-9" onClick={saveRubric} disabled={rubricTotal !== 10 || !rubricDirty || savingRubric}>
                 {savingRubric && <Loader2 className="size-4 animate-spin" aria-hidden />}
                 Lưu trọng số
               </Button>
@@ -878,7 +880,7 @@ export function SettingsScreen() {
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-muted-foreground">Mỗi lần lưu tạo version mới (procedural memory — BB 4.10).</p>
-              <Button className="h-11 shrink-0" onClick={saveStyle} disabled={!styleDirty || savingStyle}>
+              <Button className="h-9 shrink-0" onClick={saveStyle} disabled={!styleDirty || savingStyle}>
                 {savingStyle && <Loader2 className="size-4 animate-spin" aria-hidden />}
                 Lưu phiên bản mới
               </Button>

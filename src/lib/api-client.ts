@@ -1,4 +1,4 @@
-// Fetch wrapper — API luôn trả {error} khi lỗi; 401 → event để shell hiện đăng nhập
+// Fetch wrapper — API luôn trả {error} khi lỗi
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -8,9 +8,6 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const text = await res.text()
   const data = text ? JSON.parse(text) : {}
   if (!res.ok) {
-    if (res.status === 401) {
-      window.dispatchEvent(new CustomEvent("ts-unauthorized"))
-    }
     throw new Error((data as { error?: string }).error || `Lỗi HTTP ${res.status}`)
   }
   return data as T

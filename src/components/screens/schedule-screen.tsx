@@ -270,7 +270,7 @@ export function ScheduleScreen() {
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-accent transition-colors"
             >
               <RotateCcw className="size-4" aria-hidden /> Thử lại
             </button>

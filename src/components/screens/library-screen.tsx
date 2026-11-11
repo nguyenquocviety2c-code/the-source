@@ -214,13 +214,13 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
                 {(detail.translations.length > 0 || detail.parent) && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {detail.parent && (
-                      <Button variant="outline" size="sm" className="h-9" onClick={() => onSwitch(detail.parent?.slug ?? "")}>
+                      <Button variant="outline" size="sm" className="h-8" onClick={() => onSwitch(detail.parent?.slug ?? "")}>
                         <Languages className="size-4" />
                         Mở bài gốc
                       </Button>
                     )}
                     {detail.translations.map((t) => (
-                      <Button key={t.slug} variant="outline" size="sm" className="h-9" onClick={() => onSwitch(t.slug)}>
+                      <Button key={t.slug} variant="outline" size="sm" className="h-8" onClick={() => onSwitch(t.slug)}>
                         <Languages className="size-4" />
                         Mở bản {t.lang === "vi" ? "VI" : "EN"}
                       </Button>
@@ -507,9 +507,9 @@ export function LibraryScreen() {
                   onClick={() => applyQuick(c.id)}
                   aria-pressed={quick === c.id}
                   className={cn(
-                    "h-11 sm:h-9 rounded-md border px-3 text-xs font-medium transition-colors",
+                    "h-9 sm:h-8 rounded-md border px-3 text-xs font-medium transition-colors",
                     quick === c.id
-                      ? "bg-primary text-primary-foreground border-primary"
+                      ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground border-primary shadow-[inset_0_1px_0_0_oklch(1_0_0/0.4),0_2px_0_0_var(--primary-deep)]"
                       : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                 >
@@ -598,7 +598,7 @@ export function LibraryScreen() {
           <AlertTitle>Không tải được thư viện</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>{error}</p>
-            <Button variant="outline" className="h-11" onClick={() => setReloadKey((k) => k + 1)}>
+            <Button variant="outline" className="h-9" onClick={() => setReloadKey((k) => k + 1)}>
               <RotateCcw className="size-4" />
               Thử lại
             </Button>

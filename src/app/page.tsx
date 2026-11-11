@@ -1,11 +1,9 @@
 "use client"
 // THE SOURCE — App shell (BB 9.2–9.3): điều hướng bên trái · 6 màn · UI tiếng Việt · nền sáng academic
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { useAppStore, type TabId } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
-import { apiPost } from "@/lib/api-client"
-import { LoginOverlay } from "@/components/app/login-overlay"
 import { DashboardScreen } from "@/components/screens/dashboard-screen"
 import { QueueScreen } from "@/components/screens/queue-screen"
 import { LibraryScreen } from "@/components/screens/library-screen"
@@ -21,7 +19,6 @@ import {
   FolderKanban,
   CalendarClock,
   Settings,
-  LogOut,
   Moon,
   Sun,
   FlaskConical,
@@ -41,7 +38,6 @@ export default function Home() {
   const { tab, setTab, overview, refreshOverview } = useAppStore()
   const { theme, setTheme } = useTheme()
   const { toast } = useToast()
-  const [authed, setAuthed] = useState<boolean | null>(null)
   // hydration-safe: false trên server, true trên client — không cần setState trong effect
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -49,17 +45,8 @@ export default function Home() {
     () => false,
   )
 
-  const onUnauthorized = useCallback(() => setAuthed(false), [])
   useEffect(() => {
-    window.addEventListener("ts-unauthorized", onUnauthorized)
-    return () => window.removeEventListener("ts-unauthorized", onUnauthorized)
-  }, [onUnauthorized])
-
-  useEffect(() => {
-    // kiểm session: ok = đã đăng nhập; 401 → sự kiện ts-unauthorized hiện màn đăng nhập
-    void refreshOverview().then((ok) => {
-      if (ok) setAuthed(true)
-    })
+    void refreshOverview()
   }, [refreshOverview])
 
   // bắt query param kết quả OAuth Blogger (BB 23.4): /?blogger=ok&email=… | /?blogger=error&reason=…
@@ -84,17 +71,11 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    if (!authed) return
     const t = setInterval(() => refreshOverview(), 60_000) // poll nhẹ 60s
     return () => clearInterval(t)
-  }, [authed, refreshOverview])
+  }, [refreshOverview])
 
-  async function logout() {
-    await apiPost("/api/auth/logout", {})
-    setAuthed(false)
-  }
-
-  if (!mounted || authed === null) {
+  if (!mounted) {
     // Shell hiển thị ngay cả khi SSR/chưa hydrate — không bao giờ màn hình trắng
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background">
@@ -103,16 +84,15 @@ export default function Home() {
       </div>
     )
   }
-  if (!authed) return <LoginOverlay onOk={() => { setAuthed(true); refreshOverview() }} />
 
-  const queueCount = (overview?.gates.gate1 ?? 0) + (overview?.gates.gate2 ?? 0)
+  const queueCount = (overview?.gates?.gate1 ?? 0) + (overview?.gates?.gate2 ?? 0)
   const todayVN = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" })
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-background aurora-bg">
       <div className="flex flex-1 min-h-0">
-        {/* ── Sidebar (desktop) ── */}
-        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+        {/* ── Sidebar (desktop) — kính mờ ── */}
+        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-sidebar-border/70 bg-sidebar/70 backdrop-blur-xl text-sidebar-foreground">
           <div className="flex items-center gap-3 px-5 pt-6 pb-4">
             <img src="/logo.png" alt="Logo The Source" className="size-10 rounded-lg" />
             <div>
@@ -129,8 +109,10 @@ export default function Home() {
                   onClick={() => setTab(t.id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                    active ? "bg-primary text-primary-foreground shadow-sm" : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                    "w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                    active
+                      ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground shadow-[inset_0_1px_0_0_oklch(1_0_0/0.4),0_2px_0_0_var(--primary-deep),0_6px_14px_-6px_color-mix(in_oklab,var(--primary)_50%,transparent)]"
+                      : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
                   )}
                 >
                   <t.icon className="size-4.5 shrink-0" />
@@ -153,23 +135,17 @@ export default function Home() {
                 <div className="text-[11px] text-muted-foreground">Duyệt 3 cổng · ~15–20 phút/bài</div>
               </div>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-                {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                {theme === "dark" ? "Sáng" : "Tối"}
-              </Button>
-              <Button variant="outline" size="sm" className="flex-1 text-destructive hover:text-destructive" onClick={logout}>
-                <LogOut className="size-4" />
-                Thoát
-              </Button>
-            </div>
+            <Button variant="outline" size="sm" className="w-full" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              {theme === "dark" ? "Sáng" : "Tối"}
+            </Button>
           </div>
         </aside>
 
         {/* ── Main ── */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* header di động + desktop */}
-          <header className="border-b bg-paper/80 backdrop-blur px-4 md:px-8 py-3">
+          {/* header di động + desktop — kính mờ */}
+          <header className="glass border-b px-4 md:px-8 py-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="text-base md:text-lg font-bold tracking-tight truncate">
@@ -192,7 +168,7 @@ export default function Home() {
                 <Button
                   variant="outline"
                   size="icon"
-                  className="md:hidden size-9"
+                  className="md:hidden size-8"
                   aria-label="Đổi giao diện sáng/tối"
                   onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                 >
@@ -202,16 +178,18 @@ export default function Home() {
             </div>
           </header>
 
-          {/* thanh điều hướng di động */}
-          <nav className="md:hidden border-b bg-sidebar overflow-x-auto" aria-label="Điều hướng di động">
+          {/* thanh điều hướng di động — kính mờ */}
+          <nav className="md:hidden glass border-b overflow-x-auto" aria-label="Điều hướng di động">
             <div className="flex min-w-max px-2 py-2 gap-1">
               {TABS.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap",
-                    tab === t.id ? "bg-primary text-primary-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent",
+                    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all",
+                    tab === t.id
+                      ? "bg-linear-to-b from-[color-mix(in_oklab,var(--primary)_80%,white)] to-primary text-primary-foreground shadow-[inset_0_1px_0_0_oklch(1_0_0/0.35),0_2px_0_0_var(--primary-deep)]"
+                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent",
                   )}
                 >
                   <t.icon className="size-3.5" />
@@ -230,7 +208,7 @@ export default function Home() {
             {tab === "settings" && <SettingsScreen />}
           </main>
 
-          <footer className="mt-auto border-t bg-paper/70 px-4 md:px-8 py-3.5">
+          <footer className="glass mt-auto border-t px-4 md:px-8 py-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-muted-foreground">
               <div>
                 <span className="font-semibold text-foreground/70">The Source</span> — Viện nghiên cứu một người + lực lượng agent · Niche ML × Xã hội

@@ -12,6 +12,8 @@ import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
+import { detectCommunities } from "../leiden"
+import { syncVectorColumn } from "../graph"
 
 export type PhaseName = "ingest" | "scout" | "research" | "review" | "publish" | "consolidate"
 
@@ -374,14 +376,31 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     })
     return { runs: runs.length, themes }
   })
-  // 3) thống kê kho
+  // 3) GraphRAG Phase 2 — Leiden community detection: gom đồ thị thành cộng đồng,
+  //    tóm tắt + embed → bật truy vấn toàn cục cho Researcher (câu hỏi rộng)
+  const communities = await runner.runStep("consolidate:communities", `consolidate:communities:${dateKey}`, async () => {
+    const r = await detectCommunities()
+    await logAgentRun({
+      agentRole: "consolidator",
+      action: "leiden_communities",
+      resultSummary: `${r.communities} cộng đồng / ${r.scopes} scope · modularity ${r.modularity} · ${r.assignedNodes} node · ${r.durationMs}ms`,
+    })
+    return r as unknown as Record<string, unknown>
+  })
+  // 4) pgvector sync — nạp vector cho node mới hôm nay vào cột vec (HNSW)
+  const vecsync = await runner.runStep("consolidate:vector_sync", `consolidate:vector:${dateKey}`, async () => {
+    const r = await syncVectorColumn()
+    return r as unknown as Record<string, unknown>
+  })
+  // 5) thống kê kho
   const stats = {
     sources: await db.source.count(),
     nodes: await db.graphNode.count(),
     edges: await db.graphEdge.count(),
     articles: await db.article.count(),
+    communities: await db.graphCommunity.count(),
   }
-  return { recheck: recheck.result, memory: memory.result, stats }
+  return { recheck: recheck.result, memory: memory.result, communities: communities.result, vectorSync: vecsync.result, stats }
 }
 
 // ─────────────────────────── DISPATCH ───────────────────────────
