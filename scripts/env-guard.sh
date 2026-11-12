@@ -1,5 +1,8 @@
 #!/bin/bash
 # env-guard.sh v4 — chống sandbox daemon revert OAuth client + bảo vệ token consent (BB 3.11, TB 11/2026, BB 24.7)
+# QUAN TRỌNG: bản chạy nền phải nằm NGOÀI repo (vd /home/z/.thesource-env-guard.sh —
+# cp từ file này rồi chạy): git checkout đổi nội dung file script đang chạy làm bash
+# chết giữa chừng. File này trong repo chỉ là nguồn gốc, không chạy trực tiếp.
 # Daemon hệ thống thỉnh thoảng khôi phục .env về client CŨ (940010737131-…) hoặc
 # làm mất token consent. Watchdog chạy nền, mỗi 15 giây:
 #   1. sync_vars: kéo các biến "sống" do app ghi động (upsertEnvVar) — token consent,
