@@ -1,22 +1,26 @@
-// Rubric Ban biên tập AI (BB 5.2) — thang 10, ≥7 mới lên Cổng 2
+// Rubric Ban biên tập AI (BB 26.1) — thang 10, ≥8 mới lên Cổng 2 (siết từ ≥7 theo TB 26.0)
 // Điểm liệt (=0 toàn bài): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder
 import { db } from "./db"
 
 export type RubricCriterion = {
-  key: "c1" | "c2" | "c3" | "c4" | "c5" | "c6" | "c7"
+  key: "c1" | "c2" | "c3" | "c4" | "c5" | "c6" | "c7" | "c8"
   title: string
   weight: number // điểm tối đa
   desc: string
 }
 
+// 8 tiêu chí — nâng cấp theo benchmark Medium/Blogger + khung 7 bước (BB 26.0):
+// quick 1.600–2.200 từ / deep 2.400–3.200; thêm c8 Văn phong; c1 giảm 3→2 (trích dẫn
+// đã có fact-checker cơ khí kiểm soát, nhường chỗ cho c8); c3 giữ 2 nhưng mô tả sắc hơn.
 export const DEFAULT_RUBRIC: RubricCriterion[] = [
-  { key: "c1", title: "Trích dẫn & đối chiếu", weight: 3, desc: "Mỗi claim có trích dẫn thật, đối chiếu được" },
+  { key: "c1", title: "Trích dẫn & đối chiếu", weight: 2, desc: "Mỗi claim có trích dẫn thật, đối chiếu được" },
   { key: "c2", title: "Nguồn tươi & không rút hồi", weight: 1, desc: "Nguồn tươi + không bị rút hồi" },
-  { key: "c3", title: "Độ sâu & giá trị thực nghiệm", weight: 2, desc: "Cân bằng, nêu dataset/metric, câu hỏi mở kiểm chứng được" },
+  { key: "c3", title: "Độ sâu phân tích & điểm nhấn", weight: 2, desc: "Nêu rõ vấn đề giải quyết, điểm nhấn chính, cơ chế vì sao, triển vọng mở ra, tính ứng dụng — không chỉ liệt kê" },
   { key: "c4", title: "Cấu trúc, mạch lạc", weight: 1, desc: "Cấu trúc rõ, mạch lạc" },
   { key: "c5", title: "Đúng chuẩn nền tảng đích", weight: 1, desc: "Đúng chuẩn định dạng nền tảng đích" },
   { key: "c6", title: "Không trùng bài cũ", weight: 1, desc: "Không trùng lặp bài cũ (so embedding)" },
-  { key: "c7", title: "Disclosure AI + độ dài", weight: 1, desc: "Disclosure AI + độ dài hợp lý" },
+  { key: "c7", title: "Disclosure AI + độ dài", weight: 1, desc: "Disclosure AI + độ dài hợp lý khung quick 1.600–2.200 / deep 2.400–3.200 từ" },
+  { key: "c8", title: "Văn phong & sức hút", weight: 1, desc: "Giọng nhà nghiên cứu giải thích; mở bài nêu được vấn đề thật; câu văn sống, không sáo rỗng, không slop; giữ chân người đọc thông minh" },
 ]
 
 export type RubricScores = Record<string, number> & { fatal?: string[] }
@@ -39,7 +43,7 @@ export function computeTotal(scores: RubricScores, rubric: RubricCriterion[]): n
 }
 
 export function isPass(total: number, fatal: string[] | undefined): boolean {
-  return total >= 7 && !(fatal && fatal.length > 0)
+  return total >= 8 && !(fatal && fatal.length > 0) // BB 26.1: siết ngưỡng 7 → 8 theo UI + TB 26.0
 }
 
 // Trọng số lưu trong profiles.settings.rubric (hiệu chỉnh theo phán quyết TB — 7 hình thức học)

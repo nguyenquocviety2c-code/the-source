@@ -12,6 +12,7 @@ import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
+import { checkLength, LENGTH_TOLERANCE } from "../standards"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
 
@@ -129,10 +130,28 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
             },
           })
         }
-        return { articleId: article.id, title: draft.title, wordCount: draft.wordCount, claims: draft.claims.length }
+        return { articleId: article.id, title: draft.title, wordCount: draft.wordCount, lengthVerdict: draft.lengthCheck.verdict, claims: draft.claims.length }
       })
       if (!drafted.result) throw new Error(`draft skip: ${drafted.skipReason}`)
       const articleId = drafted.result.articleId as string
+
+      // 3b) cưỡng chế khung độ dài BB 26.1 — quick 1.600–2.200 / deep 2.400–3.200 từ.
+      // Lệch nhẹ (≤10% ngắn / ≤20% dài) → để reviewer trừ c7; lệch nặng → revision viết lại ngay.
+      const draftLength = checkLength(drafted.result.wordCount as number, project.productType)
+      const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
+      const tooLong = draftLength.verdict === "long" && draftLength.ratio > 1 + LENGTH_TOLERANCE * 2
+      if (tooShort || tooLong) {
+        await db.article.update({
+          where: { id: articleId },
+          data: { status: "revision" },
+        })
+        results.push({
+          project: project.code,
+          articleId,
+          note: `độ dài lệch khung ${draftLength.tier} (${draftLength.wordCount} từ, khung ${draftLength.min}–${draftLength.max}) — chuyển revision viết lại`,
+        })
+        continue
+      }
 
       // 4) fact_check (cơ khí — DOI sống, rút hồi, đối chiếu cosine)
       const checked = await runner.runStep("research:fact_check", `${prefix}:factcheck`, async () => {
@@ -156,11 +175,11 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
       const rev = reviewed.result as unknown as { avg: number; pass: boolean }
       await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
 
-      // 6) gate2_package — ≥ 7/10 mới lên Cổng 2 (BB 5.2)
+      // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
       const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
         if (!rev.pass) {
           await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
-          return { packaged: false, reason: `avg ${rev.avg} < 7 — bị gác, không lên Cổng 2` }
+          return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
         }
         await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
         await db.gateDecision.create({

@@ -62,16 +62,24 @@ export async function llmJson<T = Record<string, unknown>>(call: LlmCall): Promi
 
 export function parseJsonLoose<T>(raw: string): T {
   const trimmed = raw.trim()
-  const candidates = [trimmed]
+  const candidates: string[] = []
   const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
-  if (fence) candidates.unshift(fence[1].trim())
+  if (fence) candidates.push(fence[1].trim())
+  // BB 26.1 — FIX bug parse: chọn slice theo dấu MỞ XUẤT HIỆN SỚM NHẤT trong chuỗi.
+  // Trước đây candidate mảng được thử trước: response {"scores":{...,"fatal":[]},...}
+  // bị cắt thành "[]" (parse OK) → cả bài bị hiểu thành mảng rỗng → chấm 0 điểm oan.
+  // Quy tắc mới: dấu mở nào xuất hiện sớm hơn thì slice đó được thử trước.
   const first = trimmed.indexOf("{")
   const last = trimmed.lastIndexOf("}")
-  if (first >= 0 && last > first) candidates.unshift(trimmed.slice(first, last + 1))
   const firstArr = trimmed.indexOf("[")
   const lastArr = trimmed.lastIndexOf("]")
-  if (firstArr >= 0 && lastArr > firstArr) candidates.unshift(trimmed.slice(firstArr, lastArr + 1))
+  const obj = first >= 0 && last > first ? trimmed.slice(first, last + 1) : null
+  const arr = firstArr >= 0 && lastArr > firstArr ? trimmed.slice(firstArr, lastArr + 1) : null
+  if (obj && arr) candidates.push(first <= firstArr ? obj : arr)
+  else if (obj || arr) candidates.push((obj ?? arr) as string)
+  candidates.push(trimmed)
   for (const c of candidates) {
+    if (!c) continue
     try {
       return JSON.parse(c) as T
     } catch {

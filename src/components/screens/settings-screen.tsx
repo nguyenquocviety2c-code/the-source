@@ -954,7 +954,7 @@ export function SettingsScreen() {
           <BloggerCard blogger={data.blogger} onReload={() => setReloadKey((k) => k + 1)} />
         ) : null}
 
-        <SettingsCard icon={Scale} title="Rubric Ban biên tập" desc="7 tiêu chí chấm mù — tổng trọng số phải bằng 10.">
+        <SettingsCard icon={Scale} title="Rubric Ban biên tập" desc="8 tiêu chí chấm mù — tổng trọng số phải bằng 10.">
           <div className="space-y-3">
             <Table>
               <TableHeader>
@@ -1005,7 +1005,7 @@ export function SettingsScreen() {
                 Lưu trọng số
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">≥7/10 mới lên Cổng 2; hiệu chỉnh theo phán quyết TB là 1 trong 7 hình thức học (BB 6).</p>
+            <p className="text-[11px] text-muted-foreground">≥8/10 mới lên Cổng 2 (BB 26.1 — siết từ ≥7); hiệu chỉnh theo phán quyết TB là 1 trong 7 hình thức học (BB 6).</p>
           </div>
         </SettingsCard>
 

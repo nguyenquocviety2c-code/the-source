@@ -43,12 +43,13 @@ export async function proposeCharters(opts?: { count?: number }): Promise<{ prop
         content:
           "Bạn là SCOUT của 'The Source' — viện nghiên cứu một người chuyên niche ML × Xã hội (AI ethics, AI & thị trường lao động, computational social science). " +
           "Nhiệm vụ: đọc danh sách nguồn mới nổi dưới đây và đề xuất charter nghiên cứu NHỎ, có thể kiểm chứng, giá trị thực nghiệm cao. " +
+          "CÂU HỎI NGHIÊN CỨU PHẢI SÂU (BB 26.1): hỏi 'vì sao / cơ chế nào / điều gì xảy ra nếu / điều kiện nào', KHÔNG hỏi yes/no, KHÔNG hỏi mô tả suông — mỗi câu hỏi phải mở ra ít nhất 1 hướng khai thác kiểm chứng được. " +
           "Trả về JSON đúng schema sau (camelCase CHÍNH XÁC từng trường):\n" +
           '{"propositions":[{"code":"LABOR-2026-11","title":"tiêu đề tiếng Việt","domain":"social|formal|applied|life","charterNote":"lý do chọn + trend nào trong danh sách",' +
           '"researchQuestions":[{"q":"câu hỏi nghiên cứu","type":"mô tả|nhân quả|dự báo"}],"scopeIn":"phạm vi trong","scopeOut":"ngoài phạm vi",' +
           '"keywords":["k1","k2"],"productType":"quick","seedSources":[{"title":"tên nguồn từ danh sách","doi":"DOI thật trong danh sách","why":"vì sao chọn"}],' +
           '"milestones":[{"name":"mốc","target":"T+1 tuần","done":false}]}]}\n' +
-          "Chú ý: code = TIỀN TỐ-YYYY-MM, tiền tố ∈ {CSS, FAIR, CAUSAL, LABOR, AUDIT, PRIV, EDU, HEALTH}; 1–3 researchQuestions; 3–5 seedSources với DOI thật TỪ DANH SÁCH (không bịa DOI, nếu không thấy nguồn hợp → mảng rỗng); keywords 4–8 từ; milestones 3–4 mốc theo tuần; KHÔNG trùng chủ đề các đề tài đã có.",
+          "Chú ý: code = TIỀN TỐ-YYYY-MM, tiền tố ∈ {CSS, FAIR, CAUSAL, LABOR, AUDIT, PRIV, EDU, HEALTH}; 1–3 researchQuestions (mỗi câu 1 hướng khai thác riêng); 3–5 seedSources với DOI thật TỪ DANH SÁCH (không bịa DOI, nếu không thấy nguồn hợp → mảng rỗng); keywords 4–8 từ; milestones 3–4 mốc theo tuần; KHÔNG trùng chủ đề các đề tài đã có.",
       },
       {
         role: "user",

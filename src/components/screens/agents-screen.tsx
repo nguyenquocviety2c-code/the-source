@@ -71,7 +71,7 @@ const AGENTS: AgentSpec[] = [
     name: "Writer",
     team: "Sản xuất",
     phase: "DRAFT",
-    desc: "Viết bản EN theo style guide; khung 800–1200 từ (quick); gắn claim [n] cho từng trích dẫn.",
+    desc: "Viết bản EN theo style guide; khung 1.600–2.200 từ (quick) / 2.400–3.200 (deep) — chuẩn Medium ~7 phút đọc; gắn claim [n] cho từng trích dẫn.",
   },
   {
     icon: ShieldCheck,
@@ -85,7 +85,7 @@ const AGENTS: AgentSpec[] = [
     name: "Hội đồng chấm mù",
     team: "Kiểm định",
     phase: "REVIEW",
-    desc: "3 reviewer context cách ly (người chấm ≠ người viết), chấm rubric 7 tiêu chí /10; TB chỉ thấy điểm trung bình tại Cổng 2.",
+    desc: "3 reviewer context cách ly (người chấm ≠ người viết), chấm rubric 8 tiêu chí /10 (độ sâu phân tích, văn phong, ...); TB chỉ thấy điểm trung bình tại Cổng 2.",
   },
   {
     icon: Languages,
@@ -148,7 +148,7 @@ const WORKFLOW: { time: string; icon: LucideIcon; title: string; detail: string;
     time: "",
     icon: Users,
     title: "Hội đồng chấm mù",
-    detail: "3 reviewer cách ly chấm rubric /10 — đủ ngưỡng ≥8.0 mới lên Cổng 2",
+    detail: "3 reviewer cách ly chấm rubric 8 tiêu chí /10 — đủ ngưỡng ≥8.0 mới lên Cổng 2",
   },
   {
     time: "",

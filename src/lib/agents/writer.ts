@@ -1,8 +1,9 @@
 // AGENT WRITER + TRANSLATOR (BB 5.1) — draft EN + bản dịch VN cho Blogger
 // Đúng chuẩn nền tảng: Medium EN (nền sáng, mục con rõ) · Blogger VN (dịch, canonical trỏ Medium)
-// Rubric #7: AI disclosure bắt buộc cuối bài. word_count kiểm tra khung 800–1200 (quick).
+// Rubric #7: AI disclosure bắt buộc cuối bài. Khung độ dài BB 26.1: quick 1.600–2.200 / deep 2.400–3.200 (standards.ts).
 import { db } from "../db"
 import { llm, logAgentRun } from "./llm"
+import { checkLength, tierGuideText, type LengthCheck } from "../standards"
 import type { Outline, RetrievedSource } from "./researcher"
 
 export type DraftResult = {
@@ -10,6 +11,7 @@ export type DraftResult = {
   subtitle: string
   contentMd: string
   wordCount: number
+  lengthCheck: LengthCheck
   claims: { citationNo: number; claimText: string; roleInArg: string }[]
 }
 
@@ -31,10 +33,7 @@ export async function draftArticle(project: {
     .map((s, i) => `[${i + 1}] ${s.title} — ${s.venue || "?"} (${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` — DOI: ${s.doi}` : ""}\n    ${(s.abstract || "").slice(0, 280)}`)
     .join("\n")
 
-  const tierGuide =
-    project.productType === "deep"
-      ? "1.500–2.500 từ, ≥10 nguồn, kèm phụ lục 'Nền tảng nghiên cứu'"
-      : "800–1.200 từ, ≥5 nguồn"
+  const tierGuide = tierGuideText(project.productType)
 
   const raw = await llm({
     projectId: project.id,
@@ -44,8 +43,11 @@ export async function draftArticle(project: {
         content:
           "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
           "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
-          `Khung độ dài ${tierGuide}. Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó đoạn '## AI disclosure' ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. ` +
-          "Kết thúc bằng phụ lục '## Nền tảng nghiên cứu' (Research appendix): 5–10 nguồn chú giải 2–3 câu, danh mục dataset/metric, và 3–5 câu hỏi mở kiểm chứng được." +
+          `Khung độ dài ${tierGuide}. ` +
+          "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
+          "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
+          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó đoạn '## AI disclosure' ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. " +
+          "Kết thúc bằng phụ lục '## Nền tảng nghiên cứu' (Research appendix): 5–10 nguồn chú giải 2–3 câu, danh mục dataset/metric, và 3–5 câu hỏi mở kiểm chứng được. " +
           "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), sau dòng ===CLAIMS=== xuất JSON: " +
           '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
       },
@@ -72,19 +74,22 @@ export async function draftArticle(project: {
 
   const titleMatch = contentMd.match(/^#\s+(.+)$/m)
   const subtitleMatch = contentMd.match(/^##\s+(.+)$/m)
+  const wordCount = countWords(contentMd)
+  const lengthCheck = checkLength(wordCount, project.productType)
 
   await logAgentRun({
     agentRole: "writer",
     action: "draft_en",
     projectId: project.id,
-    resultSummary: `Draft "${(titleMatch?.[1] || "").slice(0, 80)}" — ${countWords(contentMd)} từ, ${sources.length} nguồn`,
+    resultSummary: `Draft "${(titleMatch?.[1] || "").slice(0, 80)}" — ${wordCount} từ (khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")}: ${lengthCheck.verdict === "ok" ? "đúng khung" : lengthCheck.verdict === "short" ? "NGẮN" : "DÀI"}), ${sources.length} nguồn`,
   })
 
   return {
     title: (titleMatch?.[1] || `Research note ${project.code}`).replace(/^["“]|["”]$/g, ""),
     subtitle: subtitleMatch?.[1] || "",
     contentMd,
-    wordCount: countWords(contentMd),
+    wordCount,
+    lengthCheck,
     claims,
   }
 }

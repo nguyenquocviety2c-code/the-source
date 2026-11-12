@@ -1,9 +1,11 @@
 // AGENT RESEARCHER (BB 5.1) — retrieval nguồn thật 2 tầng LightRAG (BB 21.5):
 //  vector top-k (RPC/cosine) → mở rộng 1 hop đồ thị → dàn ý trích dẫn (outline)
 // Dữ liệu đọc từ GraphRAG ngay trong DB — KHÔNG bịa nguồn.
+// BB 26.1: nguồn lõi quick ≤10 / deep ≤14 (đủ cho khung quick 1.600–2.200 / deep 2.400–3.200 từ).
 import { db } from "../db"
 import { vectorTopK, expandHops, globalTopCommunities, communityPaperNodes } from "../graph"
 import { logAgentRun, llmJson } from "./llm"
+import { tierOf } from "../standards"
 
 export type RetrievedSource = {
   sourceId: string
@@ -17,11 +19,14 @@ export type RetrievedSource = {
   score: number
 }
 
-export async function collectSources(project: {
-  id: string
-  code: string
-  researchQuestions: unknown
-}): Promise<RetrievedSource[]> {
+export async function collectSources(
+  project: {
+    id: string
+    code: string
+    researchQuestions: unknown
+    productType?: string
+  },
+): Promise<RetrievedSource[]> {
   const questions = (project.researchQuestions as { q: string }[]) || []
   const seen = new Map<string, RetrievedSource>()
 
@@ -88,7 +93,8 @@ export async function collectSources(project: {
     }
   }
   const list = [...seen.values()].sort((a, b) => b.trust + b.score - (a.trust + a.score))
-  return list.slice(0, 8) // 8 nguồn lõi (BB 22.1)
+  const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1: quick ≤10 / deep ≤14 nguồn lõi
+  return list.slice(0, cap)
 }
 
 export type Outline = {
@@ -102,6 +108,11 @@ export async function makeOutline(project: {
   productType: string
 }, sources: RetrievedSource[]): Promise<Outline> {
   const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
+  const tier = tierOf(project.productType)
+  const sectionsGuide =
+    tier === "deep"
+      ? "6–8 sections, mỗi section 300–450 từ"
+      : "4–6 sections, mỗi section 250–400 từ"
   const out = await llmJson<Outline>({
     projectId: project.id,
     jsonMode: true,
@@ -110,7 +121,10 @@ export async function makeOutline(project: {
         role: "assistant",
         content:
           "Bạn là RESEARCHER của The Source. Nhiệm vụ: dựng dàn ý bài viết nghiên cứu POPULAR SCIENCE CHUẨN — mỗi luận điểm gắn nguồn số [n] thật ở trên, không thêm nguồn ngoài. " +
-          'Trả JSON: {"thesis": "luận điểm 1 câu", "sections": [{"heading": "...", "points": ["..."], "sourceRefs": [1,2]}]}. 5–7 sections.',
+          "DÀN Ý PHẢI CÓ CHIỀU SÂU: (1) thesis trả lời TRỰC TIẾP câu hỏi nghiên cứu, nêu được vấn đề + vì sao quan trọng; " +
+          "(2) sections đi theo logic: vấn đề/context → bằng chứng & điểm nhấn chính (phân tích cơ chế vì sao, không liệt kê suông) → điểm bất đồng/tranh luận trong văn liệu → triển vọng + tính ứng dụng + giới hạn; " +
+          "(3) mỗi section có 3–5 points, mỗi point là một luận điểm CẦN PHÂN TÍCH (không phải mẩu tin). " +
+          `Trả JSON: {"thesis": "luận điểm 1 câu", "sections": [{"heading": "...", "points": ["..."], "sourceRefs": [1,2]}]}. ${sectionsGuide}.`,
       },
       {
         role: "user",
