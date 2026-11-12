@@ -1,5 +1,8 @@
 // THE SOURCE — cấu hình + swap-provider layer (Blueprint mục 8, 18.4)
 // Mọi khoá chỉ đọc từ env (sandbox secrets) — không vào DB, không vào repo (BB 3.11)
+// BB 24.7 — config giờ đọc env qua envVar (file-first, dùng fs) → SERVER-ONLY:
+// client component cần DOMAIN_LABELS/STATUS_LABELS thì import từ @/lib/labels.
+import { envVar } from "@/lib/env-file"
 
 export const config = {
   // ── Embed swap-provider (BB 4.9, 17.1 A1): 1 model duy nhất cho toàn kho MVP
@@ -21,8 +24,10 @@ export const config = {
   },
 
   // ── Xuất bản: dry-run là MẶC ĐỊNH (acceptance 13.7); live khi TB bật PUBLISH_DRY_RUN=0 sau khi cấp token
+  // BB 24.7 — đọc qua envVar (file-first): switch dry-run ghi vào .env/.env.local,
+  // process.env của route bị mất theo chu kỳ reset worker dev
   get publishDryRun(): boolean {
-    return (process.env.PUBLISH_DRY_RUN || "1") !== "0"
+    return (envVar("PUBLISH_DRY_RUN") || "1") !== "0"
   },
 
   // ── TB session
@@ -41,10 +46,10 @@ export const config = {
     return process.env.MEDIUM_TOKEN
   },
   get googleClientId(): string | undefined {
-    return process.env.GOOGLE_CLIENT_ID
+    return envVar("GOOGLE_CLIENT_ID")
   },
   get googleRefreshToken(): string | undefined {
-    return process.env.GOOGLE_REFRESH_TOKEN
+    return envVar("GOOGLE_REFRESH_TOKEN")
   },
   get githubPat(): string | undefined {
     return process.env.GITHUB_PAT
@@ -52,40 +57,4 @@ export const config = {
   get politeMailto(): string {
     return process.env.CONTACT_EMAIL || "the-source-research@proton.me"
   },
-}
-
-export const DOMAIN_LABELS: Record<string, string> = {
-  formal: "Hình thức",
-  life: "Sự sống",
-  social: "Xã hội",
-  applied: "Ứng dụng",
-}
-
-export const STATUS_LABELS: Record<string, string> = {
-  draft: "Bản nháp",
-  citation_checked: "Đã kiểm trích dẫn",
-  board_review: "Ban biên tập chấm",
-  pending_gate2: "Chờ Cổng 2",
-  approved: "Đã duyệt",
-  scheduled: "Đã lên lịch",
-  published: "Đã đăng",
-  rejected: "Từ chối",
-  revision: "Yêu cầu sửa",
-  pending_gate1: "Chờ Cổng 1",
-  active: "Đang chạy",
-  in_review: "Đang bàn giao",
-  delivered: "Đã giao",
-  archived: "Lưu trữ",
-  paused: "Tạm dừng",
-  planned: "Kế hoạch",
-  blocked: "Bị chặn",
-  queued: "Xếp hàng",
-  running: "Đang chạy",
-  done: "Xong",
-  failed: "Lỗi",
-  skipped: "Bỏ qua",
-  pending: "Chờ duyệt",
-  approve: "Duyệt",
-  reject: "Từ chối",
-  request_changes: "Yêu cầu sửa",
 }

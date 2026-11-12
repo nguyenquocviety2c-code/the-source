@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { api } from "@/lib/api-client"
-import { STATUS_LABELS } from "@/lib/config"
+import { STATUS_LABELS } from "@/lib/labels"
 import { DomainBadge, LangBadge, PlatformBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
 import { fmtDateInputVN, fmtDateVN, fmtDateTimeVN, fmtNumber, relTime } from "@/components/app/format"
 import { Reader } from "@/components/app/reader"

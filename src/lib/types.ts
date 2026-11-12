@@ -201,6 +201,19 @@ export type BloggerStatus = {
   accountEmail: string | null
   dryRun: boolean
   liveReady: boolean // blogId + client + refreshToken + !dryRun
+  // BB 24.7 — kiểm định live: token có hoạt động + email tài khoản + quyền với blog đích.
+  // null khi chưa consent; server gọi Google (cache 60s) để TB thấy chắc chắn
+  // "đã kết nối THẬT bằng tài khoản nào", không chỉ đoán từ env.
+  live: {
+    ok: boolean // refresh token đổi được access token
+    email: string | null // email tài khoản (scope openid email)
+    hasEmailScope: boolean
+    blogAccess: "ok" | "no-access" | "unknown"
+    blogName: string | null
+    blogPosts: number | null
+    blogsCount: number
+    error: string | null
+  } | null
 }
 
 export type BloggerAuthUrlResponse = {

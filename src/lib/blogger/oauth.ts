@@ -6,26 +6,29 @@
 import { createHmac, randomUUID } from "crypto"
 import type { NextRequest } from "next/server"
 import { config } from "@/lib/config"
+import { envVar } from "@/lib/env-file"
 import type { BloggerBlogInfo } from "@/lib/types"
 
 export const BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger"
 export const OAUTH_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 export const OAUTH_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 
+// BB 24.7 — đọc qua envVar (file-first): Next.js dev không đè key đã nạp lúc boot
+// nên token consent mới không hiện qua process.env — .env/.env.local mới là nguồn sự thật
 export function googleClientId(): string | undefined {
-  return process.env.GOOGLE_CLIENT_ID || undefined
+  return envVar("GOOGLE_CLIENT_ID")
 }
 export function googleClientSecret(): string | undefined {
-  return process.env.GOOGLE_CLIENT_SECRET || undefined
+  return envVar("GOOGLE_CLIENT_SECRET")
 }
 export function googleRefreshToken(): string | undefined {
-  return process.env.GOOGLE_REFRESH_TOKEN || undefined
+  return envVar("GOOGLE_REFRESH_TOKEN")
 }
 export function bloggerBlogId(): string | null {
-  return process.env.BLOGGER_BLOG_ID || null
+  return envVar("BLOGGER_BLOG_ID") ?? null
 }
 export function bloggerBlogUrl(): string {
-  return process.env.BLOGGER_BLOG_URL || "https://thesource-x.blogspot.com/"
+  return envVar("BLOGGER_BLOG_URL") || "https://thesource-x.blogspot.com/"
 }
 
 export function hasOAuthClient(): boolean {
@@ -91,8 +94,12 @@ export function buildAuthUrl(opts: { clientId: string; redirectUri: string; stat
     client_id: opts.clientId,
     redirect_uri: opts.redirectUri,
     response_type: "code",
-    scope: BLOGGER_SCOPE,
     access_type: "offline", // lấy refresh token
+    // BB 24.7 — scope openid email: userinfo trả về email để app hiển thị "đang
+    // kết nối bằng tài khoản nào". Consent trước 12/11 chỉ xin scope blogger nên
+    // email bị trống. include_granted_scopes → lần consent sau Google chỉ hỏi
+    // THÊM quyền email (incremental), không hỏi lại quyền blogger.
+    scope: `${BLOGGER_SCOPE} openid email`,
     // select_account: LUÔN hiện bộ chọn tài khoản — chống Google tự âm thầm dùng session
     // đang đăng nhập trong trình duyệt (tài khoản session sai chủ blog → 403 không hiện
     // lựa chọn nào, TB không chẩn đoán được); consent: luôn xin refresh token mới
@@ -137,8 +144,8 @@ export async function exchangeCode(opts: {
   return { accessToken: json.access_token, refreshToken: json.refresh_token, expiresIn: json.expires_in }
 }
 
-// Lấy access token mới bằng refresh token (đã nạp env)
-export async function refreshAccessToken(): Promise<string> {
+// Lấy access token mới bằng refresh token (đã nạp env) + scope token được cấp
+export async function refreshAccessTokenFull(): Promise<{ accessToken: string; scope: string }> {
   const clientId = googleClientId()
   const clientSecret = googleClientSecret()
   const refreshToken = googleRefreshToken()
@@ -159,7 +166,68 @@ export async function refreshAccessToken(): Promise<string> {
   if (!res.ok || !json.access_token) {
     throw new Error(`Google refresh HTTP ${res.status}: ${json.error_description || json.error || "không rõ"}`)
   }
-  return json.access_token
+  return { accessToken: json.access_token, scope: json.scope ?? "" }
+}
+
+export async function refreshAccessToken(): Promise<string> {
+  return (await refreshAccessTokenFull()).accessToken
+}
+
+// ── Kiểm định live kết nối (BB 24.7) ──────────────────────────────────────
+// TB cần thấy "đang kết nối bằng tài khoản nào + token có thật sự hoạt động
+// không": refresh access token rồi (1) đọc email từ userinfo (cần scope
+// openid email — consent cũ không có thì trả null, không lỗi), (2) liệt kê
+// blogs của tài khoản để xem token có quyền với blog đích đang pin không.
+// Cache RAM 60 giây khi OK / 10 giây khi lỗi — Settings poll không dập API.
+export type LiveConnectionCheck = {
+  ok: boolean // refresh token còn đổi được access token
+  email: string | null // email tài khoản Google đang kết nối (scope openid email)
+  hasEmailScope: boolean // token có quyền đọc email hay chưa
+  blogAccess: "ok" | "no-access" | "unknown" // quyền với BLOGGER_BLOG_ID đang pin
+  blogName: string | null // tên blog đích khi có quyền
+  blogPosts: number | null
+  blogsCount: number // tổng số blog tài khoản này nhìn thấy
+  error: string | null
+}
+
+const liveCache = new Map<string, { at: number; data: LiveConnectionCheck }>()
+
+export async function liveConnectionCheck(): Promise<LiveConnectionCheck | null> {
+  if (!isConnected()) return null
+  const rt = googleRefreshToken()!
+  const cacheKey = rt.slice(-12) // token mới sau khi consent → cache tự vô hiệu
+  const hit = liveCache.get(cacheKey)
+  if (hit && Date.now() - hit.at < (hit.data.ok ? 60_000 : 10_000)) return hit.data
+  const out: LiveConnectionCheck = {
+    ok: false,
+    email: null,
+    hasEmailScope: false,
+    blogAccess: "unknown",
+    blogName: null,
+    blogPosts: null,
+    blogsCount: 0,
+    error: null,
+  }
+  try {
+    const { accessToken, scope } = await refreshAccessTokenFull()
+    out.ok = true
+    out.hasEmailScope = /(^|\s)(openid|email)(\s|$)/.test(scope)
+    const email = await getUserEmail(accessToken) // null khi thiếu scope — bình thường
+    out.email = email
+    const blogId = bloggerBlogId()
+    const blogs = await listBlogs(accessToken)
+    out.blogsCount = blogs.length
+    if (blogId) {
+      const mine = blogs.find((b) => b.id === blogId)
+      out.blogAccess = mine ? "ok" : "no-access"
+      out.blogName = mine?.name ?? null
+      out.blogPosts = mine?.postsCount ?? null
+    }
+  } catch (e) {
+    out.error = (e as Error).message
+  }
+  liveCache.set(cacheKey, { at: Date.now(), data: out })
+  return out
 }
 
 // ── Google / Blogger API calls ──────────────────────────────────────────

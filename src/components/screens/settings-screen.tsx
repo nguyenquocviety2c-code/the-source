@@ -292,6 +292,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
     }
   }
 
+  // BB 24.7 — email tài khoản đang kết nối: ưu tiên giá trị kiểm định live (đọc
+  // trực tiếp từ token khi có scope email), fallback env lưu sau consent
+  const connectedEmail = blogger.live?.email || blogger.accountEmail || null
+
   return (
     <SettingsCard
       icon={Send}
@@ -312,7 +316,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
           </Badge>
           {blogger.connected ? (
             <Badge variant="outline" className="max-w-full border-chart-2/40 bg-chart-2/10 text-chart-2">
-              <span className="truncate">Đã kết nối{blogger.accountEmail ? ` — ${blogger.accountEmail}` : ""}</span>
+              <span className="truncate">Đã kết nối — {connectedEmail || "email chưa xác định"}</span>
             </Badge>
           ) : blogger.hasClient ? (
             <Badge variant="outline" className="border-chart-3/40 bg-chart-3/15 text-chart-4">Có OAuth client — chưa consent</Badge>
@@ -320,6 +324,51 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
             <Badge variant="outline" className="text-muted-foreground">Chưa cấu hình</Badge>
           )}
         </div>
+
+        {/* BB 24.7 — xác minh trực tiếp bằng token: còn sống? tài khoản nào? có quyền blog đích? */}
+        {blogger.connected && blogger.live?.ok && blogger.live.blogAccess === "ok" && (
+          <p className="text-xs leading-relaxed text-chart-2">
+            Đã xác minh trực tiếp bằng token: còn hoạt động — tài khoản{" "}
+            <span className="font-medium">{connectedEmail || "(email chưa xác định)"}</span> có quyền truy cập blog đích
+            {blogger.live.blogPosts != null ? ` (${fmtNumber(blogger.live.blogPosts)} bài)` : ""}.
+          </p>
+        )}
+        {blogger.connected && blogger.live?.ok && blogger.live.blogAccess === "no-access" && (
+          <Alert variant="destructive" className="text-xs">
+            <AlertDescription className="space-y-1">
+              <p className="text-sm font-medium">Token hợp lệ nhưng tài khoản này KHÔNG có quyền với blog đích.</p>
+              <p className="leading-relaxed">
+                Google xác nhận token còn hoạt động, nhưng tài khoản
+                {connectedEmail ? ` (${connectedEmail})` : " này"} chỉ nhìn thấy {blogger.live.blogsCount} blog và không
+                thấy thesource-x. Nếu đây là gmail được mời làm tác giả: mở hộp thư gmail đó, tìm thư mời từ Blogger
+                (“Xin mời tham gia blog”) và bấm <strong>Chấp nhận lời mời</strong> — lời mời chưa được chấp nhận thì Google
+                vẫn coi như chưa có quyền. Sau đó bấm <strong>Kết nối lại / đổi tài khoản Google</strong>; hoặc consent bằng
+                tài khoản chủ blog.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        {blogger.connected && blogger.live && !blogger.live.ok && (
+          <Alert variant="destructive" className="text-xs">
+            <AlertDescription>
+              <p className="leading-relaxed">
+                Refresh token hết hiệu lực{blogger.live.error ? ` (${blogger.live.error})` : ""} — bấm Kết nối lại / đổi
+                tài khoản Google để consent mới.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        {blogger.connected && blogger.live?.ok && !blogger.live.hasEmailScope && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Chưa đọc được email tài khoản (lần kết nối trước chưa xin quyền email) — bấm “Kết nối lại / đổi tài khoản
+            Google” bên dưới: Google chỉ hỏi thêm quyền email, không hỏi lại quyền Blogger, xong app hiển thị tài khoản ngay.
+          </p>
+        )}
+        {blogger.connected && (
+          <Button variant="outline" className="h-9" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
+            {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối lại / đổi tài khoản Google
+          </Button>
+        )}
 
         {/* Hàng dry-run (BB 13.7): tắt = ĐĂNG THẬT — phải qua AlertDialog xác nhận */}
         <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2.5">
@@ -480,7 +529,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                       <ConsoleLink href="https://console.cloud.google.com/client" text="Clients" /> của đúng project, chờ vài
                       phút rồi thử lại.
                     </p>
-                    <p>• Đăng nhập đúng email chủ blog thesource-x — tài khoản khác sẽ bị Google chặn.</p>
+                    <p>
+                      • Bất kỳ tài khoản nào cũng kết nối được — nhưng chỉ chủ/tác giả của thesource-x mới đăng được
+                      bài (mời thêm gmail khác tại Blogger → Cài đặt → Quyền; người được mời phải{" "}
+                      <strong>chấp nhận lời mời</strong> trong email trước khi kết nối).
+                    </p>
                   </div>
                 </div>
               </li>
@@ -545,7 +598,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
               </Button>
             </div>
             {blogs && blogs.length === 0 && (
-              <p className="text-xs text-muted-foreground">Tài khoản Google này chưa có blog nào — tạo ở blogger.com rồi liệt kê lại.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Tài khoản Google này chưa thấy blog nào. Nếu gmail đó vừa được mời làm tác giả: kiểm tra hộp thư của
+                nó, mở thư mời từ Blogger và bấm <strong>Chấp nhận lời mời</strong> rồi liệt kê lại; hoặc kết nối bằng
+                tài khoản chủ blog thesource-x.
+              </p>
             )}
             {blogs && blogs.length > 0 && (
               <ul className="space-y-2">

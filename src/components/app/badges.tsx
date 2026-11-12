@@ -1,7 +1,7 @@
 // Badge + nhãn tiếng Việt dùng chung 6 màn (mục 9.3: UI tiếng Việt)
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { STATUS_LABELS } from "@/lib/config"
+import { STATUS_LABELS } from "@/lib/labels"
 
 const STATUS_TONE: Record<string, string> = {
   draft: "bg-muted text-muted-foreground",

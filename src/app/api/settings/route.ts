@@ -6,8 +6,8 @@ import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { config } from "@/lib/config"
-import { upsertEnvVar } from "@/lib/env-file"
-import { bloggerBlogId, bloggerBlogUrl, googleClientId, googleClientSecret, hasOAuthClient, isConnected } from "@/lib/blogger/oauth"
+import { envVar, upsertEnvVar } from "@/lib/env-file"
+import { bloggerBlogId, bloggerBlogUrl, googleClientId, googleClientSecret, hasOAuthClient, isConnected, liveConnectionCheck } from "@/lib/blogger/oauth"
 import { loadRubric, saveRubricWeights, totalWeight } from "@/lib/rubric"
 import type { SettingsResponse } from "@/lib/types"
 
@@ -60,8 +60,8 @@ export async function GET() {
         openalex: !!config.openalexKey,
         medium: !!config.mediumToken,
         google: !!config.googleClientId && !!config.googleRefreshToken,
-        googleSecret: !!process.env.GOOGLE_CLIENT_SECRET,
-        bloggerBlog: !!process.env.BLOGGER_BLOG_ID,
+        googleSecret: !!envVar("GOOGLE_CLIENT_SECRET"),
+        bloggerBlog: !!envVar("BLOGGER_BLOG_ID"),
       },
       dryRun: config.publishDryRun,
       blogger: {
@@ -70,11 +70,12 @@ export async function GET() {
         hasClient: hasOAuthClient(),
         clientId: googleClientId() ?? null, // điền sẵn form Bước 5 (BB 24.4 — TB tự kiểm tra khi chẩn đoán 403)
         clientSecret: googleClientSecret() ?? null, // hiển thị dạng che ở UI, con mắt để mở
-        clientIdMasked: maskClientId(process.env.GOOGLE_CLIENT_ID),
+        clientIdMasked: maskClientId(envVar("GOOGLE_CLIENT_ID")),
         connected: isConnected(),
-        accountEmail: process.env.GOOGLE_ACCOUNT_EMAIL || null, // BB 24.6 — lưu tại callback/exchange sau consent, hiển thị sẵn "đang dùng tài khoản nào"
+        accountEmail: envVar("GOOGLE_ACCOUNT_EMAIL") || null, // BB 24.6/24.7 — envVar (file-first) — lưu tại callback/exchange sau consent
         dryRun: config.publishDryRun,
         liveReady: isConnected() && !!bloggerBlogId() && !config.publishDryRun,
+        live: await liveConnectionCheck(), // BB 24.7 — kiểm định thật: token sống + email + quyền blog (cache 60s)
       },
       supabase: {
         live: (process.env.DATABASE_URL || "").startsWith("postgresql"),

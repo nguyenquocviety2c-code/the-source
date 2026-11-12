@@ -3,7 +3,8 @@
 //  DRY-RUN LÀ MẶC ĐỊNH: render file vào outbox local + ghi vết — KHÔNG gọi API thật.
 //  Live khi TB bật PUBLISH_DRY_RUN=0 sau khi kết nối Google OAuth qua wizard Cài đặt (BB 23.4).
 import { db } from "../db"
-import { config, DOMAIN_LABELS } from "../config"
+import { config } from "../config"
+import { DOMAIN_LABELS } from "@/lib/labels"
 import { logAgentRun } from "../agents/llm"
 import {
   refreshAccessToken,

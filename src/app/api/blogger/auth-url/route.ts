@@ -30,17 +30,18 @@ export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("mode") || "web"
   let redirectUri = DESKTOP_REDIRECT_URI
   if (mode !== "desktop") {
-    // origin từ frontend (window.location.origin — chính xác nhất, đây là origin trình duyệt
-    // thực sự đang chạy app); thiếu/không hợp lệ → requestPublicOrigin (PUBLIC_APP_ORIGIN
-    // pin — BB 24.6) rồi mới tới headers sau proxy
-    let origin = requestPublicOrigin(req)
+    // origin: PUBLIC_APP_ORIGIN pin (BB 24.6) → origin frontend truyền → headers sau proxy.
+    // BB 24.7 — pin ĐÃ ĐẶT thì KHÔNG cho origin client đè nữa: chỉ URI pin mới được
+    // đăng ký với Google; mở app từ localhost/domain khác mà gửi origin đó sẽ ăn
+    // redirect_uri_mismatch trên trang Google (đã gặp khi test trình duyệt nội bộ).
+    let origin = requestPublicOrigin(req) // ưu tiên PUBLIC_APP_ORIGIN pin sẵn
     const rawOrigin = req.nextUrl.searchParams.get("origin")
-    if (rawOrigin) {
+    if (rawOrigin && !process.env.PUBLIC_APP_ORIGIN) {
       try {
         const u = new URL(rawOrigin)
         if (u.protocol === "http:" || u.protocol === "https:") origin = u.origin
       } catch {
-        // origin không hợp lệ → giữ origin suy từ pin/headers
+        // origin không hợp lệ → giữ origin suy từ headers
       }
     }
     redirectUri = origin.replace(/\/+$/, "") + "/api/blogger/callback"
