@@ -49,6 +49,10 @@ export async function POST(req: NextRequest) {
       await upsertEnvVar("GOOGLE_REFRESH_TOKEN", tokens.refreshToken) // BB 3.11 — env sandbox, không log
     }
     const email = await getUserEmail(tokens.accessToken)
+    if (email) {
+      // BB 24.6 — TB muốn thấy sẵn tài khoản đang dùng: lưu email vào env như luồng callback
+      await upsertEnvVar("GOOGLE_ACCOUNT_EMAIL", email)
+    }
     const payload: BloggerConnectResponse = {
       ok: true,
       blogId: bloggerBlogId(),

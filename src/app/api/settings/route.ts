@@ -72,7 +72,7 @@ export async function GET() {
         clientSecret: googleClientSecret() ?? null, // hiển thị dạng che ở UI, con mắt để mở
         clientIdMasked: maskClientId(process.env.GOOGLE_CLIENT_ID),
         connected: isConnected(),
-        accountEmail: null, // email không lưu env (BB 3.11) — hiển thị từ luồng connect
+        accountEmail: process.env.GOOGLE_ACCOUNT_EMAIL || null, // BB 24.6 — lưu tại callback/exchange sau consent, hiển thị sẵn "đang dùng tài khoản nào"
         dryRun: config.publishDryRun,
         liveReady: isConnected() && !!bloggerBlogId() && !config.publishDryRun,
       },

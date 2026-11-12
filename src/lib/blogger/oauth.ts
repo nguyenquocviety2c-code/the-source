@@ -3,7 +3,9 @@
 //  · Web app client  : redirect_uri = {origin preview}/api/blogger/callback — tự động hoàn tất
 //  · Desktop client  : redirect_uri = http://localhost:3000/api/blogger/callback — TB copy mã từ URL sau consent
 // Token lưu env sandbox (BB 3.11) — GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN
+import { createHmac, randomUUID } from "crypto"
 import type { NextRequest } from "next/server"
+import { config } from "@/lib/config"
 import type { BloggerBlogInfo } from "@/lib/types"
 
 export const BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger"
@@ -34,16 +36,53 @@ export function isConnected(): boolean {
 }
 
 // ── Origin thật sau proxy (BB 24.5) ──────────────────────────────────────
-// Caddy giữ Host gốc (header_up Host {host}) và đặt X-Forwarded-Proto, nhưng
-// req.nextUrl.origin phía sau proxy lại trả về https://localhost:3000 — sai
-// redirect_uri khi exchange token lẫn Location khi redirect về app.
-// Ưu tiên x-forwarded-host → host → nextUrl.host; proto: x-forwarded-proto → nextUrl.
+// Chuỗi proxy nền tảng (space-z.ai → FC nội bộ → Caddy) gửi Host = domain nội bộ
+// *.fcapp.run → trang redirect sau consent trỏ vào domain TB KHÔNG truy cập
+// được. PUBLIC_APP_ORIGIN cố định domain preview thật (BB 24.6) cho mọi luồng
+// error/callback; env chưa cấu hình → suy từ headers như cũ.
 export function requestPublicOrigin(req: NextRequest): string {
+  const pinned = process.env.PUBLIC_APP_ORIGIN
+  if (pinned) {
+    try {
+      const u = new URL(pinned)
+      if (u.protocol === "https:") return u.origin
+    } catch {
+      // PUBLIC_APP_ORIGIN sai định dạng → rơi xuống suy từ headers
+    }
+  }
   const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
   const host = fwdHost || req.headers.get("host") || req.nextUrl.host
   const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
   const proto = fwdProto || req.nextUrl.protocol.replace(":", "")
   return `${proto}://${host}`
+}
+
+// ── OAuth state store server-side (BB 24.6) ──────────────────────────────
+// Cookie ts_oauth_state bị trình duyệt phân vùng theo ngữ cảnh: cookie set
+// trong iframe preview KHÔNG nhìn thấy được ở popup top-level sau consent →
+// state_mismatch dù consent hợp lệ. Lưu state ở SERVER (RAM, TTL 10 phút,
+// dùng đúng 1 lần) kèm redirect_uri đã cấp — đây là lớp xác thực chính;
+// cookie chỉ còn là fallback khi server restart giữa chừng consent.
+export type OAuthStateEntry = { redirectUri: string; expires: number }
+const STATE_TTL_MS = 600_000
+const stateStore = new Map<string, OAuthStateEntry>()
+
+export function issueState(redirectUri: string): string {
+  const nonce = randomUUID()
+  const sign = createHmac("sha256", config.sessionSecret).update(nonce).digest("base64url")
+  const state = `${nonce}.${sign}`
+  const now = Date.now()
+  for (const [k, v] of stateStore) if (v.expires < now) stateStore.delete(k) // prune hết hạn
+  stateStore.set(state, { redirectUri, expires: now + STATE_TTL_MS })
+  return state
+}
+
+export function consumeState(state: string | null): OAuthStateEntry | null {
+  if (!state) return null
+  const entry = stateStore.get(state) ?? null
+  if (!entry) return null
+  stateStore.delete(state) // dùng 1 lần — chặn replay
+  return entry.expires < Date.now() ? null : entry
 }
 
 // ── URL consent ──────────────────────────────────────────────────────────

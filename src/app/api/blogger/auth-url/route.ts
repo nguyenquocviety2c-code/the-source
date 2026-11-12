@@ -1,14 +1,15 @@
-// GET /api/blogger/auth-url — tạo URL consent Google (P4 live — BB 23.4)
+// GET /api/blogger/auth-url — tạo URL consent Google (P4 live — BB 23.4, 24.6)
 // ?mode=web    : redirect_uri = {origin preview}/api/blogger/callback → Google tự hoàn tất sau consent
 //                (origin do frontend truyền: encodeURIComponent(window.location.origin))
 // ?mode=desktop: redirect_uri = http://localhost:3000/api/blogger/callback → TB copy mã code từ URL
-// state chống CSRF: nonce + HMAC-SHA256 ký bằng session secret, lưu cookie httpOnly 10 phút
+// state chống CSRF (BB 24.6): nonce + HMAC-SHA256 ký bằng session secret, lưu SERVER
+// (RAM, TTL 10 phút, dùng 1 lần) kèm đúng redirect_uri đã cấp — cookie bị trình
+// duyệt phân vùng theo ngữ cảnh (iframe preview ≠ popup top-level) nên không tin
+// cậy được; cookie vẫn set thêm làm fallback khi server restart giữa chừng consent.
 import { NextRequest } from "next/server"
-import { createHmac, randomUUID } from "crypto"
 import { cookies } from "next/headers"
 import { guardApi } from "@/lib/auth"
-import { config } from "@/lib/config"
-import { buildAuthUrl, googleClientId, requestPublicOrigin } from "@/lib/blogger/oauth"
+import { buildAuthUrl, googleClientId, issueState, requestPublicOrigin } from "@/lib/blogger/oauth"
 import type { BloggerAuthUrlResponse } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
@@ -30,8 +31,8 @@ export async function GET(req: NextRequest) {
   let redirectUri = DESKTOP_REDIRECT_URI
   if (mode !== "desktop") {
     // origin từ frontend (window.location.origin — chính xác nhất, đây là origin trình duyệt
-    // thực sự đang chạy app); thiếu/không hợp lệ → suy từ headers sau proxy (BB 24.5 —
-    // req.nextUrl.origin phía sau Caddy cho https://localhost:3000, sai redirect_uri)
+    // thực sự đang chạy app); thiếu/không hợp lệ → requestPublicOrigin (PUBLIC_APP_ORIGIN
+    // pin — BB 24.6) rồi mới tới headers sau proxy
     let origin = requestPublicOrigin(req)
     const rawOrigin = req.nextUrl.searchParams.get("origin")
     if (rawOrigin) {
@@ -39,17 +40,14 @@ export async function GET(req: NextRequest) {
         const u = new URL(rawOrigin)
         if (u.protocol === "http:" || u.protocol === "https:") origin = u.origin
       } catch {
-        // origin không hợp lệ → giữ origin suy từ headers
+        // origin không hợp lệ → giữ origin suy từ pin/headers
       }
     }
     redirectUri = origin.replace(/\/+$/, "") + "/api/blogger/callback"
   }
 
   try {
-    // state = nonce.sign — HMAC-SHA256 chống giả mạo
-    const nonce = randomUUID()
-    const sign = createHmac("sha256", config.sessionSecret).update(nonce).digest("base64url")
-    const state = `${nonce}.${sign}`
+    const state = issueState(redirectUri) // store server-side — lớp xác thực chính (BB 24.6)
     const jar = await cookies()
     jar.set(STATE_COOKIE, state, { httpOnly: true, sameSite: "lax", path: "/", maxAge: STATE_MAX_AGE })
     const payload: BloggerAuthUrlResponse = {

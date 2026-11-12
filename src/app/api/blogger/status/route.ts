@@ -1,6 +1,6 @@
-// GET /api/blogger/status — tình trạng kết nối Blogger (P4 live — BB 23.4)
-// Wizard trong Cài đặt poll route này; accountEmail để null — email không lưu env (BB 3.11),
-// chỉ hiển thị từ luồng connect (redirect ?blogger=ok&email=... hoặc response connect)
+// GET /api/blogger/status — tình trạng kết nối Blogger (P4 live — BB 23.4, 24.6)
+// Wizard trong Cài đặt poll route này; accountEmail đọc từ env GOOGLE_ACCOUNT_EMAIL —
+// lưu tại callback/exchange-code sau consent (BB 24.6: TB muốn thấy sẵn tài khoản đang dùng)
 import { guardApi } from "@/lib/auth"
 import { config } from "@/lib/config"
 import { bloggerBlogId, bloggerBlogUrl, hasOAuthClient, isConnected } from "@/lib/blogger/oauth"
@@ -16,7 +16,7 @@ export async function GET() {
     blogId: bloggerBlogId(),
     hasClient: hasOAuthClient(),
     connected: isConnected(),
-    accountEmail: null,
+    accountEmail: process.env.GOOGLE_ACCOUNT_EMAIL || null,
     dryRun: config.publishDryRun,
     liveReady: isConnected() && !!bloggerBlogId() && !config.publishDryRun,
   }
