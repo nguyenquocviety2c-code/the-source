@@ -1,12 +1,14 @@
 "use client"
-// MÀN: Hàng chờ duyệt ⭐ (BB 9.2) — 3 cổng của Tổng biên tập:
-// Cổng 1 charter đề tài (thẻ charter 6 trường) · Cổng 2 bài viết (điểm rubric từng reviewer + đối chiếu claim→DOI)
+// MÀN: Hàng chờ duyệt ⭐ (BB 9.2 · tidied BB 25.3) — 3 cổng của Tổng biên tập:
+// Cổng 1 charter đề tài (thẻ charter 6 trường) · Cổng 2 bài viết (tóm tắt hội đồng chấm mù +
+// đối chiếu claim→DOI + ĐỌC TOÀN BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết)
 // · Cổng 3 sách (Phase 2). Hành động: Duyệt / Yêu cầu sửa / Từ chối — mọi phán quyết ghi vào sổ cổng.
 import { useCallback, useEffect, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
 import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
+import { Reader } from "@/components/app/reader"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -22,32 +24,30 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
   Circle,
   ClipboardCheck,
   ExternalLink,
   Info,
   LoaderCircle,
+  ShieldCheck,
   SquarePen,
   Newspaper,
+  TriangleAlert,
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { ArticleCard, CharterCard, ClaimCard, GatesResponse, ReviewCard } from "@/lib/types"
+import type { ArticleCard, CharterCard, ClaimCard, GatesResponse } from "@/lib/types"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Kiểu + hằng số
@@ -57,35 +57,13 @@ type Decision = "approve" | "reject" | "request_changes"
 type DecisionTarget = { gate: 1 | 2; entityId: string; label: string }
 type GateDecisionResult = { ok: boolean; decisionId: string; effects: string[] }
 
-// Rubric 7 tiêu chí (BB 14.2) — key khớp scores trong ReviewCard
-const RUBRIC: { key: string; short: string; weight: number }[] = [
-  { key: "c1", short: "Trích dẫn & đối chiếu", weight: 3 },
-  { key: "c2", short: "Nguồn tươi & không rút hồi", weight: 1 },
-  { key: "c3", short: "Độ sâu & giá trị thực nghiệm", weight: 2 },
-  { key: "c4", short: "Cấu trúc, mạch lạc", weight: 1 },
-  { key: "c5", short: "Đúng chuẩn nền tảng đích", weight: 1 },
-  { key: "c6", short: "Không trùng bài cũ", weight: 1 },
-  { key: "c7", short: "Disclosure AI + độ dài", weight: 1 },
-]
-
-const REVIEWER_LABELS: Record<string, string> = {
-  R1: "R1 — Sự thực & trích dẫn",
-  R2: "R2 — Chuyên gia khối",
-  R3: "R3 — Giáo dung & nền tảng",
-}
+// Ngưỡng đăng (rubric BB 14.2): trung bình hội đồng ≥ 8.0 mới lên Cổng 2
+const GATE2_THRESHOLD = 8.0
 
 const QTYPE_TONE: Record<string, string> = {
   "mô tả": "border-muted-foreground/30",
   "nhân quả": "border-muted-foreground/30",
   "dự báo": "border-muted-foreground/30",
-}
-
-function asNumber(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null
-}
-
-function fmtScore(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -109,6 +87,8 @@ export function QueueScreen() {
   const [changesError, setChangesError] = useState<string | null>(null)
   const [rejectTarget, setRejectTarget] = useState<DecisionTarget | null>(null)
   const [rejectNote, setRejectNote] = useState("")
+  // BB 25.3 — đọc TOÀN BÀI trước phán quyết Cổng 2 (duyệt cuối trước khi đăng)
+  const [readingArticle, setReadingArticle] = useState<ArticleCard | null>(null)
 
   const loadGates = useCallback(async () => {
     setLoading(true)
@@ -301,6 +281,7 @@ export function QueueScreen() {
                 onApprove={(t) => void decide(t, "approve")}
                 onRequestChanges={openChanges}
                 onReject={openReject}
+                onReadFull={() => setReadingArticle(a)}
               />
             ))
           ) : (
@@ -320,6 +301,26 @@ export function QueueScreen() {
       </Tabs>
 
       {/* ── Dialog "Yêu cầu sửa" — ghi chú bắt buộc ─────────────────────────── */}
+      {/* ── Dialog đọc toàn bài (BB 25.3) — duyệt cuối phải đọc được hết ──── */}
+      <Dialog open={readingArticle !== null} onOpenChange={(o) => (!o ? setReadingArticle(null) : undefined)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="leading-snug">{readingArticle?.title}</DialogTitle>
+            <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              {readingArticle?.projectCode && <span className="font-mono">{readingArticle.projectCode}</span>}
+              <span>{fmtNumber(readingArticle?.wordCount ?? 0)} từ</span>
+              <span aria-hidden>·</span>
+              <span>{readingArticle?.lang === "vi" ? "Tiếng Việt" : "Tiếng Anh"}</span>
+              <span aria-hidden>·</span>
+              <span>Bản gốc đầy đủ — hãy đọc kỹ trước khi phán quyết Cổng 2.</span>
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+            <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={changesTarget !== null} onOpenChange={(o) => (!o ? closeChanges() : undefined)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -638,7 +639,9 @@ function CharterCardItem({
   )
 }
 
-// ── Thẻ bài (Cổng 2) — điểm rubric từng reviewer + đối chiếu claim→DOI ───────
+// ── Thẻ bài (Cổng 2) — BB 25.3: TB KHÔNG cần thấy R1/R2/R3 chi tiết.
+// Chỉ cần: hội đồng đạt chưa (ngưỡng ≥8.0), đối chiếu claim→DOI, và ĐỌC TOÀN BÀI
+// trước khi phán quyết — Cổng 2 là duyệt cuối trước khi đăng thật lên Blogger.
 
 function ArticleCardItem({
   article,
@@ -647,6 +650,7 @@ function ArticleCardItem({
   onApprove,
   onRequestChanges,
   onReject,
+  onReadFull,
 }: {
   article: ArticleCard
   busyId: string | null
@@ -654,6 +658,7 @@ function ArticleCardItem({
   onApprove: (t: DecisionTarget) => void
   onRequestChanges: (t: DecisionTarget) => void
   onReject: (t: DecisionTarget) => void
+  onReadFull: () => void
 }) {
   const target: DecisionTarget = { gate: 2, entityId: article.articleId, label: article.title }
   return (
@@ -664,15 +669,14 @@ function ArticleCardItem({
           {article.avgScore != null && <ScoreBadge score={article.avgScore} total={10} className="mt-0.5 shrink-0 text-base" />}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={article.status} />
           <TierBadge tier={article.tier} />
           <LangBadge lang={article.lang} />
-          <StatusBadge status={article.status} />
           {article.projectCode && (
             <Badge variant="outline" className="bg-paper font-mono text-[11px] text-muted-foreground">
               {article.projectCode}
             </Badge>
           )}
-          <DomainBadge domain={article.domain ?? "social"} />
           {article.wordCount != null && (
             <span className="text-xs tabular-nums text-muted-foreground">{fmtNumber(article.wordCount)} từ</span>
           )}
@@ -681,40 +685,29 @@ function ArticleCardItem({
           <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             Viết bởi agent <span className="font-medium text-foreground/80">{article.writtenBy.role}</span>
             <span aria-hidden>·</span> {article.writtenBy.action} <span aria-hidden>·</span> {relTime(article.writtenBy.at)}
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className="rounded text-muted-foreground transition-colors hover:text-foreground"
-                    aria-label="Lưu ý về người chấm"
-                  >
-                    <Info className="size-3.5" aria-hidden />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-64 text-xs">
-                  Người chấm ≠ người viết (BB 3.13) — hội đồng R1/R2/R3 chấm mù theo rubric 7 tiêu chí.
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
           </p>
         )}
         {article.summary && <p className="line-clamp-2 text-sm text-muted-foreground">{article.summary}</p>}
       </CardHeader>
 
       <CardContent className="space-y-4 md:space-y-4">
-        {/* 3 reviewer — bảng điểm rubric 7 tiêu chí */}
-        <div className="grid gap-3 md:grid-cols-3">
-          {article.reviews.map((r, i) => (
-            <ReviewerCard key={i} review={r} />
-          ))}
+        {/* Tóm tắt hội đồng chấm mù — KHÔNG liệt kê từng reviewer (TB không cần) */}
+        <ReviewSummaryStrip article={article} />
+
+        {/* Đối chiếu claim → DOI — dàn hàng dọc, hết chồng chữ giữa các cột */}
+        {article.claims.length > 0 && <ClaimsList claims={article.claims} />}
+
+        {/* Đọc toàn bài trước khi phán quyết */}
+        <div>
+          <Button variant="outline" onClick={onReadFull} className="gap-2">
+            <BookOpen className="size-4" aria-hidden />
+            Đọc toàn bài
+            {article.wordCount != null && <span className="text-xs text-muted-foreground">({fmtNumber(article.wordCount)} từ)</span>}
+          </Button>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc bản đầy đủ trước khi phán quyết.
+          </p>
         </div>
-
-        {/* Đối chiếu claim → DOI */}
-        {article.claims.length > 0 && <ClaimsTable claims={article.claims} />}
-
-        {/* Xem trước nội dung */}
-        {article.contentPreview && <PreviewBlock content={article.contentPreview} />}
       </CardContent>
 
       <Separator />
@@ -726,163 +719,108 @@ function ArticleCardItem({
           onApprove={onApprove}
           onRequestChanges={onRequestChanges}
           onReject={onReject}
-          note="Duyệt bài → pha PUBLISH tự chạy nền: dịch VN + lên kế hoạch Medium/Blogger (dry-run)."
+          note="Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
         />
       </CardFooter>
     </Card>
   )
 }
 
-function ReviewerCard({ review }: { review: ReviewCard }) {
-  const scores = review.scores
-  const fatal = Array.isArray(scores.fatal) ? scores.fatal : []
+// Tóm tắt 1 dòng về hội đồng chấm mù: đủ ngưỡng chưa, đồng thuận, cảnh báo điểm liệt
+function ReviewSummaryStrip({ article }: { article: ArticleCard }) {
+  const reviews = article.reviews
+  const passCount = reviews.filter((r) => r.verdict).length
+  const allPass = reviews.length > 0 && passCount === reviews.length
+  const fatalCount = reviews.reduce((s, r) => {
+    const fatal = Array.isArray((r.scores as Record<string, unknown>).fatal)
+      ? ((r.scores as Record<string, unknown>).fatal as unknown[])
+      : []
+    return s + fatal.length
+  }, 0)
+  const avg = article.avgScore
+  const meetsThreshold = avg != null && avg >= GATE2_THRESHOLD
   return (
-    <div className="space-y-2.5 rounded-lg border bg-card p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold">{REVIEWER_LABELS[review.reviewer] ?? review.reviewer}</p>
-        {review.verdict ? (
-          <Check className="size-4 shrink-0 text-chart-2" aria-label="Đạt" />
-        ) : (
-          <X className="size-4 shrink-0 text-destructive" aria-label="Không đạt" />
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <ScoreBadge score={review.total} />
-        <span className="text-[11px] text-muted-foreground">{relTime(review.createdAt)}</span>
-      </div>
-
-      {fatal.length > 0 && (
-        <Alert variant="destructive" className="py-2">
-          <AlertTitle className="text-xs font-bold">ĐIỂM LIỆT</AlertTitle>
-          <AlertDescription className="text-xs">
-            <ul className="list-disc space-y-0.5 pl-4">
-              {fatal.map((f, i) => (
-                <li key={i}>{String(f)}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border p-3",
+        allPass && meetsThreshold ? "border-chart-2/40 bg-chart-2/5" : "border-chart-4/40 bg-chart-4/5",
       )}
-
-      <div className="space-y-1.5">
-        {RUBRIC.map((c) => {
-          const s = asNumber(scores[c.key])
-          const pct = s != null && c.weight > 0 ? Math.min(100, (s / c.weight) * 100) : 0
-          const full = s != null && s >= c.weight
-          return (
-            <div key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5">
-              <p className="text-[11px] leading-tight text-muted-foreground">{c.short}</p>
-              <p className="text-right text-[11px] tabular-nums text-muted-foreground">
-                {s == null ? "—" : `${fmtScore(s)}/${c.weight}`}
-              </p>
-              <Progress
-                value={pct}
-                aria-label={`${c.short}: ${s ?? "—"}/${c.weight}`}
-                className={cn(
-                  "col-span-2 h-1.5",
-                  full
-                    ? "[&_[data-slot=progress-indicator]]:bg-chart-2"
-                    : "[&_[data-slot=progress-indicator]]:bg-chart-4",
-                )}
-              />
-            </div>
-          )
-        })}
-      </div>
-
-      {review.notes && (
-        <p className="thin-scroll max-h-24 overflow-y-auto whitespace-pre-wrap border-t pt-2 text-xs text-muted-foreground">
-          {review.notes}
-        </p>
+      role="status"
+    >
+      {allPass && meetsThreshold ? (
+        <ShieldCheck className="size-4 shrink-0 text-chart-2" aria-hidden />
+      ) : (
+        <TriangleAlert className="size-4 shrink-0 text-chart-4" aria-hidden />
+      )}
+      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+        Hội đồng chấm mù{" "}
+        <span className="font-normal text-muted-foreground">
+          — {passCount}/{reviews.length} đánh giá đạt{avg != null ? ` · trung bình ${avg.toFixed(2)}/10` : ""}
+          {avg != null ? (meetsThreshold ? " (đạt ngưỡng 8.0)" : " (dưới ngưỡng 8.0)") : ""}
+        </span>
+      </p>
+      <span className="shrink-0 text-[11px] text-muted-foreground">người chấm ≠ người viết · context cách ly</span>
+      {fatalCount > 0 && (
+        <Badge variant="destructive" className="shrink-0 gap-1">
+          <TriangleAlert className="size-3" aria-hidden />
+          {fatalCount} cảnh báo điểm liệt
+        </Badge>
       )}
     </div>
   )
 }
 
-function ClaimsTable({ claims }: { claims: ClaimCard[] }) {
+// Claim → DOI: mỗi claim 1 khối dọc — hết cảnh chữ cột này đè cột kia (BB 25.3)
+function ClaimsList({ claims }: { claims: ClaimCard[] }) {
   return (
     <section className="space-y-2">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Đối chiếu claim → DOI ({claims.length})
+        Đối chiếu claim → nguồn ({claims.length})
       </h3>
-      <ScrollArea className="max-h-96 rounded-lg border">
-        <Table>
-          <TableHeader className="sticky top-0 z-10 bg-card">
-            <TableRow>
-              <TableHead className="w-12">#</TableHead>
-              <TableHead className="min-w-56">Claim</TableHead>
-              <TableHead>Nguồn</TableHead>
-              <TableHead>Venue · năm</TableHead>
-              <TableHead className="text-right">Trust</TableHead>
-              <TableHead className="w-24">DOI</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {claims.map((c) => (
-              <TableRow key={c.citationNo} className={cn(c.retracted && "bg-destructive/5")}>
-                <TableCell className="align-top">
-                  <Badge variant="outline" className="bg-paper tabular-nums text-muted-foreground">
-                    [{c.citationNo}]
-                  </Badge>
-                </TableCell>
-                <TableCell className="max-w-80 align-top text-sm leading-snug">{c.claimText ?? "—"}</TableCell>
-                <TableCell className="align-top">
-                  <p className="max-w-48 line-clamp-1 text-sm font-medium">{c.sourceTitle}</p>
-                  {c.retracted && (
-                    <Badge variant="destructive" className="mt-1">
-                      RÚT HỒI — điểm liệt
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="align-top text-xs text-muted-foreground">
-                  {c.venue ?? "—"}
+      <ul className="space-y-2">
+        {claims.map((c) => (
+          <li key={c.citationNo} className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}>
+            <div className="flex items-start gap-2.5">
+              <Badge variant="outline" className="shrink-0 bg-card tabular-nums text-muted-foreground">
+                [{c.citationNo}]
+              </Badge>
+              <p className="min-w-0 flex-1 text-sm leading-relaxed">{c.claimText ?? "—"}</p>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-9 text-xs text-muted-foreground">
+              <span className="min-w-0 max-w-full basis-full truncate font-medium text-foreground/80 sm:basis-auto sm:max-w-72" title={c.sourceTitle}>
+                {c.sourceTitle}
+              </span>
+              {c.venue && (
+                <span className="shrink-0">
+                  {c.venue}
                   {c.pubYear != null ? ` · ${c.pubYear}` : ""}
-                </TableCell>
-                <TableCell className="align-top text-right text-xs tabular-nums text-muted-foreground">
-                  {c.trustScore ?? "—"}
-                </TableCell>
-                <TableCell className="align-top">
-                  {c.doiUrl ? (
-                    <Button asChild variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs">
-                      <a
-                        href={c.doiUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Mở DOI của trích dẫn ${c.citationNo} (${c.sourceTitle})`}
-                      >
-                        <ExternalLink className="size-3" aria-hidden />
-                        doi.org
-                      </a>
-                    </Button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </ScrollArea>
+                </span>
+              )}
+              {c.trustScore != null && <span className="shrink-0 tabular-nums">độ tin cậy {c.trustScore}</span>}
+              {c.retracted && (
+                <Badge variant="destructive" className="shrink-0">
+                  RÚT HỒI
+                </Badge>
+              )}
+              {c.doiUrl ? (
+                <a
+                  href={c.doiUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 font-medium text-primary transition-opacity hover:opacity-80 hover:underline"
+                  aria-label={`Mở DOI của trích dẫn ${c.citationNo}`}
+                >
+                  <ExternalLink className="size-3" aria-hidden />
+                  doi.org
+                </a>
+              ) : (
+                <span className="shrink-0">—</span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
-  )
-}
-
-function PreviewBlock({ content }: { content: string }) {
-  return (
-    <Collapsible>
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="group gap-1.5 text-muted-foreground hover:text-foreground">
-          <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
-          Xem trước nội dung
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-1.5">
-        <div className="thin-scroll max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-paper p-4 text-sm">
-          {content}
-        </div>
-        <p className="text-[11px] text-muted-foreground">Toàn bài trong Thư viện sau khi duyệt.</p>
-      </CollapsibleContent>
-    </Collapsible>
   )
 }
 

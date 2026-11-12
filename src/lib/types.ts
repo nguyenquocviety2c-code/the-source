@@ -54,6 +54,7 @@ export type ArticleCard = {
   domain: string | null
   createdAt: string
   contentPreview: string | null
+  contentMd: string | null
   reviews: ReviewCard[]
   avgScore: number | null
   claims: ClaimCard[]

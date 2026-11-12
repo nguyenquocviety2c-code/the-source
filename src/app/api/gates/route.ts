@@ -82,6 +82,9 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     domain: article.project?.domain ?? null,
     createdAt: article.createdAt.toISOString(),
     contentPreview: (article.contentMd || "").slice(0, 700) + ((article.contentMd || "").length > 700 ? "…" : ""),
+    // BB 25.3 — Cổng 2 là duyệt CUỐI trước khi đăng: TB phải đọc được TOÀN BÀI
+    // (không chỉ preview 700 ký tự) trước khi phán quyết.
+    contentMd: article.contentMd,
     reviews: reviews.map((r) => ({
       reviewer: r.reviewer,
       total: r.total,

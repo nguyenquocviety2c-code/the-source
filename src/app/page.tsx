@@ -10,6 +10,7 @@ import { LibraryScreen } from "@/components/screens/library-screen"
 import { ProjectsScreen } from "@/components/screens/projects-screen"
 import { ScheduleScreen } from "@/components/screens/schedule-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
+import { AgentsScreen } from "@/components/screens/agents-screen"
 import { Button } from "@/components/ui/button"
 import {
   LayoutDashboard,
@@ -23,6 +24,7 @@ import {
   FlaskConical,
   Mail,
   TriangleAlert,
+  Bot,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +34,7 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
   { id: "library", label: "Thư viện", icon: Library, star: true },
   { id: "projects", label: "Dự án", icon: FolderKanban },
   { id: "schedule", label: "Lịch đăng", icon: CalendarClock },
+  { id: "agents", label: "Đội agent", icon: Bot },
   { id: "settings", label: "Cài đặt", icon: Settings },
 ]
 
@@ -162,7 +165,7 @@ export default function Home() {
               )
             })}
           </nav>
-          <div className="border-t px-3 py-3 space-y-2">
+          <div className="border-t px-3 pt-3 pb-4 space-y-2">
             <div className="flex items-center gap-2 text-sm">
               <div className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[11px]">TB</div>
               <div className="leading-tight">
@@ -185,7 +188,6 @@ export default function Home() {
               <div className="min-w-0">
                 <h1 className="text-base md:text-lg font-bold tracking-tight truncate">
                   {TABS.find((t) => t.id === tab)?.label}
-                  {tab === "queue" && <span aria-hidden className="ml-1">⭐</span>}
                 </h1>
                 <p className="text-[11px] text-muted-foreground capitalize hidden sm:block">{todayVN}</p>
               </div>
@@ -266,16 +268,18 @@ export default function Home() {
             {tab === "library" && <LibraryScreen />}
             {tab === "projects" && <ProjectsScreen />}
             {tab === "schedule" && <ScheduleScreen />}
+            {tab === "agents" && <AgentsScreen />}
             {tab === "settings" && <SettingsScreen />}
           </main>
 
           {/* footer luôn sát đáy viewport — main cuộn bên trên */}
           <footer className="glass border-t px-4 md:px-6 py-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[10px] text-muted-foreground">
-              <div>
-                <span className="font-semibold text-foreground/70">The Source</span> — Viện nghiên cứu một người + lực lượng agent · Niche ML × Xã hội
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[10px] text-muted-foreground">
+              <div className="min-w-0 shrink">
+                <span className="font-semibold text-foreground/70">The Source</span> — Viện nghiên cứu một người + lực lượng
+                agent · Niche ML × Xã hội
               </div>
-              <div>AI 80% · TB 20% · Trích dẫn kiểm DOI · Disclosure AI mỗi bài</div>
+              <div className="shrink-0 sm:text-right">AI 80% · TB 20% · Trích dẫn kiểm DOI · Disclosure AI mỗi bài</div>
             </div>
           </footer>
         </div>

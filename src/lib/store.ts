@@ -3,7 +3,7 @@
 import { create } from "zustand"
 import type { OverviewResponse } from "@/lib/types"
 
-export type TabId = "dashboard" | "queue" | "library" | "projects" | "schedule" | "settings"
+export type TabId = "dashboard" | "queue" | "library" | "projects" | "schedule" | "agents" | "settings"
 
 /** Type guard: payload phải đủ các nhóm chính của overview thì mới cho vào store */
 function isOverviewResponse(data: unknown): data is OverviewResponse {
