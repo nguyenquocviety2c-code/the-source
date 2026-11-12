@@ -8,7 +8,7 @@ import { createHmac, randomUUID } from "crypto"
 import { cookies } from "next/headers"
 import { guardApi } from "@/lib/auth"
 import { config } from "@/lib/config"
-import { buildAuthUrl, googleClientId } from "@/lib/blogger/oauth"
+import { buildAuthUrl, googleClientId, requestPublicOrigin } from "@/lib/blogger/oauth"
 import type { BloggerAuthUrlResponse } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
@@ -29,15 +29,17 @@ export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("mode") || "web"
   let redirectUri = DESKTOP_REDIRECT_URI
   if (mode !== "desktop") {
-    // origin từ frontend; thiếu/không hợp lệ → suy từ request
-    let origin = req.nextUrl.origin
+    // origin từ frontend (window.location.origin — chính xác nhất, đây là origin trình duyệt
+    // thực sự đang chạy app); thiếu/không hợp lệ → suy từ headers sau proxy (BB 24.5 —
+    // req.nextUrl.origin phía sau Caddy cho https://localhost:3000, sai redirect_uri)
+    let origin = requestPublicOrigin(req)
     const rawOrigin = req.nextUrl.searchParams.get("origin")
     if (rawOrigin) {
       try {
         const u = new URL(rawOrigin)
         if (u.protocol === "http:" || u.protocol === "https:") origin = u.origin
       } catch {
-        // origin không hợp lệ → giữ origin suy từ request
+        // origin không hợp lệ → giữ origin suy từ headers
       }
     }
     redirectUri = origin.replace(/\/+$/, "") + "/api/blogger/callback"

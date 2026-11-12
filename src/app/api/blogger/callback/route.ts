@@ -2,7 +2,7 @@
 // KHÔNG guardApi — Google gọi trực tiếp; bảo mật bằng cookie ts_oauth_state (httpOnly + HMAC, dùng 1 lần)
 // Thành công → /?blogger=ok&email=... ; lỗi → /?blogger=error&reason=... (page.tsx đọc query hiển thị)
 import { NextRequest, NextResponse } from "next/server"
-import { exchangeCode, getUserEmail, googleClientId, googleClientSecret } from "@/lib/blogger/oauth"
+import { exchangeCode, getUserEmail, googleClientId, googleClientSecret, requestPublicOrigin } from "@/lib/blogger/oauth"
 import { upsertEnvVar } from "@/lib/env-file"
 
 export const dynamic = "force-dynamic"
@@ -24,7 +24,10 @@ function redirectHome(query: string, origin: string, clearState = false): NextRe
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
-  const origin = req.nextUrl.origin
+  // Origin thật sau proxy (BB 24.5): req.nextUrl.origin cho https://localhost:3000 phía sau
+  // Caddy → sai cả Location redirect lẫn redirect_uri khi exchange token (Google yêu cầu
+  // redirect_uri exchange trùng đúng URI đã nhận code). Headers: Host = preview, Proto = https.
+  const origin = requestPublicOrigin(req)
   const code = sp.get("code")
   const state = sp.get("state")
   const errCode = sp.get("error")

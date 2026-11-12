@@ -3,6 +3,7 @@
 //  · Web app client  : redirect_uri = {origin preview}/api/blogger/callback — tự động hoàn tất
 //  · Desktop client  : redirect_uri = http://localhost:3000/api/blogger/callback — TB copy mã từ URL sau consent
 // Token lưu env sandbox (BB 3.11) — GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN
+import type { NextRequest } from "next/server"
 import type { BloggerBlogInfo } from "@/lib/types"
 
 export const BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger"
@@ -32,6 +33,19 @@ export function isConnected(): boolean {
   return hasOAuthClient() && !!googleRefreshToken()
 }
 
+// ── Origin thật sau proxy (BB 24.5) ──────────────────────────────────────
+// Caddy giữ Host gốc (header_up Host {host}) và đặt X-Forwarded-Proto, nhưng
+// req.nextUrl.origin phía sau proxy lại trả về https://localhost:3000 — sai
+// redirect_uri khi exchange token lẫn Location khi redirect về app.
+// Ưu tiên x-forwarded-host → host → nextUrl.host; proto: x-forwarded-proto → nextUrl.
+export function requestPublicOrigin(req: NextRequest): string {
+  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+  const host = fwdHost || req.headers.get("host") || req.nextUrl.host
+  const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+  const proto = fwdProto || req.nextUrl.protocol.replace(":", "")
+  return `${proto}://${host}`
+}
+
 // ── URL consent ──────────────────────────────────────────────────────────
 export function buildAuthUrl(opts: { clientId: string; redirectUri: string; state: string }): string {
   const p = new URLSearchParams({
@@ -40,7 +54,10 @@ export function buildAuthUrl(opts: { clientId: string; redirectUri: string; stat
     response_type: "code",
     scope: BLOGGER_SCOPE,
     access_type: "offline", // lấy refresh token
-    prompt: "consent", // luôn xin refresh token mới (tránh Google trả lại token cũ)
+    // select_account: LUÔN hiện bộ chọn tài khoản — chống Google tự âm thầm dùng session
+    // đang đăng nhập trong trình duyệt (tài khoản session sai chủ blog → 403 không hiện
+    // lựa chọn nào, TB không chẩn đoán được); consent: luôn xin refresh token mới
+    prompt: "select_account consent",
     state: opts.state,
     include_granted_scopes: "true",
   })
