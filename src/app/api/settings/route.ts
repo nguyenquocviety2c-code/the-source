@@ -7,7 +7,7 @@ import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { config } from "@/lib/config"
 import { upsertEnvVar } from "@/lib/env-file"
-import { bloggerBlogId, bloggerBlogUrl, hasOAuthClient, isConnected } from "@/lib/blogger/oauth"
+import { bloggerBlogId, bloggerBlogUrl, googleClientId, googleClientSecret, hasOAuthClient, isConnected } from "@/lib/blogger/oauth"
 import { loadRubric, saveRubricWeights, totalWeight } from "@/lib/rubric"
 import type { SettingsResponse } from "@/lib/types"
 
@@ -68,6 +68,8 @@ export async function GET() {
         blogUrl: bloggerBlogUrl(),
         blogId: bloggerBlogId(),
         hasClient: hasOAuthClient(),
+        clientId: googleClientId() ?? null, // điền sẵn form Bước 5 (BB 24.4 — TB tự kiểm tra khi chẩn đoán 403)
+        clientSecret: googleClientSecret() ?? null, // hiển thị dạng che ở UI, con mắt để mở
         clientIdMasked: maskClientId(process.env.GOOGLE_CLIENT_ID),
         connected: isConnected(),
         accountEmail: null, // email không lưu env (BB 3.11) — hiển thị từ luồng connect

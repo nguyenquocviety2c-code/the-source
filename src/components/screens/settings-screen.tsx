@@ -9,6 +9,8 @@ import {
   Copy,
   Database,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Monitor,
@@ -111,6 +113,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
   const { toast } = useToast()
   const [redirectUri, setRedirectUri] = useState("") // origin + /api/blogger/callback — chỉ tính được phía client
   const [clientForm, setClientForm] = useState({ clientId: "", clientSecret: "" })
+  const [showSecret, setShowSecret] = useState(false) // con mắt mở/che Client Secret (BB 24.4)
   const [manualInput, setManualInput] = useState("") // URL chứa ?code=… hoặc code trần (chế độ desktop)
   const [blogs, setBlogs] = useState<BloggerBlogInfo[] | null>(null)
   // cờ busy riêng từng nút theo pattern màn
@@ -127,6 +130,15 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
   useEffect(() => {
     setRedirectUri(window.location.origin + "/api/blogger/callback")
   }, [])
+
+  // Điền sẵn form Bước 5 bằng client ID/secret đang lưu (BB 24.4) — TB cần nhìn thấy
+  // trực tiếp cấu hình đang chạy khi tự chẩn đoán lỗi 403; không đè khi TB đang gõ giá trị khác
+  useEffect(() => {
+    if (!blogger.clientId && !blogger.clientSecret) return
+    setClientForm((f) =>
+      f.clientId || f.clientSecret ? f : { clientId: blogger.clientId ?? "", clientSecret: blogger.clientSecret ?? "" }
+    )
+  }, [blogger.clientId, blogger.clientSecret])
 
   async function copyRedirectUri() {
     try {
@@ -151,7 +163,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
         title: "Đã lưu OAuth client",
         description: `Client ID ${masked} đã nạp vào hệ thống — chỉ còn Bước 6 “Kết nối Google”.`,
       })
-      setClientForm({ clientId: "", clientSecret: "" }) // đã lưu — xoá form để tránh nhập lại nhầm client khác
+      setClientForm((f) => ({ clientId: saved, clientSecret: f.clientSecret.trim() })) // giữ điền sẵn giá trị vừa lưu (BB 24.4)
       onReload()
     } catch (e) {
       toast({ title: "Không lưu được OAuth client", description: (e as Error).message, variant: "destructive" })
@@ -369,7 +381,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
               <li className="flex items-start gap-3">
                 <StepNum n={5} />
                 <div className="min-w-0 flex-1 space-y-2">
-                  <p className="text-sm leading-relaxed">Dán Client ID + Client Secret từ OAuth client vừa tạo:</p>
+                  <p className="text-sm leading-relaxed">
+                    Client ID + Client Secret — <strong>đã điền sẵn cấu hình đang lưu</strong> (bấm con mắt để xem
+                    secret); chỉ bấm Lưu khi thay đổi sang client khác:
+                  </p>
                   <Input
                     placeholder="Client ID — dạng xxx.apps.googleusercontent.com"
                     value={clientForm.clientId}
@@ -379,15 +394,27 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     spellCheck={false}
                     aria-label="Google OAuth Client ID"
                   />
-                  <Input
-                    type="password"
-                    placeholder="Client Secret"
-                    value={clientForm.clientSecret}
-                    onChange={(e) => setClientForm((f) => ({ ...f, clientSecret: e.target.value }))}
-                    className="h-9 font-mono text-xs"
-                    autoComplete="off"
-                    aria-label="Google OAuth Client Secret"
-                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      type={showSecret ? "text" : "password"}
+                      placeholder="Client Secret"
+                      value={clientForm.clientSecret}
+                      onChange={(e) => setClientForm((f) => ({ ...f, clientSecret: e.target.value }))}
+                      className="h-9 min-w-0 flex-1 font-mono text-xs"
+                      autoComplete="off"
+                      aria-label="Google OAuth Client Secret"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 shrink-0"
+                      onClick={() => setShowSecret((v) => !v)}
+                      aria-label={showSecret ? "Ẩn Client Secret" : "Hiện Client Secret"}
+                      title={showSecret ? "Ẩn secret" : "Hiện secret"}
+                    >
+                      {showSecret ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                    </Button>
+                  </div>
                   <Button
                     variant="outline"
                     className="h-9"
@@ -409,11 +436,21 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     Nếu Google hiện cảnh báo “Google hasn't verified this app”: bấm Advanced → “Go to … (unsafe)” rồi tiếp tục — bình
                     thường với app cá nhân chưa xác minh.
                   </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Vẫn lỗi <span className="font-mono">403 access_denied</span>? Bấm <strong>Kết nối Google</strong> lại (hệ thống đã
-                    tự sửa OAuth client); hoặc thêm email của bạn tại{" "}
-                    <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Test users" />.
-                  </p>
+                  <div className="space-y-1 rounded-md border bg-muted/40 p-2 text-xs leading-relaxed text-muted-foreground">
+                    <p className="font-medium text-foreground">Lỗi 403? Đối chiếu dòng “Error:” trên trang Google:</p>
+                    <p>
+                      • <span className="font-mono">org_internal</span> — Audience đang là Internal → mở{" "}
+                      <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Audience" /> → đổi Audience
+                      type sang <strong>External</strong> → Push, rồi bấm Kết nối Google lại.
+                    </p>
+                    <p>
+                      • <span className="font-mono">access_denied</span> — app đang Testing mà email này chưa được thêm → thêm
+                      email của bạn vào{" "}
+                      <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Test users" /> HOẶC bấm{" "}
+                      <strong>Publish app</strong> (In production), rồi kết nối lại.
+                    </p>
+                    <p>• Đăng nhập đúng email chủ blog thesource-x — tài khoản khác sẽ bị Google chặn.</p>
+                  </div>
                 </div>
               </li>
             </ol>
