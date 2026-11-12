@@ -120,7 +120,7 @@ export default function Home() {
         ? `Token hợp lệ nhưng tài khoản ${gEmail ?? "này"} KHÔNG có quyền với blog thesource-x — bấm để xem hướng dẫn trong Cài đặt.`
         : gEmail
           ? `Google đã kết nối: ${gEmail} — token hoạt động, có quyền blog đích. Bấm để mở Cài đặt.`
-          : "Google đã kết nối nhưng chưa đọc được email (lần consent trước thiếu quyền email) — bấm Kết nối lại trong Cài đặt để hiện email."
+          : "Google ĐÃ kết nối và token hoạt động, nhưng lần consent trước thiếu quyền đọc email — bấm vào đây, sau đó bấm \"Kết nối Google\" trong Cài đặt và đồng ý thêm quyền email để góc phải hiện địa chỉ Gmail (BB 25.2)."
 
   return (
     // Bố cục app-scroll (TB yêu cầu 11/2026): sidebar + header + footer cố định,
@@ -221,7 +221,7 @@ export default function Home() {
                         : !gLiveOk
                           ? "Google — token hết hạn"
                           : gOkState
-                            ? (gEmail ?? "Google đã kết nối")
+                            ? (gEmail ?? "Đã kết nối — cấp lại email")
                             : (gEmail ?? "Google — chưa có quyền blog")}
                     </span>
                   </button>

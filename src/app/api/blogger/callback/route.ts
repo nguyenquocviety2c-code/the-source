@@ -1,8 +1,8 @@
 // GET /api/blogger/callback — Google redirect về sau consent (P4 live — BB 23.4, 24.6)
 // KHÔNG guardApi — Google gọi trực tiếp; bảo mật bằng state store server-side
-// (RAM, TTL 10 phút, dùng 1 lần, HMAC-signed) + cookie ts_oauth_state làm fallback.
-// Cookie bị trình duyệt phân vùng theo ngữ cảnh (iframe preview ≠ popup top-level)
-// nên KHÔNG được coi là lớp chính — state store mới quyết định (BB 24.6).
+// (file store + RAM, TTL 2 GIỜ BB 25.2, dùng 1 lần, HMAC-signed) + cookie ts_oauth_state
+// làm fallback. Cookie bị trình duyệt phân vùng theo ngữ cảnh (iframe preview ≠ popup
+// top-level) nên KHÔNG được coi là lớp chính — state store mới quyết định (BB 24.6).
 // Thành công → /?blogger=ok&email=... ; lỗi → /?blogger=error&reason=... (page.tsx đọc query hiển thị)
 import { NextRequest, NextResponse } from "next/server"
 import {

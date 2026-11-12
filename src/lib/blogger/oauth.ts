@@ -65,11 +65,16 @@ export function requestPublicOrigin(req: NextRequest): string {
 // ── OAuth state store server-side (BB 24.6, 25.1) ────────────────────────
 // Cookie ts_oauth_state bị trình duyệt phân vùng theo ngữ cảnh: cookie set
 // trong iframe preview KHÔNG nhìn thấy được ở popup top-level sau consent →
-// state_mismatch dù consent hợp lệ. State lưu ở SERVER, TTL 10 phút, dùng
-// đúng 1 lần, kèm redirect_uri đã cấp — lớp xác thực chính; cookie chỉ còn
-// là fallback khi file store không đọc/ghi được.
+// state_mismatch dù consent hợp lệ. State lưu ở SERVER, dùng đúng 1 lần, kèm
+// redirect_uri đã cấp — lớp xác thực chính; cookie chỉ còn là fallback khi
+// file store không đọc/ghi được.
+// BB 25.2 — TTL 2 GIỜ (từ 10 phút): TB ở màn hình consent Google (đăng nhập,
+// chọn tài khoản, xác minh 2 bước, cảnh báo "app chưa xác minh") quá 10 phút
+// → Google redirect về với state ĐÃ HẾT HẠN → state_mismatch dù TB đã bấm
+// "Đồng ý" (mất code consent 12/11 18:14). State có HMAC + one-time-use nên
+// kéo dài TTL không giảm an toàn; 2 giờ đủ cho mọi luồng consent chậm nhất.
 export type OAuthStateEntry = { redirectUri: string; expires: number }
-const STATE_TTL_MS = 600_000
+const STATE_TTL_MS = 7_200_000
 // BB 25.1 — store TRÊN FILE (.oauth-states.json, gitignored): dev server
 // Turbopack re-instantiate module khi code đổi → Map RAM bị wipe ngay giữa lúc
 // TB đang consent (đã xảy ra 12/11: state_mismatch dù mọi thứ đúng). File sống
