@@ -232,7 +232,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
       const r = await api<{ blogs: BloggerBlogInfo[] }>("/api/blogger/blogs")
       setBlogs(r.blogs)
       if (r.blogs.length === 0) {
-        toast({ title: "Chưa có blog nào", description: "Tài khoản Google này chưa tạo blog — vào blogger.com tạo rồi liệt kê lại." })
+        toast({
+          title: "Chưa có blog nào",
+          description:
+            "Tài khoản Google vừa consent không sở hữu blog nào. Muốn dùng gmail khác: thêm nó làm tác giả của thesource-x trong Blogger → Cài đặt → Quyền, rồi kết nối lại bằng gmail đó.",
+        })
       }
     } catch (e) {
       toast({ title: "Không liệt kê được blog", description: (e as Error).message, variant: "destructive" })
@@ -451,6 +455,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     Nếu Google hiện cảnh báo “Google hasn't verified this app”: bấm Advanced → “Go to … (unsafe)” rồi tiếp tục — bình
                     thường với app cá nhân chưa xác minh.
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Dùng tài khoản nào? Bất kỳ gmail nào cũng kết nối được (app đang In production), nhưng app chỉ liệt kê blog mà
+                    tài khoản đó là <strong>chủ hoặc tác giả</strong> — muốn consent bằng gmail khác thì trước hết thêm gmail đó làm
+                    tác giả blog thesource-x (Blogger → Cài đặt → Quyền → Thêm tác giả).
                   </p>
                   <div className="space-y-1 rounded-md border bg-muted/40 p-2 text-xs leading-relaxed text-muted-foreground">
                     <p className="font-medium text-foreground">Lỗi trên trang Google? Đối chiếu dòng “Error:”:</p>
