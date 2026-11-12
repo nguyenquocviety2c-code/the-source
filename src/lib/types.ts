@@ -285,6 +285,15 @@ export type OverviewResponse = {
   llm: { used: number; budget: number; projects: { code: string; used: number; budget: number }[] }
   activity: OverviewActivity[]
   dryRun: boolean
+  // BB 25.1 — TB muốn thấy ngay ở góc phải app "đang kết nối bằng tài khoản Google
+  // nào": shell poll /api/overview mỗi 60s nên gói trạng thái Blogger vào đây,
+  // khỏi gọi riêng /api/blogger/status (live check đã cache 60s phía server).
+  google: {
+    connected: boolean // GOOGLE_REFRESH_TOKEN đã consent
+    accountEmail: string | null // email tài khoản (env sau consent / đọc live từ token)
+    liveOk: boolean // refresh token còn đổi được access token
+    blogAccess: "ok" | "no-access" | "unknown" // quyền với blog đích
+  }
 }
 
 // Ô "Nguồn thông tin" & "Nền tảng đăng bài" & "Hạ tầng dữ liệu" trên Bảng điều khiển (/api/platforms)

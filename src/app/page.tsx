@@ -11,7 +11,6 @@ import { ProjectsScreen } from "@/components/screens/projects-screen"
 import { ScheduleScreen } from "@/components/screens/schedule-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -22,6 +21,8 @@ import {
   Moon,
   Sun,
   FlaskConical,
+  Mail,
+  TriangleAlert,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -103,6 +104,24 @@ export default function Home() {
   const queueCount = (overview?.gates?.gate1 ?? 0) + (overview?.gates?.gate2 ?? 0)
   const todayVN = new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" })
 
+  // ── Pill tài khoản Google (BB 25.1) — TB muốn thấy ngay góc phải "đang kết nối
+  // bằng tài khoản nào" (thay 2 ô Dry-run ON / N chờ duyệt cũ). Bấm pill → Cài đặt.
+  const g = overview?.google
+  const gEmail = g?.accountEmail ?? null
+  const gConnected = !!g?.connected
+  const gLiveOk = gConnected && (g?.liveOk ?? false)
+  const gNoAccess = gLiveOk && g?.blogAccess === "no-access"
+  const gOkState = gLiveOk && !gNoAccess
+  const gTitle = !gConnected
+    ? "Chưa kết nối Google — bấm để mở wizard Blogger trong Cài đặt."
+    : !gLiveOk
+      ? "Token đã hết hiệu lực — bấm để Kết nối lại trong Cài đặt."
+      : gNoAccess
+        ? `Token hợp lệ nhưng tài khoản ${gEmail ?? "này"} KHÔNG có quyền với blog thesource-x — bấm để xem hướng dẫn trong Cài đặt.`
+        : gEmail
+          ? `Google đã kết nối: ${gEmail} — token hoạt động, có quyền blog đích. Bấm để mở Cài đặt.`
+          : "Google đã kết nối nhưng chưa đọc được email (lần consent trước thiếu quyền email) — bấm Kết nối lại trong Cài đặt để hiện email."
+
   return (
     // Bố cục app-scroll (TB yêu cầu 11/2026): sidebar + header + footer cố định,
     // chỉ <main> cuộn — lăn chuột sidebar không di chuyển, footer luôn sát đáy viewport
@@ -171,15 +190,41 @@ export default function Home() {
                 <p className="text-[11px] text-muted-foreground capitalize hidden sm:block">{todayVN}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {overview?.dryRun && (
-                  <Badge variant="outline" className="border-chart-3/50 bg-chart-3/15 text-chart-4 text-[11px]" title="Chấp nhận 13.7: dry-run mặc định — đăng thật khi TB cấp token & bật PUBLISH_DRY_RUN=0">
-                    Dry-run ON
-                  </Badge>
-                )}
-                {queueCount > 0 && (
-                  <Badge variant="outline" className="border-chart-4/40 bg-chart-4/10 text-chart-4 text-[11px]">
-                    {queueCount} chờ duyệt
-                  </Badge>
+                {/* Pill tài khoản Google đang kết nối (BB 25.1) — bấm mở Cài đặt */}
+                {g && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("settings")}
+                    title={gTitle}
+                    aria-label={`Trạng thái Google Blogger: ${gTitle}`}
+                    className={cn(
+                      "flex h-8 max-w-[52vw] sm:max-w-[240px] items-center gap-2 rounded-full border px-2.5 text-xs font-medium transition-colors hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      !gConnected
+                        ? "border-border bg-muted/40 text-muted-foreground"
+                        : gLiveOk && !gNoAccess
+                          ? "border-chart-2/40 bg-chart-2/10 text-chart-2"
+                          : "border-chart-4/40 bg-chart-4/10 text-chart-4",
+                    )}
+                  >
+                    {!gConnected ? (
+                      <Mail className="size-3.5 shrink-0" aria-hidden />
+                    ) : gOkState && gEmail ? (
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-chart-2/15 text-[10px] font-bold uppercase" aria-hidden>
+                        {gEmail.charAt(0)}
+                      </span>
+                    ) : (
+                      <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                    )}
+                    <span className="truncate">
+                      {!gConnected
+                        ? "Chưa kết nối Google"
+                        : !gLiveOk
+                          ? "Google — token hết hạn"
+                          : gOkState
+                            ? (gEmail ?? "Google đã kết nối")
+                            : (gEmail ?? "Google — chưa có quyền blog")}
+                    </span>
+                  </button>
                 )}
                 <Button
                   variant="outline"

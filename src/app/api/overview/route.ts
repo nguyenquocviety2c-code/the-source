@@ -1,11 +1,42 @@
-// GET /api/overview — màn Bảng điều khiển: "Hôm nay" (BB 9.2)
+// GET /api/overview — màn Bảng điều khiển: "Hôm nay" (BB 9.2 + 25.1)
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { graphStats } from "@/lib/graph"
 import { config } from "@/lib/config"
+import { googleRefreshToken, isConnected, liveConnectionCheck } from "@/lib/blogger/oauth"
+import { envVar } from "@/lib/env-file"
 import type { JobDTO, OverviewResponse } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
+
+// ── Cache pill Google cho overview (BB 25.1) ───────────────────────────
+// Shell poll overview mỗi 60s — nếu gọi live check mỗi lần, request chờ
+// Google 2–3s liên tục (poll trùng đúng TTL 60s của cache oauth lib).
+// Cache riêng 5 phút, khoá theo vân refresh token: consent mới (token mới)
+// tự vô hiệu — pill cập nhật ngay sau khi reconnect, không bao giờ stale.
+type GooglePill = OverviewResponse["google"]
+let pillCache: { at: number; rtKey: string; data: GooglePill } | null = null
+const PILL_TTL_MS = 5 * 60_000
+
+async function googlePill(): Promise<GooglePill> {
+  const rt = googleRefreshToken()
+  if (!rt || !isConnected()) {
+    return { connected: false, accountEmail: null, liveOk: false, blogAccess: "unknown" }
+  }
+  const rtKey = rt.slice(-12)
+  if (pillCache && pillCache.rtKey === rtKey && Date.now() - pillCache.at < PILL_TTL_MS) {
+    return pillCache.data
+  }
+  const live = await liveConnectionCheck()
+  const data: GooglePill = {
+    connected: true,
+    accountEmail: envVar("GOOGLE_ACCOUNT_EMAIL") || live?.email || null,
+    liveOk: live?.ok ?? false,
+    blogAccess: live?.blogAccess ?? "unknown",
+  }
+  pillCache = { at: Date.now(), rtKey, data }
+  return data
+}
 
 function toJobDTO(j: {
   id: string
@@ -40,7 +71,15 @@ export async function GET() {
   if (guard) return guard
   try {
     const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const [gate1, gate2, gate3, activeJobs, recentJobsRaw, recentSources, sourcesTotal, newLast7d, gstats, articles, metrics, llmProjects, activity] =
+    // BB 25.1 — pill Google chạy song song với DB (live check chờ Google
+    // 2–3s khi cache lạnh — không chặn chuỗi DB nữa), kết quả cache 5 phút
+    const googlePromise = googlePill().catch((): GooglePill => ({
+      connected: isConnected(),
+      accountEmail: envVar("GOOGLE_ACCOUNT_EMAIL") || null,
+      liveOk: false,
+      blogAccess: "unknown",
+    }))
+    const [gate1, gate2, gate3, activeJobs, recentJobsRaw, recentSources, sourcesTotal, newLast7d, gstats, articles, metrics, llmProjects, activity, google] =
       await Promise.all([
         db.gateDecision.count({ where: { gate: 1, decision: "pending" } }),
         db.gateDecision.count({ where: { gate: 2, decision: "pending" } }),
@@ -68,6 +107,7 @@ export async function GET() {
         }),
         db.project.findMany({ select: { code: true, llmBudget: true, llmUsed: true } }),
         db.agentRun.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
+        googlePromise,
       ])
 
     const byStatus: Record<string, number> = {}
@@ -114,6 +154,7 @@ export async function GET() {
         createdAt: a.createdAt.toISOString(),
       })),
       dryRun: config.publishDryRun,
+      google,
     }
     return Response.json(payload)
   } catch (e) {

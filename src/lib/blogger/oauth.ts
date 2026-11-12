@@ -4,6 +4,8 @@
 //  · Desktop client  : redirect_uri = http://localhost:3000/api/blogger/callback — TB copy mã từ URL sau consent
 // Token lưu env sandbox (BB 3.11) — GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN
 import { createHmac, randomUUID } from "crypto"
+import { readFileSync, writeFileSync } from "fs"
+import path from "path"
 import type { NextRequest } from "next/server"
 import { config } from "@/lib/config"
 import { envVar } from "@/lib/env-file"
@@ -60,31 +62,75 @@ export function requestPublicOrigin(req: NextRequest): string {
   return `${proto}://${host}`
 }
 
-// ── OAuth state store server-side (BB 24.6) ──────────────────────────────
+// ── OAuth state store server-side (BB 24.6, 25.1) ────────────────────────
 // Cookie ts_oauth_state bị trình duyệt phân vùng theo ngữ cảnh: cookie set
 // trong iframe preview KHÔNG nhìn thấy được ở popup top-level sau consent →
-// state_mismatch dù consent hợp lệ. Lưu state ở SERVER (RAM, TTL 10 phút,
-// dùng đúng 1 lần) kèm redirect_uri đã cấp — đây là lớp xác thực chính;
-// cookie chỉ còn là fallback khi server restart giữa chừng consent.
+// state_mismatch dù consent hợp lệ. State lưu ở SERVER, TTL 10 phút, dùng
+// đúng 1 lần, kèm redirect_uri đã cấp — lớp xác thực chính; cookie chỉ còn
+// là fallback khi file store không đọc/ghi được.
 export type OAuthStateEntry = { redirectUri: string; expires: number }
 const STATE_TTL_MS = 600_000
+// BB 25.1 — store TRÊN FILE (.oauth-states.json, gitignored): dev server
+// Turbopack re-instantiate module khi code đổi → Map RAM bị wipe ngay giữa lúc
+// TB đang consent (đã xảy ra 12/11: state_mismatch dù mọi thứ đúng). File sống
+// qua restart/HMR nên consent đang bay không vỡ; RAM map là lớp nóng khỏi đọc đĩa.
+const STATE_FILE = path.join(process.cwd(), ".oauth-states.json")
 const stateStore = new Map<string, OAuthStateEntry>()
+let stateLoaded = false
+
+function loadStateFile(): void {
+  try {
+    const raw = JSON.parse(readFileSync(STATE_FILE, "utf-8")) as [string, OAuthStateEntry][]
+    const now = Date.now()
+    for (const [k, v] of raw) {
+      if (v.expires >= now) stateStore.set(k, v) // bỏ entry hết hạn khi nạp
+    }
+  } catch {
+    // file chưa tồn tại / JSON hỏng — store rỗng, không sao
+  }
+}
+
+function saveStateFile(): void {
+  try {
+    writeFileSync(STATE_FILE, JSON.stringify([...stateStore.entries()]), "utf-8")
+  } catch {
+    // sandbox chặn ghi — store RAM vẫn dùng được trong đời process này
+  }
+}
+
+function ensureLoaded(): void {
+  if (!stateLoaded) {
+    stateLoaded = true
+    loadStateFile()
+  }
+}
+
+function verifyStateHmac(state: string): boolean {
+  const [nonce, sign] = state.split(".")
+  if (!nonce || !sign) return false
+  const expect = createHmac("sha256", config.sessionSecret).update(nonce).digest("base64url")
+  return expect === sign
+}
 
 export function issueState(redirectUri: string): string {
+  ensureLoaded()
   const nonce = randomUUID()
   const sign = createHmac("sha256", config.sessionSecret).update(nonce).digest("base64url")
   const state = `${nonce}.${sign}`
   const now = Date.now()
   for (const [k, v] of stateStore) if (v.expires < now) stateStore.delete(k) // prune hết hạn
   stateStore.set(state, { redirectUri, expires: now + STATE_TTL_MS })
+  saveStateFile()
   return state
 }
 
 export function consumeState(state: string | null): OAuthStateEntry | null {
-  if (!state) return null
+  ensureLoaded()
+  if (!state || !verifyStateHmac(state)) return null // chống state giả / tinker file
   const entry = stateStore.get(state) ?? null
   if (!entry) return null
   stateStore.delete(state) // dùng 1 lần — chặn replay
+  saveStateFile()
   return entry.expires < Date.now() ? null : entry
 }
 
