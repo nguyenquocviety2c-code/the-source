@@ -62,13 +62,14 @@ export async function llmJson<T = Record<string, unknown>>(call: LlmCall): Promi
 
 export function parseJsonLoose<T>(raw: string): T {
   const trimmed = raw.trim()
+  // BB 26.1 — FIX 2 lỗi parse:
+  // (1) chọn slice theo dấu MỞ XUẤT HIỆN SỚM NHẤT: response {"scores":{...,"fatal":[]},...}
+  //     trước đây bị cắt thành "[]" (mảng rỗng parse OK, thử trước) → chấm 0 điểm oan.
+  // (2) sửa JSON hỏng: GLM hay trả JSON nén xuống dòng trong code fence, có \n thô
+  //     trong chuỗi (invalid) hoặc bị cắt cụt do hết token — tự sửa rồi mới bỏ cuộc.
   const candidates: string[] = []
   const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
   if (fence) candidates.push(fence[1].trim())
-  // BB 26.1 — FIX bug parse: chọn slice theo dấu MỞ XUẤT HIỆN SỚM NHẤT trong chuỗi.
-  // Trước đây candidate mảng được thử trước: response {"scores":{...,"fatal":[]},...}
-  // bị cắt thành "[]" (parse OK) → cả bài bị hiểu thành mảng rỗng → chấm 0 điểm oan.
-  // Quy tắc mới: dấu mở nào xuất hiện sớm hơn thì slice đó được thử trước.
   const first = trimmed.indexOf("{")
   const last = trimmed.lastIndexOf("}")
   const firstArr = trimmed.indexOf("[")
@@ -78,15 +79,119 @@ export function parseJsonLoose<T>(raw: string): T {
   if (obj && arr) candidates.push(first <= firstArr ? obj : arr)
   else if (obj || arr) candidates.push((obj ?? arr) as string)
   candidates.push(trimmed)
+
   for (const c of candidates) {
     if (!c) continue
-    try {
-      return JSON.parse(c) as T
-    } catch {
-      /* thử tiếp */
+    const direct = tryParse<T>(c)
+    if (direct !== PARSE_FAIL) return direct
+    const repaired = tryParse<T>(repairRawControlChars(c))
+    if (repaired !== PARSE_FAIL) return repaired
+    const closed = autoCloseJson(repairRawControlChars(c))
+    if (closed) {
+      const auto = tryParse<T>(closed)
+      if (auto !== PARSE_FAIL) return auto
     }
   }
   throw new Error(`Không parse được JSON từ GLM: ${trimmed.slice(0, 200)}`)
+}
+
+// JSON.parse khoan dung — sentinel riêng để phân biệt "parse ra null" và "parse fail"
+const PARSE_FAIL = Symbol("parse_fail")
+function tryParse<T>(s: string): T | typeof PARSE_FAIL {
+  try {
+    return JSON.parse(s) as T
+  } catch {
+    return PARSE_FAIL
+  }
+}
+
+// Sửa escape: ký tự điều khiển thô (\n \r \t) nằm TRONG chuỗi "..." → thay bằng \\n \\r \\t hợp lệ
+function repairRawControlChars(s: string): string {
+  let out = ""
+  let inStr = false
+  let esc = false
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) {
+        out += ch
+        esc = false
+        continue
+      }
+      if (ch === "\\") {
+        out += ch
+        esc = true
+        continue
+      }
+      if (ch === '"') {
+        inStr = false
+        out += ch
+        continue
+      }
+      if (ch === "\n") {
+        out += "\\n"
+        continue
+      }
+      if (ch === "\r") {
+        out += "\\r"
+        continue
+      }
+      if (ch === "\t") {
+        out += "\\t"
+        continue
+      }
+      out += ch
+      continue
+    }
+    if (ch === '"') inStr = true
+    out += ch
+  }
+  return out
+}
+
+// Tự đóng JSON bị cắt cụt (hết token giữa chừng): bỏ chuỗi/key dở dang, thêm đủ } ] theo stack
+function autoCloseJson(s: string): string | null {
+  const scan = (str: string) => {
+    let stack: string[] = []
+    let inStr = false
+    let esc = false
+    for (const ch of str) {
+      if (inStr) {
+        if (esc) {
+          esc = false
+          continue
+        }
+        if (ch === "\\") {
+          esc = true
+          continue
+        }
+        if (ch === '"') inStr = false
+        continue
+      }
+      if (ch === '"') {
+        inStr = true
+        continue
+      }
+      if (ch === "{") stack.push("}")
+      else if (ch === "[") stack.push("]")
+      else if (ch === "}" || ch === "]") stack.pop()
+    }
+    return { stack, inStr }
+  }
+  let { stack, inStr } = scan(s)
+  if (stack.length === 0 && !inStr) return null // không thiếu gì — lỗi kiểu khác
+  if (inStr) {
+    // đang dở trong chuỗi: cắt từ dấu " mở cuối, gọt cả key dở đằng trước (nếu có)
+    let cut = s.slice(0, s.lastIndexOf('"'))
+    cut = cut.replace(/:\s*$/, "") // bỏ dấu ":" lơ lửng
+    cut = cut.replace(/,\s*"[^"]*"\s*$/, "") // bỏ key dở sau dấu phẩy
+    cut = cut.replace(/,\s*$/, "")
+    const rescanned = scan(cut)
+    if (rescanned.inStr) return null
+    stack = rescanned.stack
+    if (stack.length === 0) return cut
+    return cut + stack.reverse().join("")
+  }
+  return s + stack.reverse().join("")
 }
 
 // Agent run — episodic memory (BB 4.10): mọi hành động agent đều ghi vết
