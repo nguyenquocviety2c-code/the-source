@@ -51,6 +51,9 @@ export default function Home() {
 
   // bắt query param kết quả OAuth Blogger (BB 23.4): /?blogger=ok&email=… | /?blogger=error&reason=…
   // Toaster nằm ở layout nên toast hiện được kể cả khi content chưa mount (chưa đăng nhập)
+  // BB 24.5: Google cấm nhúng iframe nên consent chạy trong tab riêng — tab đó có
+  // window.opener (iframe preview): báo preview nạp lại rồi tự đóng; đóng không được
+  // thì vẫn hiện toast ngay tại tab để TB biết kết quả.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     const ok = q.get("blogger") === "ok"
@@ -58,6 +61,18 @@ export default function Home() {
     if (!ok && !err) return
     const email = q.get("email")
     window.history.replaceState({}, "", window.location.pathname)
+    const opener = window.opener
+    if (opener && opener !== window) {
+      try {
+        opener.location.reload() // iframe preview nạp lại — thấy trạng thái Đã kết nối mới
+      } catch {
+        // opener đã đóng / khác origin — bỏ qua, tự hiển thị tại tab này
+      }
+      if (ok) {
+        window.close()
+        if (window.closed) return // đóng sạch — không render thêm gì
+      }
+    }
     if (ok) {
       setTab("settings") // tới thẳng wizard chọn blog — TB khỏi tự tìm màn Cài đặt
       toast({

@@ -178,10 +178,23 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
       const r = await api<BloggerAuthUrlResponse>(
         `/api/blogger/auth-url?mode=web&origin=${encodeURIComponent(window.location.origin)}`,
       )
-      window.location.href = r.url // rời app → Google consent → quay về /?blogger=ok
+      // BB 24.5: Google cấm nhúng iframe (X-Frame-Options: DENY) — preview panel là
+      // iframe, điều hướng thẳng sẽ bị Chrome chặn trắng trang (lỗi "403" TB từng gặp).
+      // Mở tab MỚI top-level: chọn tài khoản → consent → Google redirect về callback
+      // → tab tự nạp lại preview (opener) và tự đóng (page.tsx xử lý ?blogger=ok).
+      const win = window.open(r.url, "_blank")
+      if (!win) {
+        toast({
+          title: "Trình duyệt chặn cửa sổ bật lên",
+          description: "Bật cho phép pop-up cho trang preview rồi bấm Kết nối Google lại.",
+          variant: "destructive",
+        })
+        return
+      }
     } catch (e) {
       toast({ title: "Không tạo được liên kết Google", description: (e as Error).message, variant: "destructive" })
-      setConnectBusy(false)
+    } finally {
+      setConnectBusy(false) // trang không rời đi nữa — nút luôn sẵn sàng cho lượt bấm lại
     }
   }
 
@@ -428,7 +441,10 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
               <li className="flex items-start gap-3">
                 <StepNum n={6} />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="text-sm leading-relaxed">Kết nối Google — đồng ý consent, trang sẽ quay về đây sau khi xong:</p>
+                  <p className="text-sm leading-relaxed">
+                    Kết nối Google — Google sẽ mở trong <strong>tab mới</strong> (Google cấm chạy consent trong khung
+                    preview): chọn tài khoản chủ blog → bấm Cho phép → tab tự đóng, preview cập nhật trạng thái:
+                  </p>
                   <Button className="h-9" onClick={startGoogleConnect} disabled={!blogger.hasClient || connectBusy}>
                     {connectBusy && <Loader2 className="size-4 animate-spin" aria-hidden />} Kết nối Google
                   </Button>
@@ -437,7 +453,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                     thường với app cá nhân chưa xác minh.
                   </p>
                   <div className="space-y-1 rounded-md border bg-muted/40 p-2 text-xs leading-relaxed text-muted-foreground">
-                    <p className="font-medium text-foreground">Lỗi 403? Đối chiếu dòng “Error:” trên trang Google:</p>
+                    <p className="font-medium text-foreground">Lỗi trên trang Google? Đối chiếu dòng “Error:”:</p>
                     <p>
                       • <span className="font-mono">org_internal</span> — Audience đang là Internal → mở{" "}
                       <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Audience" /> → đổi Audience
@@ -448,6 +464,12 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                       email của bạn vào{" "}
                       <ConsoleLink href="https://console.cloud.google.com/auth/audience" text="Test users" /> HOẶC bấm{" "}
                       <strong>Publish app</strong> (In production), rồi kết nối lại.
+                    </p>
+                    <p>
+                      • <span className="font-mono">redirect_uri_mismatch</span> — Redirect URI app gửi chưa đăng ký → copy ô
+                      Redirect URI ở Bước 4, dán vào <strong>Authorized redirect URIs</strong> trong{" "}
+                      <ConsoleLink href="https://console.cloud.google.com/client" text="Clients" /> của đúng project, chờ vài
+                      phút rồi thử lại.
                     </p>
                     <p>• Đăng nhập đúng email chủ blog thesource-x — tài khoản khác sẽ bị Google chặn.</p>
                   </div>
