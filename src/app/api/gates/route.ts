@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client"
 import { guardApi } from "@/lib/auth"
 import { runPhase } from "@/lib/pipeline/phases"
 import { doiUrl } from "@/lib/research/doi"
+import { normalizeSettingsForUi } from "@/lib/article-settings"
 import { uuidv4 } from "@/lib/ids"
 import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
 
@@ -69,6 +70,12 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
       sourceKind: link.source.sourceKind,
     }))
   const avgScore = reviews.length ? Math.round((reviews.reduce((s, r) => s + r.total, 0) / reviews.length) * 100) / 100 : null
+  // BB 27 — cài đặt riêng bài (dialog Cài đặt tại Cổng 2): luôn trả bản chuẩn hoá
+  const settings = normalizeSettingsForUi(article.settings, {
+    tier: article.tier || "quick",
+    researchQuestions: (article.project?.researchQuestions as { q: string }[]) || [],
+    contentMd: article.contentMd,
+  })
   return {
     articleId: article.id,
     title: article.title,
@@ -95,6 +102,14 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     })),
     avgScore,
     claims,
+    settings: {
+      savedAt: settings.savedAt || null,
+      lengthMin: settings.lengthMin,
+      lengthMax: settings.lengthMax,
+      questions: settings.questions,
+      angles: settings.angles,
+      notes: settings.notes,
+    },
     writtenBy: article.writerRun
       ? { id: article.writerRun.id, role: article.writerRun.agentRole, action: article.writerRun.action, at: article.writerRun.createdAt.toISOString() }
       : null,
@@ -180,11 +195,20 @@ export async function POST(req: NextRequest) {
         await db.article.update({ where: { id: article.id }, data: { status: "rejected" } })
         effects.push(`Bài "${article.title}" từ chối`)
       } else {
-        await db.article.update({
-          where: { id: article.id },
-          data: { status: "revision", embed: article.embed },
-        })
-        effects.push(`Bài "${article.title}" → REVISION — pipeline sẽ viết lại ở lượt research sau`)
+        // BB 27 — ghi chú phán quyết của TB được ghép vào cài đặt bài để Writer
+        // nắm được yêu cầu sửa khi viết lại (revision-rewrite ở pha RESEARCH sau)
+        const article = await db.article.findUnique({ where: { id: entityId } })
+        if (article) {
+          const prev = (article.settings as Record<string, unknown> | null) ?? null
+          const prevNotes = typeof prev?.notes === "string" ? prev.notes : ""
+          const merged = {
+            ...prev,
+            savedAt: new Date().toISOString(),
+            notes: `${prevNotes ? prevNotes + "\n\n" : ""}[Yêu cầu sửa ${now.toLocaleString("vi-VN")}]: ${body.note ?? ""}`.slice(0, 4000),
+          }
+          await db.article.update({ where: { id: article.id }, data: { settings: merged, status: "revision", embed: article.embed } })
+        }
+        effects.push(`Bài chuyển REVISION — pipeline viết lại bài NÀY (giữ cài đặt TB) ở lượt research sau`)
       }
     }
     return Response.json({ ok: true, decisionId: decisionRow.id, effects })

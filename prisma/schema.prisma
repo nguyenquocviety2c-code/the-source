@@ -84,6 +84,9 @@ model ArticleSource {
 }
 
 // ─── GRAPHRAG (BB 4.9) ───
+// ⚠️ CỘT NGOÀI SCHEMA: "vec" halfvec(2048) + index HNSW được dựng bằng scripts/pgvector-upgrade.ts
+//    (pgvector không biểu diễn được trong Prisma SQLite-swap). SAU MỌI `bun run db:push` cột này bị drop
+//    → CHẠY LẠI: `unset DATABASE_URL && EMBED_DIM=2048 bun scripts/pgvector-upgrade.ts`
 model GraphNode {
   id        String   @id @default(uuid())
   projectId String?
@@ -150,6 +153,13 @@ model Article {
   wordCount       Int?
   appendix        Json? // phụ lục "Nền tảng nghiên cứu"
   embed           String? // 1 vector/bài cho rubric #6 so trùng bài cũ
+  // BB 27 — Cài đặt riêng từng bài (TB chỉnh tại Cổng 2): khung số từ override,
+  // câu hỏi bài viết trả lời, ý/vấn đề khai thác, ghi chú TB → Writer tôn trọng khi viết lại.
+  settings    Json? // { savedAt: iso, lengthMin?: int|null, lengthMax?: int|null, questions: string[], angles: string[], notes: string }
+  // BB 27 — bản dịch VN preview (TB đọc song ngữ EN|VI khi duyệt) — pha PUBLISH tái dùng nếu còn tươi
+  contentVi   String?
+  titleVi     String?
+  contentViAt DateTime?
   publishedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

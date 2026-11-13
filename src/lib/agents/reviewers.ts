@@ -5,7 +5,8 @@
 import { db } from "../db"
 import { Prisma } from "@prisma/client"
 import { loadRubric, computeTotal, isPass, totalWeight, type RubricCriterion, type RubricScores } from "../rubric"
-import { checkLength } from "../standards"
+import { checkLength, hasVietnamese, type LengthOverride } from "../standards"
+import { effectiveWriterSettings } from "../article-settings"
 import { llmJson, logAgentRun } from "./llm"
 import { uuidv4 } from "../ids"
 
@@ -37,15 +38,19 @@ const ROLE_CHARTERS: Record<"R1" | "R2" | "R3", { name: string; duty: string }> 
 
 async function runOneReviewer(
   reviewer: "R1" | "R2" | "R3",
-  article: { contentMd: string; wordCount: number; productType: string },
+  article: { contentMd: string; wordCount: number; productType: string; lengthOverride?: LengthOverride | null },
   rubric: RubricCriterion[],
 ): Promise<ReviewResult> {
   const rubricJson = JSON.stringify(rubric.map((r) => ({ key: r.key, title: r.title, weight: r.weight, desc: r.desc })))
   const rubricTotal = totalWeight(rubric)
-  const lengthCheck = checkLength(article.wordCount, article.productType)
+  const lengthCheck = checkLength(article.wordCount, article.productType, article.lengthOverride ?? undefined)
+  const viLeak = hasVietnamese(article.contentMd)
   const lengthNote =
-    `Độ dài: ${article.wordCount} từ — khung ${lengthCheck.tier} ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")} từ ` +
-    `(chuẩn BB 26.1): ${lengthCheck.verdict === "ok" ? "ĐÚNG KHUNG" : lengthCheck.verdict === "short" ? "NGẮN HƠN KHUNG — trừ c7 tương ứng mức lệch" : "DÀI HƠN KHUNG — trừ c7 nếu phình rỗng"}.`
+    `Độ dài: ${article.wordCount} từ — khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")} từ ` +
+    `(chuẩn BB 26.1${article.lengthOverride ? " · TB tự chỉnh cho bài này" : ""}): ${lengthCheck.verdict === "ok" ? "ĐÚNG KHUNG" : lengthCheck.verdict === "short" ? "NGẮN HƠN KHUNG — trừ c7 tương ứng mức lệch" : "DÀI HƠN KHUNG — trừ c7 nếu phình rỗng"}.` +
+    (viLeak
+      ? " CẢNH BÁO NGÔN NGỮ (cơ khí): phát hiện ký tự tiếng Việt lẫn trong bản EN — bài đăng nền tảng phải 100% tiếng Anh → trừ nặng c8, ghi rõ vào notes; nếu cả đoạn/heading tiếng Việt → fatal."
+      : "")
   const out = await llmJson<{ scores: RubricScores; notes: string }>({
     jsonMode: true,
     messages: [
@@ -53,7 +58,7 @@ async function runOneReviewer(
         role: "assistant",
         content:
           `${ROLE_CHARTERS[reviewer].duty}\n\nBạn chấm MÙ theo rubric ${rubricTotal} điểm (≥8 mới qua). Mỗi tiêu chí chấm trong [0..trọng số], tổng trực tiếp. ` +
-          `ĐIỂM LIỆT (fatal): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder — khi đó trả mảng fatal không rỗng và toàn bài 0. ` +
+          `ĐIỂM LIỆT (fatal): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder, đoạn/heading tiếng Việt lẫn trong bài EN — khi đó trả mảng fatal không rỗng và toàn bài 0. ` +
           `Chú ý tiêu chí c8 (Văn phong & sức hút): câu văn sáo rỗng, slop, liệt kê khô khan không phân tích → trừ nặng; c3 (Độ sâu phân tích & điểm nhấn): chỉ liệt kê sự kiện, không giải thích cơ chế vì sao → trừ nặng. ` +
           `Trả JSON: {"scores": {"c1":x,...,"fatal":[]}, "notes": "nhận xét ngắn, nêu rõ điểm trừ"} — JSON nén 1 dòng, không dùng code fence, không xuống dòng trong chuỗi. CHỈ thấy bài dưới đây — chấm khách quan, nghiêm khắc.`,
       },
@@ -74,6 +79,8 @@ export async function editorialReview(articleId: string): Promise<{ reviews: Rev
   const article = await db.article.findUnique({ where: { id: articleId } })
   if (!article || !article.contentMd) throw new Error("Không có nội dung bài để chấm")
   const rubric = await loadRubric()
+  // BB 27 — khung số từ TB tự chỉnh cho riêng bài (dialog Cài đặt) → reviewer đối chiếu đúng khung đó
+  const eff = effectiveWriterSettings(article.settings)
 
   const results: ReviewResult[] = []
   for (const r of ["R1", "R2", "R3"] as const) {
@@ -81,7 +88,7 @@ export async function editorialReview(articleId: string): Promise<{ reviews: Rev
       results.push(
         await runOneReviewer(
           r,
-          { contentMd: article.contentMd, wordCount: article.wordCount ?? 0, productType: article.tier || "quick" },
+          { contentMd: article.contentMd, wordCount: article.wordCount ?? 0, productType: article.tier || "quick", lengthOverride: eff.lengthOverride },
           rubric,
         ),
       )

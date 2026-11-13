@@ -59,6 +59,21 @@ export type ArticleCard = {
   avgScore: number | null
   claims: ClaimCard[]
   writtenBy: { id: string; role: string; action: string; at: string } | null
+  // BB 27 — Cài đặt riêng bài (dialog Cài đặt tại Cổng 2): backend luôn trả bản
+  // đã chuẩn hoá (điền sẵn mặc định tier / câu hỏi charter / heading các section)
+  // nên UI mở dialog là có ngay giá trị để sửa.
+  settings: ArticleSettings
+}
+
+// Cấu trúc cài đặt từng bài — TB thêm/bớt/chỉnh trước khi phán quyết Cổng 2.
+// savedAt = null nghĩa là TB chưa từng lưu → UI prefill mặc định (nhưng vẫn cho Lưu).
+export type ArticleSettings = {
+  savedAt: string | null
+  lengthMin: number // khung số từ — mặc định theo tier
+  lengthMax: number
+  questions: string[] // câu hỏi bài viết trả lời — mặc định từ charter
+  angles: string[] // ý/vấn đề khai thác xoay quanh chủ đề — mặc định từ heading section
+  notes: string // ghi chú/gợi ý của TB cho Writer khi viết lại
 }
 
 export type GatesResponse = {

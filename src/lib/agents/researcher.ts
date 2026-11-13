@@ -104,15 +104,18 @@ export type Outline = {
 
 export async function makeOutline(project: {
   id: string
+  code?: string
   researchQuestions: unknown
   productType: string
-}, sources: RetrievedSource[]): Promise<Outline> {
+}, sources: RetrievedSource[], opts?: { questions?: string[] }): Promise<Outline> {
   const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
   const tier = tierOf(project.productType)
   const sectionsGuide =
     tier === "deep"
       ? "6–8 sections, mỗi section 300–450 từ"
       : "4–6 sections, mỗi section 250–400 từ"
+  // BB 27 — câu hỏi do TB chỉ định (dialog Cài đặt) thì dùng đúng chúng, không dùng charter
+  const questions = opts?.questions && opts.questions.length > 0 ? opts.questions : (project.researchQuestions as { q: string }[]) || []
   const out = await llmJson<Outline>({
     projectId: project.id,
     jsonMode: true,
@@ -124,12 +127,12 @@ export async function makeOutline(project: {
           "DÀN Ý PHẢI CÓ CHIỀU SÂU: (1) thesis trả lời TRỰC TIẾP câu hỏi nghiên cứu, nêu được vấn đề + vì sao quan trọng; " +
           "(2) sections đi theo logic: vấn đề/context → bằng chứng & điểm nhấn chính (phân tích cơ chế vì sao, không liệt kê suông) → điểm bất đồng/tranh luận trong văn liệu → triển vọng + tính ứng dụng + giới hạn; " +
           "(3) mỗi section có 3–5 points, mỗi point là một luận điểm CẦN PHÂN TÍCH (không phải mẩu tin). " +
-          `Trả JSON: {"thesis": "luận điểm 1 câu", "sections": [{"heading": "...", "points": ["..."], "sourceRefs": [1,2]}]}. ${sectionsGuide}.`,
+          `Trả JSON: {"thesis": "luận điểm 1 câu", "sections": [{"heading": "...", "points": ["..."], "sourceRefs": [1,2]}]}. ${sectionsGuide}. HEADING TIẾNG ANH (bài đăng phải thuần EN).`,
       },
       {
         role: "user",
         content:
-          `Câu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\nLoại sản phẩm: ${project.productType}\n\nNguồn đã kiểm (trust ≥ 0.5, không rút hồi):\n${sourceList}`,
+          `Câu hỏi nghiên cứu: ${JSON.stringify(questions)}\nLoại sản phẩm: ${project.productType}\n\nNguồn đã kiểm (trust ≥ 0.5, không rút hồi):\n${sourceList}`,
       },
     ],
   })

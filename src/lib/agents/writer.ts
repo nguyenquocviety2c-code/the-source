@@ -1,9 +1,11 @@
 // AGENT WRITER + TRANSLATOR (BB 5.1) — draft EN + bản dịch VN cho Blogger
 // Đúng chuẩn nền tảng: Medium EN (nền sáng, mục con rõ) · Blogger VN (dịch, canonical trỏ Medium)
 // Rubric #7: AI disclosure bắt buộc cuối bài. Khung độ dài BB 26.1: quick 1.600–2.200 / deep 2.400–3.200 (standards.ts).
+// BB 27: nhận spec riêng của TB (khung số từ, câu hỏi, góc khai thác, ghi chú) khi viết lại bài revision;
+//        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
 import { llm, logAgentRun } from "./llm"
-import { checkLength, tierGuideText, type LengthCheck } from "../standards"
+import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
 import type { Outline, RetrievedSource } from "./researcher"
 
 export type DraftResult = {
@@ -12,7 +14,16 @@ export type DraftResult = {
   contentMd: string
   wordCount: number
   lengthCheck: LengthCheck
+  hasVietnamese: boolean // cơ khí: phát hiện ký tự tiếng Việt lẫn trong bản EN
   claims: { citationNo: number; claimText: string; roleInArg: string }[]
+}
+
+// BB 27 — spec riêng của TB cho bài này (trống = dùng chuẩn mặc định)
+export type DraftOptions = {
+  lengthOverride?: LengthOverride | null // khung số từ TB tự chỉnh (dialog Cài đặt)
+  questions?: string[] // câu hỏi bài viết PHẢI trả lời
+  angles?: string[] // ý/vấn đề cần khai thác xoay quanh chủ đề
+  notes?: string | null // ghi chú/gợi ý của TB
 }
 
 export function countWords(md: string): number {
@@ -28,12 +39,25 @@ export async function draftArticle(project: {
   researchQuestions: unknown
   productType: string
   domain: string
-}, outline: Outline, sources: RetrievedSource[]): Promise<DraftResult> {
+}, outline: Outline, sources: RetrievedSource[], opts?: DraftOptions): Promise<DraftResult> {
   const sourceList = sources
     .map((s, i) => `[${i + 1}] ${s.title} — ${s.venue || "?"} (${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` — DOI: ${s.doi}` : ""}\n    ${(s.abstract || "").slice(0, 280)}`)
     .join("\n")
 
-  const tierGuide = tierGuideText(project.productType)
+  const tierGuide = tierGuideText(project.productType, opts?.lengthOverride)
+
+  // BB 27 — chỉ định riêng của TB (nếu có) — ghép vào user message cho Writer
+  const tbSpec: string[] = []
+  if (opts?.questions && opts.questions.length > 0) {
+    tbSpec.push(`Câu hỏi bài viết PHẢI trả lời:\n${opts.questions.map((q) => `- ${q}`).join("\n")}`)
+  }
+  if (opts?.angles && opts.angles.length > 0) {
+    tbSpec.push(`Ý/vấn đề cần khai thác xoay quanh chủ đề:\n${opts.angles.map((a) => `- ${a}`).join("\n")}`)
+  }
+  if (opts?.notes && opts.notes.trim()) {
+    tbSpec.push(`Ghi chú của Tổng biên tập (ưu tiên cao nhất):\n${opts.notes.trim()}`)
+  }
+  const tbSpecBlock = tbSpec.length > 0 ? `\n\n=== CHỈ ĐỊNH CỦA TỔNG BIÊN TẬP (bắt buộc tuân theo) ===\n${tbSpec.join("\n\n")}` : ""
 
   const raw = await llm({
     projectId: project.id,
@@ -42,19 +66,20 @@ export async function draftArticle(project: {
         role: "assistant",
         content:
           "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
+          "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục, câu hỏi mở đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
           "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
           `Khung độ dài ${tierGuide}. ` +
           "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
           "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
-          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó đoạn '## AI disclosure' ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. " +
-          "Kết thúc bằng phụ lục '## Nền tảng nghiên cứu' (Research appendix): 5–10 nguồn chú giải 2–3 câu, danh mục dataset/metric, và 3–5 câu hỏi mở kiểm chứng được. " +
+          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó mục '## AI disclosure' (tiếng Anh) ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. " +
+          "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh), danh mục dataset/metric, và 3–5 câu hỏi mở kiểm chứng được (tiếng Anh). " +
           "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), sau dòng ===CLAIMS=== xuất JSON: " +
           '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
       },
       {
         role: "user",
         content:
-          `Đề tài: ${project.code} (domain ${project.domain})\nCâu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\n\nDàn ý (bắt buộc theo):\n${JSON.stringify(outline, null, 2)}\n\nNguồn đã kiểm:\n${sourceList}`,
+          `Đề tài: ${project.code} (domain ${project.domain})\nCâu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\n\nDàn ý (bắt buộc theo):\n${JSON.stringify(outline, null, 2)}\n\nNguồn đã kiểm:\n${sourceList}${tbSpecBlock}`,
       },
     ],
   })
@@ -75,13 +100,14 @@ export async function draftArticle(project: {
   const titleMatch = contentMd.match(/^#\s+(.+)$/m)
   const subtitleMatch = contentMd.match(/^##\s+(.+)$/m)
   const wordCount = countWords(contentMd)
-  const lengthCheck = checkLength(wordCount, project.productType)
+  const lengthCheck = checkLength(wordCount, project.productType, opts?.lengthOverride)
+  const viLeak = hasVietnamese(contentMd)
 
   await logAgentRun({
     agentRole: "writer",
     action: "draft_en",
     projectId: project.id,
-    resultSummary: `Draft "${(titleMatch?.[1] || "").slice(0, 80)}" — ${wordCount} từ (khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")}: ${lengthCheck.verdict === "ok" ? "đúng khung" : lengthCheck.verdict === "short" ? "NGẮN" : "DÀI"}), ${sources.length} nguồn`,
+    resultSummary: `Draft "${(titleMatch?.[1] || "").slice(0, 80)}" — ${wordCount} từ (khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")}: ${lengthCheck.verdict === "ok" ? "đúng khung" : lengthCheck.verdict === "short" ? "NGẮN" : "DÀI"})${viLeak ? " · CẢNH BÁO: phát hiện tiếng Việt lẫn trong bản EN" : ""}, ${sources.length} nguồn`,
   })
 
   return {
@@ -90,6 +116,7 @@ export async function draftArticle(project: {
     contentMd,
     wordCount,
     lengthCheck,
+    hasVietnamese: viLeak,
     claims,
   }
 }

@@ -3,12 +3,13 @@
 // Cổng 1 charter đề tài (thẻ charter 6 trường) · Cổng 2 bài viết (tóm tắt hội đồng chấm mù +
 // đối chiếu claim→DOI + ĐỌC TOÀN BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết)
 // · Cổng 3 sách (Phase 2). Hành động: Duyệt / Yêu cầu sửa / Từ chối — mọi phán quyết ghi vào sổ cổng.
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
 import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
 import { Reader } from "@/components/app/reader"
+import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -25,6 +26,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -39,7 +41,9 @@ import {
   ClipboardCheck,
   ExternalLink,
   Info,
+  Languages,
   LoaderCircle,
+  Settings2,
   ShieldCheck,
   SquarePen,
   Newspaper,
@@ -47,7 +51,7 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { ArticleCard, CharterCard, ClaimCard, GatesResponse } from "@/lib/types"
+import type { ArticleCard, ArticleSettings, CharterCard, ClaimCard, GatesResponse } from "@/lib/types"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Kiểu + hằng số
@@ -65,6 +69,11 @@ const QTYPE_TONE: Record<string, string> = {
   "nhân quả": "border-muted-foreground/30",
   "dự báo": "border-muted-foreground/30",
 }
+
+// UI-27 · BB 27 — bản dịch VI cho dialog đọc song ngữ: cache theo articleId để
+// tắt/bật lại không gọi LLM lần nữa (bản dịch cũng được backend cache vào contentVi)
+type ViEntry = { status: "loading" | "done" | "error"; title?: string; contentMd?: string; error?: string }
+type TranslateResponse = { ok: boolean; cached: boolean; title: string; contentMd: string }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MÀN CHÍNH
@@ -89,6 +98,14 @@ export function QueueScreen() {
   const [rejectNote, setRejectNote] = useState("")
   // BB 25.3 — đọc TOÀN BÀI trước phán quyết Cổng 2 (duyệt cuối trước khi đăng)
   const [readingArticle, setReadingArticle] = useState<ArticleCard | null>(null)
+  // UI-27 · BB 27 — dialog Cài đặt bài (spec riêng từng bài: khung số từ, câu hỏi, ý, ghi chú)
+  const [settingsArticle, setSettingsArticle] = useState<ArticleCard | null>(null)
+  // UI-27 · BB 27 — song ngữ EN|VI trong dialog đọc toàn bài: bản VI do LLM dịch
+  // (30–120s) để TB đọc duyệt; bản EN là bản gốc sẽ đăng.
+  const [bilingual, setBilingual] = useState(false)
+  const [viEntries, setViEntries] = useState<Record<string, ViEntry>>({})
+  // Chống gọi trùng 1 bài (bật/tắt nhanh): đánh dấu articleId đang dịch
+  const viInFlight = useRef<Set<string>>(new Set())
 
   const loadGates = useCallback(async () => {
     setLoading(true)
@@ -107,6 +124,36 @@ export function QueueScreen() {
   useEffect(() => {
     void loadGates()
   }, [loadGates, activeTab])
+
+  // Gọi LLM dịch bài sang VI (có thể mất 30–120s) — trạng thái lưu vào viEntries
+  // để pane phải hiện spinner / lỗi + nút Thử lại; xong thì cache theo articleId.
+  const loadVi = useCallback(async (articleId: string) => {
+    if (viInFlight.current.has(articleId)) return
+    viInFlight.current.add(articleId)
+    setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading" } }))
+    try {
+      const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
+      setViEntries((prev) => ({ ...prev, [articleId]: { status: "done", title: res.title, contentMd: res.contentMd } }))
+    } catch (e) {
+      setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
+    } finally {
+      viInFlight.current.delete(articleId)
+    }
+  }, [])
+
+  // Bật song ngữ (hoặc mở bài khác khi đang bật) → dịch bài đó nếu chưa có trong cache
+  useEffect(() => {
+    if (!bilingual || !readingArticle) return
+    if (viEntries[readingArticle.articleId]) return // đã có (đang dịch / xong / lỗi) — không gọi lại
+    void loadVi(readingArticle.articleId)
+  }, [bilingual, readingArticle, viEntries, loadVi])
+
+  // UI-27 — áp settings vừa lưu vào đúng thẻ trong state gates (không refetch /api/gates)
+  function applyArticleSettings(articleId: string, settings: ArticleSettings) {
+    setGates((prev) =>
+      prev ? { ...prev, gate2: prev.gate2.map((a) => (a.articleId === articleId ? { ...a, settings } : a)) } : prev,
+    )
+  }
 
   async function decide(target: DecisionTarget, decision: Decision, note?: string): Promise<boolean> {
     setBusyId(target.entityId)
@@ -214,6 +261,9 @@ export function QueueScreen() {
   const emptyDesc =
     "Pipeline tự chạy theo cron 8 lượt/ngày giờ VN — khi charter/bài mới sẵn sàng sẽ hiện tại đây để TB duyệt."
 
+  // Bản dịch VI của bài đang đọc (undefined = chưa gọi — hiện placeholder đang dịch)
+  const readingVi = readingArticle ? viEntries[readingArticle.articleId] : undefined
+
   return (
     <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4 md:gap-4">
@@ -282,6 +332,7 @@ export function QueueScreen() {
                 onRequestChanges={openChanges}
                 onReject={openReject}
                 onReadFull={() => setReadingArticle(a)}
+                onOpenSettings={() => setSettingsArticle(a)}
               />
             ))
           ) : (
@@ -300,10 +351,10 @@ export function QueueScreen() {
         </TabsContent>
       </Tabs>
 
-      {/* ── Dialog "Yêu cầu sửa" — ghi chú bắt buộc ─────────────────────────── */}
       {/* ── Dialog đọc toàn bài (BB 25.3) — duyệt cuối phải đọc được hết ──── */}
+      {/* UI-27: nút Song ngữ EN|VI — bản VI để TB đọc duyệt, bản EN là bản đăng */}
       <Dialog open={readingArticle !== null} onOpenChange={(o) => (!o ? setReadingArticle(null) : undefined)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl"}>
           <DialogHeader className="text-left">
             <DialogTitle className="leading-snug">{readingArticle?.title}</DialogTitle>
             <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -315,12 +366,75 @@ export function QueueScreen() {
               <span>Bản gốc đầy đủ — hãy đọc kỹ trước khi phán quyết Cổng 2.</span>
             </DialogDescription>
           </DialogHeader>
-          <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
-            <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
-          </ScrollArea>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={bilingual ? "default" : "outline"}
+              size="sm"
+              onClick={() => setBilingual((b) => !b)}
+              aria-pressed={bilingual}
+              aria-label="Bật/tắt chế độ song ngữ Anh–Việt"
+              className="gap-1.5"
+            >
+              <Languages className="size-4" aria-hidden />
+              Song ngữ EN | VI
+            </Button>
+            <p className="text-xs text-muted-foreground">Bản tiếng Việt để TB đọc duyệt — bản gốc tiếng Anh là bản đăng.</p>
+          </div>
+          {bilingual ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* Pane trái — bản gốc tiếng Anh (bản đăng) */}
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Anh — bản gốc</p>
+                <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                  <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
+                </ScrollArea>
+              </div>
+              {/* Pane phải — bản dịch VI để TB duyệt (LLM dịch 30–120s, cache theo bài) */}
+              <div className="min-w-0 space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
+                {readingVi?.status === "done" ? (
+                  <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                    <Reader contentMd={readingVi.contentMd ?? ""} className="reader-queue" />
+                  </ScrollArea>
+                ) : readingVi?.status === "error" ? (
+                  <div
+                    className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-destructive/40 px-4 py-10 text-center"
+                    role="alert"
+                  >
+                    <p className="text-sm text-destructive">Không dịch được bài{readingVi.error ? `: ${readingVi.error}` : ""}</p>
+                    <Button variant="outline" size="sm" onClick={() => readingArticle && void loadVi(readingArticle.articleId)}>
+                      Thử lại
+                    </Button>
+                  </div>
+                ) : (
+                  <div
+                    className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-10 text-center"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
+                    <p className="text-sm text-muted-foreground">Đang dịch bài cho TB đọc…</p>
+                    <p className="text-xs text-muted-foreground/80">LLM dịch toàn bài — có thể mất 1–2 phút.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+              <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
+            </ScrollArea>
+          )}
         </DialogContent>
       </Dialog>
 
+      {/* ── Dialog Cài đặt bài (UI-27 · BB 27) — spec riêng từng bài tại Cổng 2 ── */}
+      <ArticleSettingsDialog
+        article={settingsArticle}
+        onOpenChange={(o) => (!o ? setSettingsArticle(null) : undefined)}
+        onSaved={applyArticleSettings}
+      />
+
+      {/* ── Dialog "Yêu cầu sửa" (BB 25.3) — ghi chú bắt buộc ───────────────── */}
       <Dialog open={changesTarget !== null} onOpenChange={(o) => (!o ? closeChanges() : undefined)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -651,6 +765,7 @@ function ArticleCardItem({
   onRequestChanges,
   onReject,
   onReadFull,
+  onOpenSettings,
 }: {
   article: ArticleCard
   busyId: string | null
@@ -659,6 +774,7 @@ function ArticleCardItem({
   onRequestChanges: (t: DecisionTarget) => void
   onReject: (t: DecisionTarget) => void
   onReadFull: () => void
+  onOpenSettings: () => void
 }) {
   const target: DecisionTarget = { gate: 2, entityId: article.articleId, label: article.title }
   return (
@@ -697,13 +813,19 @@ function ArticleCardItem({
         {/* Đối chiếu claim → DOI — dàn hàng dọc, hết chồng chữ giữa các cột */}
         {article.claims.length > 0 && <ClaimsList claims={article.claims} />}
 
-        {/* Đọc toàn bài trước khi phán quyết */}
+        {/* Đọc toàn bài trước khi phán quyết + Cài đặt riêng bài (UI-27) */}
         <div>
-          <Button variant="outline" onClick={onReadFull} className="gap-2">
-            <BookOpen className="size-4" aria-hidden />
-            Đọc toàn bài
-            {article.wordCount != null && <span className="text-xs text-muted-foreground">({fmtNumber(article.wordCount)} từ)</span>}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={onReadFull} className="gap-2">
+              <BookOpen className="size-4" aria-hidden />
+              Đọc toàn bài
+              {article.wordCount != null && <span className="text-xs text-muted-foreground">({fmtNumber(article.wordCount)} từ)</span>}
+            </Button>
+            <Button variant="outline" onClick={onOpenSettings} className="gap-2">
+              <Settings2 className="size-4" aria-hidden />
+              Cài đặt
+            </Button>
+          </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
             Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc bản đầy đủ trước khi phán quyết.
           </p>

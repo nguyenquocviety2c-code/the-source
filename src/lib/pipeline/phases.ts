@@ -12,7 +12,8 @@ import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
-import { checkLength, LENGTH_TOLERANCE } from "../standards"
+import { checkLength, hasVietnamese, LENGTH_TOLERANCE, type LengthOverride } from "../standards"
+import { effectiveWriterSettings } from "../article-settings"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
 
@@ -51,6 +52,69 @@ async function phaseScout(runner: StepRunner): Promise<PhaseSummary> {
 }
 
 // ─────────────────────────── RESEARCH (06:30–08:30, nhiều lượt tiếp nối) ───────────────────────────
+// ── CHUỖI SAU-DRAFT CHUNG (BB 27 tách ra cho cả 2 luồng: bài mới + viết lại revision) ──
+// 3b) khung độ dài + thuần EN → 4) fact_check → 5) review → 6) gate2_package.
+// Trả về note để caller push vào summary; throw khi lỗi hệ thống.
+async function finishArticleChain(
+  runner: StepRunner,
+  project: { id: string; code: string; productType: string },
+  opts: { articleId: string; prefix: string; wordCount: number; lengthOverride?: LengthOverride | null; viLeak?: boolean },
+): Promise<Record<string, unknown>> {
+  const { articleId, prefix } = opts
+  // 3b) cưỡng chế khung độ dài BB 26.1 (hoặc khung TB tự chỉnh — BB 27) + bài EN phải thuần EN (TB 13/11).
+  // Lệch nhẹ → reviewer trừ c7; lệch nặng → revision viết lại; tiếng Việt lẫn → revision viết lại.
+  const draftLength = checkLength(opts.wordCount, project.productType, opts.lengthOverride ?? null)
+  const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
+  const tooLong = draftLength.verdict === "long" && draftLength.ratio > 1 + LENGTH_TOLERANCE * 2
+  if (tooShort || tooLong || opts.viLeak) {
+    const reasons = [
+      tooShort || tooLong
+        ? `độ dài lệch khung ${draftLength.tier} (${draftLength.wordCount} từ, khung ${draftLength.min}–${draftLength.max})`
+        : null,
+      opts.viLeak ? "phát hiện ký tự tiếng Việt lẫn trong bản EN (bài đăng phải thuần EN)" : null,
+    ]
+      .filter(Boolean)
+      .join("; ")
+    await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
+    return { articleId, note: `${reasons} — chuyển revision viết lại` }
+  }
+
+  // 4) fact_check (cơ khí — DOI sống, rút hồi, đối chiếu cosine)
+  const checked = await runner.runStep("research:fact_check", `${prefix}:factcheck`, async () => {
+    const fc = await factCheckArticle(articleId)
+    await db.article.update({ where: { id: articleId }, data: { status: fc.failed === 0 ? "citation_checked" : "revision" } })
+    return fc as unknown as Record<string, unknown>
+  })
+  if (!checked.result) throw new Error(`factcheck skip: ${checked.skipReason}`)
+  const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean }
+  if (fc.failed > 0) {
+    return { articleId, note: `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa` }
+  }
+
+  // 5) editorial_review — 3 reviewer chấm mù
+  const reviewed = await runner.runStep("research:editorial_review", `${prefix}:review`, async () => {
+    const r = await editorialReview(articleId)
+    return { avg: r.avg, pass: r.pass, reviews: r.reviews as unknown as Record<string, unknown>[] }
+  })
+  if (!reviewed.result) throw new Error(`review skip: ${reviewed.skipReason}`)
+  const rev = reviewed.result as unknown as { avg: number; pass: boolean }
+  await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
+
+  // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
+  const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
+    if (!rev.pass) {
+      await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
+      return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
+    }
+    await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
+    await db.gateDecision.create({
+      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10` },
+    })
+    return { packaged: true, avg: rev.avg }
+  })
+  return (packaged.result as Record<string, unknown>) ?? { articleId }
+}
+
 async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
   const projects = await db.project.findMany({ where: { status: "active" } })
   const results: Record<string, unknown>[] = []
@@ -68,6 +132,109 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
       results.push({ project: project.code, note: `bỏ qua — hết trần LLM ${project.llmUsed}/${project.llmBudget}` })
       continue
     }
+    // ── BB 27 · BÀI REVISION: VIẾT LẠI CHÍNH BÀI ĐÓ theo cài đặt TB (dialog Cài đặt
+    // tại Cổng 2: khung số từ, câu hỏi, góc khai thác, ghi chú) — không tạo bài mới.
+    const revisionArt = [...articles].reverse().find((a) => a.status === "revision")
+    if (revisionArt) {
+      const eff = effectiveWriterSettings(revisionArt.settings)
+      const dateKey = new Date().toISOString().slice(0, 10)
+      const prefix = `research:${project.code}:rev:${revisionArt.id.slice(0, 8)}:${dateKey}`
+      try {
+        // 1) collect_sources — câu hỏi TB chỉ định thì truy vấn theo chúng
+        const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
+          const projForRetrieval =
+            eff.questions.length > 0 ? { ...project, researchQuestions: eff.questions.map((q) => ({ q, type: "tb" })) } : project
+          const sources = await collectSources(projForRetrieval)
+          if (sources.length < 3) throw new Error(`chỉ retrieval được ${sources.length} nguồn — cần ≥ 3 (kho còn non hoặc truy vấn lệch)`)
+          return { sources: sources as unknown as Record<string, unknown>[] }
+        })
+        if (!collected.result) throw new Error(`collect skip: ${collected.skipReason}`)
+        const sources = collected.result.sources as unknown as RetrievedSource[]
+
+        // 2) outline — thesis trả lời trực tiếp câu hỏi TB chỉ định (nếu có)
+        const outlined = await runner.runStep("research:outline", `${prefix}:outline`, async () => {
+          const outline = await makeOutline(project, sources, { questions: eff.questions })
+          return outline as unknown as Record<string, unknown>
+        })
+        if (!outlined.result) throw new Error(`outline skip: ${outlined.skipReason}`)
+        const outline = outlined.result as unknown as { thesis: string; sections: { heading: string; points: string[]; sourceRefs: number[] }[] }
+
+        // 3) rewrite_en — cập nhật TRỰC TIẾP bài revision: giữ id/slug/cài đặt TB
+        const drafted = await runner.runStep("research:rewrite_en", `${prefix}:draft`, async () => {
+          const projForWriter =
+            eff.questions.length > 0
+              ? { ...project, researchQuestions: eff.questions.map((q) => ({ q, type: "tb" })) }
+              : { ...project, researchQuestions: project.researchQuestions }
+          const draft = await draftArticle(projForWriter, outline, sources, {
+            lengthOverride: eff.lengthOverride,
+            questions: eff.questions,
+            angles: eff.angles,
+            notes: eff.notes,
+          })
+          const writerRunId = await logAgentRun({
+            agentRole: "writer",
+            action: "rewrite_en",
+            projectId: project.id,
+            resultSummary: `Viết lại "${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn${eff.lengthOverride ? " · khung TB tự chỉnh" : ""}${eff.notes ? " · theo ghi chú TB" : ""}`,
+          })
+          const embed = serializeEmbed(await embedOne(`${draft.title}\n${draft.subtitle}`, "passage"))
+          await db.articleSource.deleteMany({ where: { articleId: revisionArt.id } })
+          for (const claim of draft.claims) {
+            const src = sources[claim.citationNo - 1]
+            if (!src) continue
+            await db.articleSource.create({
+              data: {
+                id: uuidv4(),
+                articleId: revisionArt.id,
+                sourceId: src.sourceId,
+                citationNo: claim.citationNo,
+                claimText: claim.claimText.slice(0, 500),
+                roleInArg: claim.roleInArg?.slice(0, 200),
+              },
+            })
+          }
+          await db.article.update({
+            where: { id: revisionArt.id },
+            data: {
+              title: draft.title,
+              summary: draft.subtitle || revisionArt.summary,
+              writtenById: writerRunId,
+              contentMd: draft.contentMd,
+              wordCount: draft.wordCount,
+              embed,
+              status: "draft",
+              contentVi: null,
+              titleVi: null,
+              contentViAt: null, // bản dịch preview cũ hết hiệu lực — TB duyệt lại sẽ dịch mới
+            },
+          })
+          return {
+            articleId: revisionArt.id,
+            title: draft.title,
+            wordCount: draft.wordCount,
+            lengthVerdict: draft.lengthCheck.verdict,
+            viLeak: draft.hasVietnamese,
+            claims: draft.claims.length,
+          }
+        })
+        if (!drafted.result) throw new Error(`rewrite skip: ${drafted.skipReason}`)
+        results.push({
+          project: project.code,
+          mode: "revision-rewrite",
+          ...(await finishArticleChain(runner, project, {
+            articleId: revisionArt.id,
+            prefix,
+            wordCount: drafted.result.wordCount as number,
+            lengthOverride: eff.lengthOverride,
+            viLeak: drafted.result.viLeak as boolean,
+          })),
+        })
+      } catch (e) {
+        results.push({ project: project.code, mode: "revision-rewrite", error: (e as Error).message })
+      }
+      continue
+    }
+
     const prefix = `research:${project.code}:a${articles.length + 1}`
     try {
       // 1) collect_sources — GraphRAG 2 tầng
@@ -130,64 +297,28 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
             },
           })
         }
-        return { articleId: article.id, title: draft.title, wordCount: draft.wordCount, lengthVerdict: draft.lengthCheck.verdict, claims: draft.claims.length }
+        return {
+          articleId: article.id,
+          title: draft.title,
+          wordCount: draft.wordCount,
+          lengthVerdict: draft.lengthCheck.verdict,
+          viLeak: draft.hasVietnamese,
+          claims: draft.claims.length,
+        }
       })
       if (!drafted.result) throw new Error(`draft skip: ${drafted.skipReason}`)
       const articleId = drafted.result.articleId as string
 
-      // 3b) cưỡng chế khung độ dài BB 26.1 — quick 1.600–2.200 / deep 2.400–3.200 từ.
-      // Lệch nhẹ (≤10% ngắn / ≤20% dài) → để reviewer trừ c7; lệch nặng → revision viết lại ngay.
-      const draftLength = checkLength(drafted.result.wordCount as number, project.productType)
-      const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
-      const tooLong = draftLength.verdict === "long" && draftLength.ratio > 1 + LENGTH_TOLERANCE * 2
-      if (tooShort || tooLong) {
-        await db.article.update({
-          where: { id: articleId },
-          data: { status: "revision" },
-        })
-        results.push({
-          project: project.code,
+      // 3b→6) khung độ dài + thuần EN → fact_check → review → gate2_package (chuỗi chung BB 27)
+      results.push({
+        project: project.code,
+        ...(await finishArticleChain(runner, project, {
           articleId,
-          note: `độ dài lệch khung ${draftLength.tier} (${draftLength.wordCount} từ, khung ${draftLength.min}–${draftLength.max}) — chuyển revision viết lại`,
-        })
-        continue
-      }
-
-      // 4) fact_check (cơ khí — DOI sống, rút hồi, đối chiếu cosine)
-      const checked = await runner.runStep("research:fact_check", `${prefix}:factcheck`, async () => {
-        const fc = await factCheckArticle(articleId)
-        await db.article.update({ where: { id: articleId }, data: { status: fc.failed === 0 ? "citation_checked" : "revision" } })
-        return fc as unknown as Record<string, unknown>
+          prefix,
+          wordCount: drafted.result.wordCount as number,
+          viLeak: drafted.result.viLeak as boolean,
+        })),
       })
-      if (!checked.result) throw new Error(`factcheck skip: ${checked.skipReason}`)
-      const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean }
-      if (fc.failed > 0) {
-        results.push({ project: project.code, articleId, note: `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa` })
-        continue
-      }
-
-      // 5) editorial_review — 3 reviewer chấm mù
-      const reviewed = await runner.runStep("research:editorial_review", `${prefix}:review`, async () => {
-        const r = await editorialReview(articleId)
-        return { avg: r.avg, pass: r.pass, reviews: r.reviews as unknown as Record<string, unknown>[] }
-      })
-      if (!reviewed.result) throw new Error(`review skip: ${reviewed.skipReason}`)
-      const rev = reviewed.result as unknown as { avg: number; pass: boolean }
-      await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
-
-      // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
-      const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
-        if (!rev.pass) {
-          await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
-          return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
-        }
-        await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
-        await db.gateDecision.create({
-          data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10` },
-        })
-        return { packaged: true, avg: rev.avg }
-      })
-      results.push({ project: project.code, articleId, ...(packaged.result ?? {}) })
     } catch (e) {
       results.push({ project: project.code, error: (e as Error).message })
     }
@@ -235,17 +366,25 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
   for (const article of approved) {
     try {
       const project = article.projectId ? await db.project.findUnique({ where: { id: article.projectId } }) : null
-      // translate — bản dịch VN cho Blogger (canonical trỏ Medium)
+      // translate — bản dịch VN cho Blogger (canonical trỏ Medium);
+      // BB 27: tái dùng bản dịch preview TB đã đọc khi duyệt (contentVi) — không gọi LLM 2 lần
       const translated = await runner.runStep(`publish:${article.slug}:translate`, `publish:${article.id}:translate`, async () => {
         const existing = await db.article.findFirst({ where: { parentArticleId: article.id, lang: "vi" } })
         if (existing) return { viArticleId: existing.id, title: existing.title }
         const mediumCanonical = `https://medium.com/@the-source/${article.slug}`
-        const t = await translateArticle({
-          projectId: article.projectId ?? "",
-          title: article.title,
-          contentMd: article.contentMd ?? "",
-          canonicalUrl: mediumCanonical,
-        })
+        const cacheFresh = !!(article.contentVi && article.titleVi)
+        let t: { title: string; contentMd: string }
+        if (cacheFresh) {
+          const canonical = `<!-- canonical: ${mediumCanonical} -->\n<link rel="canonical" href="${mediumCanonical}"/>\n`
+          t = { title: article.titleVi!, contentMd: canonical + article.contentVi! }
+        } else {
+          t = await translateArticle({
+            projectId: article.projectId ?? "",
+            title: article.title,
+            contentMd: article.contentMd ?? "",
+            canonicalUrl: mediumCanonical,
+          })
+        }
         const viArticle = await db.article.create({
           data: {
             id: uuidv4(),
@@ -266,7 +405,7 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
           agentRole: "translator",
           action: "translate_en_vi",
           projectId: article.projectId,
-          resultSummary: `Bản dịch VN cho "${article.title}"`,
+          resultSummary: `Bản dịch VN cho "${article.title}"${cacheFresh ? " (tái dùng bản TB đã duyệt đọc)" : ""}`,
         })
         return { viArticleId: viArticle.id, title: t.title }
       })

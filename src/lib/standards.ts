@@ -10,6 +10,16 @@
 
 export type Tier = "quick" | "deep"
 
+// Override khung độ dài RIÊNG TỪNG BÀI (BB 27 — TB chỉnh tại Cổng 2, dialog Cài đặt)
+export type LengthOverride = { min: number; max: number }
+
+// Regex ký tự tiếng Việt đặc trưng (không có trong tiếng Anh chuẩn) — dùng kiểm
+// tra cơ khí “bản EN phải thuần EN” sau khi Writer viết (BB 27, yêu cầu TB 13/11)
+const VI_RE = /[ăâêôơưĂÂÊÔƠƯĐđáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/
+export function hasVietnamese(text: string): boolean {
+  return VI_RE.test(text)
+}
+
 export type LengthSpec = {
   min: number
   max: number
@@ -43,13 +53,18 @@ export function tierOf(productType: string): Tier {
   return productType === "deep" ? "deep" : "quick"
 }
 
-export function lengthSpecOf(productType: string): LengthSpec {
-  return LENGTH_SPECS[tierOf(productType)]
+export function lengthSpecOf(productType: string, override?: LengthOverride | null): LengthSpec {
+  const base = LENGTH_SPECS[tierOf(productType)]
+  if (override && override.min > 0 && override.max >= override.min) {
+    return { ...base, min: Math.round(override.min), max: Math.round(override.max) }
+  }
+  return base
 }
 
 // Câu chữ dùng trong prompt Writer — mô tả đầy đủ khung + yêu cầu cấu trúc
-export function tierGuideText(productType: string): string {
-  const s = lengthSpecOf(productType)
+// override (BB 27): khung số từ TB tự chỉnh cho riêng bài → ghi đè min/max của tier
+export function tierGuideText(productType: string, override?: LengthOverride | null): string {
+  const s = lengthSpecOf(productType, override)
   return (
     `${s.min.toLocaleString("vi-VN")}–${s.max.toLocaleString("vi-VN")} từ (${s.readMinutes}, Medium Data Lab: vùng hiệu quả 5–8 phút, đỉnh ~7 phút), ` +
     `≥${s.minSources} nguồn, ${s.sections}`
@@ -67,9 +82,9 @@ export type LengthCheck = {
   verdict: "ok" | "short" | "long"
 }
 
-export function checkLength(wordCount: number, productType: string): LengthCheck {
+export function checkLength(wordCount: number, productType: string, override?: LengthOverride | null): LengthCheck {
   const tier = tierOf(productType)
-  const s = LENGTH_SPECS[tier]
+  const s = lengthSpecOf(productType, override)
   const inFrame = wordCount >= s.min && wordCount <= s.max
   const ratio = wordCount < s.min ? wordCount / s.min : wordCount > s.max ? wordCount / s.max : 1
   return {
