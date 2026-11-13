@@ -989,6 +989,8 @@ function ReviewSummaryStrip({ article }: { article: ArticleCard }) {
 }
 
 // Claim → DOI: mỗi claim 1 khối dọc — hết cảnh chữ cột này đè cột kia (BB 25.3)
+// FIX BB 29: 1 nguồn có thể đỡ NHIỀU claim (rewrite xuất nhiều claim cùng [n]) →
+// key ghép citationNo + index, hết cảnh báo React duplicate key.
 function ClaimsList({ claims }: { claims: ClaimCard[] }) {
   return (
     <section className="space-y-2">
@@ -996,8 +998,11 @@ function ClaimsList({ claims }: { claims: ClaimCard[] }) {
         Đối chiếu claim → nguồn ({claims.length})
       </h3>
       <ul className="space-y-2">
-        {claims.map((c) => (
-          <li key={c.citationNo} className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}>
+        {claims.map((c, i) => (
+          <li
+            key={`${c.citationNo}-${i}`}
+            className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}
+          >
             <div className="flex items-start gap-2.5">
               <Badge variant="outline" className="shrink-0 bg-card tabular-nums text-muted-foreground">
                 [{c.citationNo}]

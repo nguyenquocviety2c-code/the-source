@@ -253,8 +253,9 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {detail.sources.map((s) => (
-                            <TableRow key={s.citationNo}>
+                          {detail.sources.map((s, si) => (
+                            // FIX BB 29: 1 nguồn có thể đỡ nhiều claim (cùng [n]) → key ghép số + index
+                            <TableRow key={`${s.citationNo}-${si}`}>
                               <TableCell>
                                 <Badge variant="outline" className="font-mono tabular-nums">[{s.citationNo}]</Badge>
                               </TableCell>
