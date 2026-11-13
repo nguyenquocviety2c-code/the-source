@@ -6,6 +6,7 @@ import { proposeCharters, insertCharters } from "../agents/scout"
 import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
 import { draftArticle, translateArticle } from "../agents/writer"
 import { factCheckArticle } from "../agents/factcheck"
+import { illustrateArticle, reembedImagesForVi } from "../agents/illustrator"
 import { editorialReview } from "../agents/reviewers"
 import { publishToMedium, publishToBlogger } from "../publish/adapters"
 import { config } from "../config"
@@ -106,16 +107,25 @@ async function finishArticleChain(
   await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
 
   // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
+  // UI-ILL · BB 28: minh hoạ bài trước khi lên Cổng 2 — TB duyệt TRỌN GÓI
+  // (văn + ảnh) trong dialog Đọc toàn bài. Best-effort: ảnh hỏng/QA fail
+  // không bao giờ chặn bài lên cổng.
   const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
     if (!rev.pass) {
       await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
       return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
     }
+    let illus: Record<string, unknown> | undefined
+    try {
+      illus = (await illustrateArticle(articleId)) as unknown as Record<string, unknown>
+    } catch (e) {
+      illus = { note: `illustrator bỏ qua: ${(e as Error).message.slice(0, 100)}` }
+    }
     await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
     await db.gateDecision.create({
-      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10` },
+      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}` },
     })
-    return { packaged: true, avg: rev.avg }
+    return { packaged: true, avg: rev.avg, illustration: illus }
   })
   return (packaged.result as Record<string, unknown>) ?? { articleId }
 }
@@ -363,6 +373,12 @@ async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
         const rubric = await loadRubric()
         const pass = isPass(r.avg, undefined) && r.pass
         if (pass) {
+          // UI-ILL · BB 28 — minh hoạ trước khi lên Cổng 2 (best-effort, không chặn)
+          try {
+            await illustrateArticle(article.id)
+          } catch {
+            // ảnh là best-effort — bài vẫn lên cổng
+          }
           await db.article.update({ where: { id: article.id }, data: { status: "pending_gate2" } })
           await db.gateDecision.create({
             data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },

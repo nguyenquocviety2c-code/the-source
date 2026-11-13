@@ -5,6 +5,7 @@
 //        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
 import { llm, logAgentRun } from "./llm"
+import { reembedImagesForVi } from "./illustrator"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
 import type { Outline, RetrievedSource } from "./researcher"
 
@@ -139,6 +140,8 @@ export async function translateArticle(input: {
         role: "assistant",
         content:
           "Bạn là TRANSLATOR của The Source. Dịch bài nghiên cứu EN → tiếng Việt tự nhiên, giữ thuật ngữ chuyên ngành kèm chữ gốc trong ngoặc khi cần, GIỮ NGUYÊN số hiệu trích dẫn [n], giữ link DOI. Giữ markdown. " +
+          // UI-ILL · BB 28: ảnh minh hoạ đã nhúng trong bản EN — dịch không được làm rơi
+          "GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí trong bài. " +
           "Bắt đầu output bằng dòng: [title] TIÊU ĐỀ VIỆT /title] rồi đến thân bài.",
       },
       {
@@ -154,6 +157,10 @@ export async function translateArticle(input: {
     title = m[1].trim()
     body = raw.slice(m.index! + m[0].length).trim()
   }
+  // UI-ILL · BB 28 — safety-net: LLM vẫn làm rơi dòng ảnh nào đó thì chèn lại
+  // chính xác theo vị trí tỷ lệ (không tin tưởng tuyệt đối output LLM)
+  const re = reembedImagesForVi(input.contentMd, body)
+  body = re.contentMd
   // Blogger canonical: <link rel="canonical"> trỏ URL Medium trong phần đầu bài dịch (BB 23.2)
   const canonical = input.canonicalUrl ? `<!-- canonical: ${input.canonicalUrl} -->\n<link rel="canonical" href="${input.canonicalUrl}"/>\n` : ""
   return { title, contentMd: canonical + body }

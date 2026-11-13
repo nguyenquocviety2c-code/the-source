@@ -18,6 +18,7 @@ import {
 import { marked } from "marked"
 import fs from "fs/promises"
 import path from "path"
+import { envVar } from "../env-file"
 
 export type PublishOutcome = {
   platform: "medium" | "blogger"
@@ -36,6 +37,31 @@ const OUTBOX = path.join(process.cwd(), "db", "publish_out")
 // marked đồng bộ, không sanitizer cần thiết: nội dung do pipeline sinh + TB duyệt.
 function mdToHtml(md: string): string {
   return marked.parse(md, { async: false, gfm: true, breaks: false })
+}
+
+// UI-ILL · BB 28 — origin public cho ảnh nhúng (/images/articles/…) khi ĐĂNG THẬT:
+// Medium/Blogger cần URL tuyệt đối; trong app (reader preview) dùng tương đối là đủ.
+// PUBLIC_APP_ORIGIN thiếu → trả rỗng → giữ tương đối (dry-run vẫn xem được file local).
+function publicAssetOrigin(): string {
+  const pinned = envVar("PUBLIC_APP_ORIGIN") || process.env.PUBLIC_APP_ORIGIN || ""
+  try {
+    const u = new URL(pinned)
+    return u.protocol === "https:" ? u.origin : ""
+  } catch {
+    return ""
+  }
+}
+
+// Markdown gửi Medium: ](/images/… → ](https://origin/images/…
+function absolutizeMdImages(md: string): string {
+  const o = publicAssetOrigin()
+  return o ? md.replace(/\]\(\/images\//g, `](${o}/images/`) : md
+}
+
+// HTML gửi Blogger: src="/images/… → src="https://origin/images/…
+function absolutizeHtmlImages(html: string): string {
+  const o = publicAssetOrigin()
+  return o ? html.replace(/src="\/images\//g, `src="${o}/images/`) : html
 }
 
 // Medium REST: POST https://api.medium.com/v1/posts (Authorization: Bearer <integration token>)
@@ -106,7 +132,7 @@ export async function publishToMedium(articleId: string): Promise<PublishOutcome
     })
     return { platform, dryRun: true, ok: true, renderedFile: file, detail: "DRY-RUN: đã render file into outbox, không gọi API Medium" }
   }
-  const r = await mediumLive({ title: article.title, contentMd: article.contentMd ?? "" })
+  const r = await mediumLive({ title: article.title, contentMd: absolutizeMdImages(article.contentMd ?? "") })
   await logAgentRun({
     agentRole: "publisher",
     action: "publish_medium_live",
@@ -151,7 +177,7 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
   // Nhãn bài theo domain dự án + thương hiệu (Blogger labels)
   const domainLabel = article.project?.domain ? DOMAIN_LABELS[article.project.domain] : undefined
   const labels = ["The Source", "Machine Learning × Xã hội", ...(domainLabel ? [domainLabel] : [])]
-  const html = mdToHtml(article.contentMd ?? "")
+  const html = absolutizeHtmlImages(mdToHtml(article.contentMd ?? ""))
   const r = await bloggerLive({ title: article.title, html, canonicalUrl: mediumCanonical ?? undefined, labels })
   await logAgentRun({
     agentRole: "publisher",
