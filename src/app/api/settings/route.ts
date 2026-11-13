@@ -28,7 +28,7 @@ const CRON_SLOTS: SettingsResponse["cron"] = [
   { phase: "RESEARCH", slot: "cron 07:30", timeVN: "07:30", desc: "Tiếp nối từ điểm dừng (lượt 2/3)" },
   { phase: "RESEARCH", slot: "cron 08:30", timeVN: "08:30", desc: "Tiếp nối từ điểm dừng (lượt 3/3)" },
   { phase: "REVIEW", slot: "cron 09:00", timeVN: "09:00", desc: "Ban biên tập chấm, đóng gói lô Gate 2" },
-  { phase: "PUBLISH", slot: "cron 15:00", timeVN: "15:00", desc: "Đăng theo lịch — Blogger tự đăng NGAY khi TB duyệt Cổng 2; Medium chờ token, canonical" },
+  { phase: "PUBLISH", slot: "cron 15:00", timeVN: "15:00", desc: "Đăng theo lịch — Blogger tự đăng NGAY khi TB duyệt Cổng 2, cả 2 chế độ xem English + Tiếng Việt (BB 29); Medium chờ token" },
   { phase: "CONSOLIDATE", slot: "cron 23:00", timeVN: "23:00", desc: "Episodic → semantic, rà nguồn cũ, gom analytics phản hồi Scout" },
 ]
 

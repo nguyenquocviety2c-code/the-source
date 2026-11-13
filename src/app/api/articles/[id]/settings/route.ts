@@ -1,9 +1,11 @@
 // PUT /api/articles/[id]/settings — BB 27: TB lưu Cài đặt riêng bài ngay tại Cổng 2
-// (dialog Cài đặt: khung số từ, câu hỏi bài viết trả lời, ý/vấn đề khai thác, ghi chú).
-// Pha RESEARCH viết lại bài revision sẽ đọc đúng spec này — "Yêu cầu sửa" giờ có ý nghĩa thật.
+// (dialog Cài đặt: khung số từ, câu hỏi bài viết trả lời, ý/vấn đề khai thác, ghi chú,
+// CỜ LĨNH VỰC — tab Blogger). Pha RESEARCH viết lại bài revision sẽ đọc đúng spec
+// này — "Yêu cầu sửa" giờ có ý nghĩa thật; cờ lĩnh vực được publisher dùng khi đăng.
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
+import { parseCategories } from "@/lib/labels"
 
 export const dynamic = "force-dynamic"
 
@@ -17,6 +19,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     questions?: unknown
     angles?: unknown
     notes?: unknown
+    categories?: unknown
   }
   try {
     const article = await db.article.findUnique({ where: { id } })
@@ -51,6 +54,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
         : []
     const notes = typeof body.notes === "string" ? body.notes.slice(0, 4000) : ""
 
+    // Cờ lĩnh vực (tab Blogger) — 0–4 cờ khoá hợp lệ; bo qua flag lạ
+    const categories = parseCategories(body.categories)
+
     const settings = {
       savedAt: new Date().toISOString(),
       lengthMin,
@@ -59,7 +65,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       angles: strArr(body.angles),
       notes,
     }
-    await db.article.update({ where: { id }, data: { settings } })
+    await db.article.update({ where: { id }, data: { settings, categories } })
     return Response.json({
       ok: true,
       settings: {
@@ -70,6 +76,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
         angles: settings.angles,
         notes: settings.notes,
       },
+      categories,
     })
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 })

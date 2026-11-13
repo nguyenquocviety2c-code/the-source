@@ -161,6 +161,10 @@ model Article {
   contentVi   String?
   titleVi     String?
   contentViAt DateTime?
+  // CỜ LĨNH VỰC (tab Blogger) — mảng khoá domain: social|life|applied|formal.
+  // Mặc định = [project.domain] lúc tạo bài; TB chỉnh được nhiều cờ tại Cổng 2
+  // (dialog Cài đặt bài) — publisher gắn nhãn EN tương ứng từng cờ để bài vào đúng tab.
+  categories  Json?
   publishedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

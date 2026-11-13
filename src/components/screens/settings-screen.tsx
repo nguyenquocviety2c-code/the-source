@@ -8,12 +8,14 @@ import {
   ChevronDown,
   Copy,
   Database,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   Monitor,
+  Palette,
   RotateCcw,
   Scale,
   Search,
@@ -59,7 +61,7 @@ const KEY_ROWS: { key: keyof SettingsResponse["keys"]; name: string; desc: strin
   { key: "nim", name: "NVIDIA NIM", desc: "Model embed nemotron khi swap-provider", env: "NIM_API_KEY" },
   { key: "openalex", name: "OpenAlex", desc: "Ngưỡng API nguồn nghiên cứu", env: "OPENALEX_API_KEY" },
   { key: "medium", name: "Medium", desc: "Token xuất bản bản EN", env: "MEDIUM_TOKEN" },
-  { key: "google", name: "Google / Blogger", desc: "OAuth2 + refresh token đăng bản VN", env: "GOOGLE_CLIENT_ID + GOOGLE_REFRESH_TOKEN" },
+  { key: "google", name: "Google / Blogger", desc: "OAuth2 + refresh token đăng cả 2 bản EN + VI", env: "GOOGLE_CLIENT_ID + GOOGLE_REFRESH_TOKEN" },
 ]
 
 type IconType = React.ComponentType<{ className?: string }>
@@ -680,6 +682,125 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
   )
 }
 
+// ── Card Giao diện Blogger — theme "Academic Reader" song ngữ (BB 29) ──────
+// TB dán theme qua Blogger → Chủ đề → Chỉnh sửa HTML (Blogger API không có
+// endpoint sửa theme) — app soạn sẵn XML + trang Giới thiệu, TB chỉ tải/dán.
+function BloggerThemeCard() {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState<"" | "theme" | "about">("")
+
+  const copyStatic = async (url: string, what: string) => {
+    setBusy(url.includes("theme") ? "theme" : "about")
+    try {
+      const text = await fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.text()
+      })
+      try {
+        await navigator.clipboard.writeText(text)
+      } catch {
+        // fallback trình duyệt chặn clipboard — textarea ẩn + execCommand
+        const ta = document.createElement("textarea")
+        ta.value = text
+        ta.style.position = "fixed"
+        ta.style.opacity = "0"
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand("copy")
+        document.body.removeChild(ta)
+      }
+      toast({ title: `Đã sao chép ${what}`, description: "Dán (Ctrl+V) sang tab Blogger vừa mở." })
+    } catch (e) {
+      toast({ title: `Không sao chép được ${what}`, description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setBusy("")
+    }
+  }
+
+  return (
+    <SettingsCard
+      icon={Palette}
+      title="Giao diện Blogger — theme song ngữ + 4 tab lĩnh vực"
+      desc="Theme “THE SOURCE”: 2 chế độ xem English / Tiếng Việt (toàn bộ giao diện đổi theo ngôn ngữ), 4 tab lĩnh vực — Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI — thanh chuyển ngôn ngữ trên từng bài, khung đọc tối ưu, tự tương thích chế độ tối."
+    >
+      <div className="space-y-3">
+        {/* Xem trước thiết kế — mô phỏng thu nhỏ bằng đúng bảng màu theme */}
+        <div className="overflow-hidden rounded-lg border" aria-label="Xem trước thiết kế theme">
+          <div className="flex items-center gap-2 border-b bg-[#faf9f4] px-3 py-2">
+            <span className="flex size-6 items-center justify-center rounded-md bg-[#1e9e63] font-serif text-[10px] font-bold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]">TS</span>
+            <span className="font-serif text-[11px] font-bold tracking-[0.14em] text-[#1f2a24]">THE SOURCE</span>
+            <span className="ml-auto inline-flex overflow-hidden rounded-full border border-[#bfe3cf] bg-[#e9f6ef] text-[9px] font-semibold">
+              <span className="px-2 py-0.5 text-[#136b45]">English</span>
+              <span className="border-l border-[#bfe3cf] px-2 py-0.5 text-[#136b45]">Tiếng Việt</span>
+            </span>
+          </div>
+          <div className="space-y-2 bg-[#faf9f4] p-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#bfe3cf] bg-[#e9f6ef] px-2 py-1 text-[9px] font-semibold text-[#136b45]">
+              <span className="uppercase tracking-wider opacity-80">Ngôn ngữ</span>
+              <span className="border-b border-[#1e9e63]">Đọc bài này bằng tiếng Việt →</span>
+            </div>
+            <div className="rounded-lg border border-[#e7e4d9] bg-white p-2.5 shadow-sm">
+              <p className="font-serif text-[12px] font-bold leading-snug text-[#1f2a24]">Học máy thực sự thay đổi những gì trong phương pháp nghiên cứu…</p>
+              <div className="mt-1.5 space-y-1">
+                <div className="h-1.5 w-full rounded bg-[#e7e4d9]" />
+                <div className="h-1.5 w-11/12 rounded bg-[#e7e4d9]" />
+                <div className="h-1.5 w-4/5 rounded bg-[#e7e4d9]" />
+              </div>
+              <span className="mt-1.5 inline-block border-b-2 border-[#1e9e63] text-[9px] font-semibold text-[#136b45]">Đọc tiếp →</span>
+            </div>
+          </div>
+          <div className="bg-[#136b45] px-3 py-1.5 text-[8px] tracking-wide text-white/80">THE SOURCE · Vận hành trên nền tảng Blogger</div>
+        </div>
+
+        <ol className="space-y-2.5">
+          <li className="flex items-start gap-2.5">
+            <StepNum n={1} />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              Tải file theme về máy (hoặc bấm “Sao chép theme”) — file <span className="font-mono">blogger-theme.xml</span> đã có sẵn đầy đủ widget hiển thị bài đăng, 2 chế độ xem ngôn ngữ, 4 tab lĩnh vực và thanh chuyển ngôn ngữ.
+              <strong className="text-foreground"> Quan trọng:</strong> theme đang chạy trên blog bị mất widget bài đăng (lỗi “không thấy bài nào”) — phải dán ĐẦY ĐỦ file này đè lên toàn bộ HTML cũ (Ctrl+A chọn hết trước khi dán) thì bài mới hiện lại.
+            </p>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <StepNum n={2} />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              Mở <ConsoleLink href="https://www.blogger.com/" text="Blogger" /> → chọn blog → <strong>Chủ đề (Theme)</strong> → bấm mũi tên cạnh <strong>Tùy chỉnh</strong> → <strong>Chỉnh sửa HTML</strong> → chọn hết nội dung cũ (Ctrl+A) → dán theme mới → <strong>Lưu</strong>. Giao diện đổi ngay, không mất bài.
+            </p>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <StepNum n={3} />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              Tạo trang giới thiệu: Blogger → <strong>Trang (Pages)</strong> → <strong>Trang mới</strong> → tiêu đề <span className="font-mono">Giới thiệu</span> → chuyển khung soạn sang <strong>chế độ xem HTML</strong> → dán nội dung “Trang Giới thiệu” bên dưới → <strong>Xuất bản</strong>. Kiểm tra URL trang phải là <span className="font-mono">/p/gioi-thieu.html</span> — nếu khác, sửa 2 liên kết “Giới thiệu” trong theme cho khớp.
+            </p>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <StepNum n={4} />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              Chuẩn bị kiếm tiền: <strong>Cài đặt</strong> → mục <strong>Adult content (Nội dung người trưởng thành) → TẮT</strong> (bắt buộc để AdSense duyệt — hiện đang bật, cần tắt ngay), rồi đăng ký <ConsoleLink href="https://search.google.com/search-console" text="Google Search Console" /> và gửi <span className="font-mono">sitemap.xml</span> của blog.
+            </p>
+          </li>
+        </ol>
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="h-9" asChild>
+            <a href="/blogger-theme.xml" download="the-source-blogger-theme.xml">
+              <Download className="size-4" aria-hidden /> Tải theme (.xml)
+            </a>
+          </Button>
+          <Button variant="outline" className="h-9" onClick={() => void copyStatic("/blogger-theme.xml", "theme")} disabled={busy === "theme"}>
+            {busy === "theme" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Copy className="size-4" aria-hidden />} Sao chép theme
+          </Button>
+          <Button variant="outline" className="h-9" onClick={() => void copyStatic("/blogger-about.html", "trang Giới thiệu")} disabled={busy === "about"}>
+            {busy === "about" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Copy className="size-4" aria-hidden />} Trang Giới thiệu
+          </Button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Bài mới tự gắn nhãn <span className="font-mono">English</span> / <span className="font-mono">Tiếng Việt</span> (2 chế độ xem) và nhãn lĩnh vực theo <strong>cờ tích tại Cổng 2</strong> (Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI) — 4 tab đầu trang lọc đúng theo các nhãn này, bài liên ngành xuất hiện ở nhiều tab. Thanh chuyển ngôn ngữ tự nhúng chéo giữa bản EN – VI.
+        </p>
+      </div>
+    </SettingsCard>
+  )
+}
+
 // ── Màn chính ─────────────────────────────────────────────────────────────
 export function SettingsScreen() {
   const { toast } = useToast()
@@ -704,12 +825,18 @@ export function SettingsScreen() {
     setLoading(true)
     api<SettingsResponse>("/api/settings")
       .then((r) => {
-        if (!cancelled) {
-          setData(r)
-          setError(null)
-          setRubricWeights(Object.fromEntries(r.rubric.map((c) => [c.key, c.weight])))
-          setStyleMd(r.styleGuide?.contentMd ?? "")
-        }
+        if (cancelled) return
+        setData(r)
+        setError(null)
+        // FIX rà soát 11/2026: mọi hành động trong thẻ Blogger (lưu client id,
+        // đổi blog, tắt dry-run…) đều bump reloadKey → trước đây re-seed vô điều
+        // kiện này XÓA MẤT rubric/style guide TB đang sửa dở. Giờ chỉ re-seed
+        // khi không có chỉnh sửa chưa lưu (so với bản server trước đó).
+        const prevRubric = data?.rubric
+        const rubricDirty = !!prevRubric && prevRubric.some((c) => (rubricWeights?.[c.key] ?? 0) !== c.weight)
+        if (!rubricDirty) setRubricWeights(Object.fromEntries(r.rubric.map((c) => [c.key, c.weight])))
+        const styleDirty = !!data?.styleGuide && styleMd !== data.styleGuide.contentMd
+        if (!styleDirty) setStyleMd(r.styleGuide?.contentMd ?? "")
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message)
@@ -720,6 +847,7 @@ export function SettingsScreen() {
     return () => {
       cancelled = true
     }
+    // data/rubricWeights/styleMd đọc từ closure lúc effect chạy — cố ý: chỉ re-run khi reloadKey đổi
   }, [reloadKey])
 
   const rubricTotal = useMemo(
@@ -953,6 +1081,8 @@ export function SettingsScreen() {
         {data.blogger ? (
           <BloggerCard blogger={data.blogger} onReload={() => setReloadKey((k) => k + 1)} />
         ) : null}
+
+        <BloggerThemeCard />
 
         <SettingsCard icon={Scale} title="Rubric Ban biên tập" desc="8 tiêu chí chấm mù — tổng trọng số phải bằng 10.">
           <div className="space-y-3">

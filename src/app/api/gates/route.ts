@@ -1,4 +1,6 @@
 // GET /api/gates — Hàng chờ duyệt 3 cổng (BB 9.2 ⭐) · POST — TB phán quyết
+// Nhịp triển khai hằng ngày: P3 RESEARCH 06:30 (bài duyệt Cổng 1 → chuỗi viết)
+// · P4 REVIEW 09:00 (lưới an toàn bài kẹt) · P6 PUBLISH 15:00 (bài duyệt Cổng 2 → đăng).
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { Prisma } from "@prisma/client"
@@ -6,6 +8,7 @@ import { guardApi } from "@/lib/auth"
 import { runPhase } from "@/lib/pipeline/phases"
 import { doiUrl } from "@/lib/research/doi"
 import { normalizeSettingsForUi, effectiveWriterSettings } from "@/lib/article-settings"
+import { parseCategories, CATEGORY_KEYS } from "@/lib/labels"
 import { uuidv4 } from "@/lib/ids"
 import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
 
@@ -106,6 +109,14 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     wordCount: article.wordCount,
     projectCode: article.project?.code ?? null,
     domain: article.project?.domain ?? null,
+    // Cờ lĩnh vực (tab Blogger) — TB đã chỉnh tại Cổng 2 thì dùng đúng cờ;
+    // chưa từng lưu thì prefill theo domain đề tài
+    categories: (() => {
+      const cats = parseCategories(article.categories)
+      if (cats.length > 0) return cats
+      const d = article.project?.domain
+      return d && (CATEGORY_KEYS as readonly string[]).includes(d) ? [d] : []
+    })(),
     createdAt: article.createdAt.toISOString(),
     contentPreview: (article.contentMd || "").slice(0, 700) + ((article.contentMd || "").length > 700 ? "…" : ""),
     // BB 25.3 — Cổng 2 là duyệt CUỐI trước khi đăng: TB phải đọc được TOÀN BÀI
@@ -194,20 +205,37 @@ export async function POST(req: NextRequest) {
       if (!project) return Response.json({ error: "Không tìm thấy project" }, { status: 404 })
       if (decision === "approve") {
         await db.project.update({ where: { id: project.id }, data: { status: "active", approvedAt: now } })
-        effects.push(`Charter ${project.code} → DỰ ÁN ACTIVE — sinh jobs research ở lượt cron 06:30 (hoặc chạy pha research ngay)`)
+        effects.push(`Charter ${project.code} → DỰ ÁN ACTIVE — cron P3 RESEARCH 06:30 hằng ngày tự triển khai: thu thập nguồn → viết → chấm → đóng gói lên Cổng 2`)
       } else if (decision === "reject") {
         await db.project.update({ where: { id: project.id }, data: { status: "rejected" } })
         effects.push(`Charter ${project.code} từ chối`)
       } else {
         await db.project.update({ where: { id: project.id }, data: { charterNote: `${project.charterNote ?? ""}\n\nTB yêu cầu sửa: ${body.note ?? ""}`.trim() } })
-        effects.push(`Charter ${project.code} gác lại — ghi chú TB đã kèm (Scout sẽ nắm theo)`)
+        // FIX rà soát 11/2026 — RE-QUEUE: trước đây decision chuyển request_changes
+        // làm charter BIẾN MẤT khỏi Cổng 1 vĩnh viễn (loadGate1 chỉ list pending,
+        // Scout không tái tạo decision cho code đã có) → đề tài kẹt không đường
+        // phán quyết lại. Giữ charter trong hàng chờ kèm ghi chú TB đã kèm trong
+        // charterNote — TB xem lại và Duyệt/Từ chối khi đã sẵn sàng.
+        const pendingRow = await db.gateDecision.findFirst({ where: { gate: 1, entityId, decision: "pending" }, orderBy: { createdAt: "desc" } })
+        if (!pendingRow) {
+          await db.gateDecision.create({
+            data: {
+              id: uuidv4(),
+              gate: 1,
+              entityId,
+              decision: "pending",
+              note: `[Yêu cầu sửa ${now.toLocaleString("vi-VN")}]: ${(body.note ?? "").slice(0, 300)}`,
+            },
+          })
+        }
+        effects.push(`Charter ${project.code} gác lại nhưng VẪN Ở Cổng 1 — ghi chú TB đã kèm trong charterNote, TB phán quyết lại khi đã chỉnh`)
       }
     } else if (gate === 2) {
       const article = await db.article.findUnique({ where: { id: entityId } })
       if (!article) return Response.json({ error: "Không tìm thấy bài" }, { status: 404 })
       if (decision === "approve") {
         await db.article.update({ where: { id: article.id }, data: { status: "approved" } })
-        effects.push(`Bài "${article.title}" → APPROVED — pha PUBLISH tự chạy nền: dịch VN → BLOGGER TỰ ĐĂNG NGAY (đã kết nối + tắt dry-run) + lên kế hoạch Medium (BB 10, 23.2)`)
+        effects.push(`Bài "${article.title}" → APPROVED — pha PUBLISH tự chạy nền NGAY (dịch VN → đăng Blogger khi đã kết nối) + cron P6 PUBLISH 15:00 hằng ngày rà lại bài duyệt chưa đăng (BB 10, 23.2)`)
         // fire-and-forget: pha publish (dịch + plan + đăng blogger đến hạn ngay + medium dry-run/live theo token)
         runPhase("publish").catch((err) => console.error("publish phase sau gate2 approve:", err))
       } else if (decision === "reject") {

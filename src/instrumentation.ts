@@ -7,8 +7,11 @@
 // guardTick() trong guardApi() (mọi API route) lo phần đó, không cần restart.
 // File thử: sửa .env rỗng token rồi mở trang / (poll /api/overview) — token
 // phải tự về sau 1 request, xem .env-guard.log.
+// FIX rà soát 11/2026: gọi thêm fixProcessDatabaseUrl() — shell platform export
+// sẵn DATABASE_URL SQLite (thắng .env khi Next nạp env) → ghi đè từ .env tại boot.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return
-  const { startEnvGuard } = await import("@/lib/env-guard")
+  const { startEnvGuard, fixProcessDatabaseUrl } = await import("@/lib/env-guard")
+  fixProcessDatabaseUrl()
   startEnvGuard()
 }

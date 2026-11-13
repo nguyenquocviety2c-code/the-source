@@ -197,6 +197,14 @@
 .reader-prose strong {
   @apply font-semibold text-foreground;
 }
+/* UI-ILL · BB 28 — ảnh minh hoạ của ILLUSTRATOR trong dialog đọc bài + thư viện */
+.reader-prose img {
+  @apply my-6 w-full rounded-xl border border-border/60 shadow-sm;
+}
+/* caption công bố AI ở đoạn ngay sau ảnh (markdown: ảnh 1 khối, caption 1 khối <em>) */
+.reader-prose p:has(> img) + p {
+  @apply text-xs text-muted-foreground/80;
+}
 
 /* scrollbar mảnh cho list dài */
 .thin-scroll::-webkit-scrollbar {

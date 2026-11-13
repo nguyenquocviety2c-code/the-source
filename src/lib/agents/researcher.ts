@@ -6,6 +6,7 @@ import { db } from "../db"
 import { vectorTopK, expandHops, globalTopCommunities, communityPaperNodes } from "../graph"
 import { logAgentRun, llmJson } from "./llm"
 import { tierOf } from "../standards"
+import { pubYear } from "../utils"
 
 export type RetrievedSource = {
   sourceId: string
@@ -13,7 +14,9 @@ export type RetrievedSource = {
   title: string
   doi: string | null
   venue: string | null
-  pubDate: Date | null
+  // Date khi đọc trực tiếp từ DB; ISO string khi đi qua output JSON của step
+  // machine (resume lượt trước) — luôn đọc qua helper pubYear() cho an toàn.
+  pubDate: Date | string | null
   abstract: string | null
   trust: number
   score: number
@@ -108,7 +111,7 @@ export async function makeOutline(project: {
   researchQuestions: unknown
   productType: string
 }, sources: RetrievedSource[], opts?: { questions?: string[] }): Promise<Outline> {
-  const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
+  const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${pubYear(s.pubDate)})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
   const tier = tierOf(project.productType)
   const sectionsGuide =
     tier === "deep"

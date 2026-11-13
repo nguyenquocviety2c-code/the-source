@@ -36,6 +36,19 @@ export async function reviveStaleSteps(): Promise<number> {
       data: { status: "failed", error: "hồi sức: step kẹt running từ lượt trước (A5)", finishedAt: new Date() },
     })
   }
+  // FIX rà soát 11/2026: đóng cả JOB ZOMBIE — job "running" mà step cuối đã
+  // fail hết >30' (process chết giữa chừng) trước đây kẹt mãi ở trạng thái
+  // running, làm dashboard đếm sai "đang chạy" và không bao giờ tự đóng.
+  if (stale.length > 0) {
+    await db.job.updateMany({
+      where: {
+        status: "running",
+        createdAt: { lt: cutoff },
+        steps: { none: { status: "running" } },
+      },
+      data: { status: "failed", finishedAt: new Date(), cronRunId: "hồi sức: job kẹt running từ lượt trước (A5)" },
+    })
+  }
   return stale.length
 }
 

@@ -55,6 +55,9 @@ export type ArticleCard = {
   wordCount: number | null
   projectCode: string | null
   domain: string | null
+  // Cờ lĩnh vực (tab Blogger): social|life|applied|formal — mặc định [domain],
+  // TB chỉnh nhiều cờ tại Cổng 2; publisher gắn nhãn EN tương ứng từng cờ.
+  categories: string[]
   createdAt: string
   contentPreview: string | null
   contentMd: string | null
@@ -340,4 +343,81 @@ export type SearchResponse = {
   provider: string
   model: string
   dim: number
+}
+
+// ── NGHIÊN CỨU BỔ SUNG (BB 29 · UI-ENRICH) — agent ENRICHER chạy tại Cổng 2 ──
+// TB bấm nút → agent kiểm tra bài (số từ đúng thiết lập? chiều sâu? hấp dẫn? cần
+// bổ sung gì? có ảnh chưa?) → nếu cần thì viết lại + sinh ảnh + kiểm chứng lại.
+
+// Kết quả bước AUDIT — hiển thị trong dialog ngay cả khi các bước sau còn chạy
+export type EnrichAuditDTO = {
+  wordCount: number
+  frameMin: number
+  frameMax: number
+  lengthVerdict: "ok" | "short" | "long"
+  imageCount: number
+  imageQuota: number
+  citationCount: number
+  depthScore: number | null
+  engagementScore: number | null
+  depthIssues: string[]
+  engagementIssues: string[]
+  missingContent: string[]
+  summary: string
+  needsRewrite: boolean
+  needsIllustration: boolean
+  reasons: string[]
+}
+
+// Kết quả bước REWRITE — thống kê đổi thay của bài
+export type EnrichEditDTO = {
+  rewritten: boolean
+  aborted: string | null // bài rời Cổng 2 giữa chừng → không sửa gì
+  wordBefore: number
+  wordAfter: number
+  frameMin: number
+  frameMax: number
+  lengthVerdict: "ok" | "short" | "long"
+  newCitations: number
+  claimsMapped: number
+  sectionsAdded: string[]
+  titleChanged: boolean
+  viLeak: boolean
+  sourcesFetched: number
+}
+
+// Báo cáo tổng — output của step "enrich:report"
+export type EnrichReportDTO = {
+  audit: EnrichAuditDTO
+  plan: string[]
+  edit: EnrichEditDTO | null
+  illustration: { planned: number; embedded: number; dropped: number; skipped?: string } | null
+  factcheck: { failed: number; warned: number; clean: boolean } | null
+  review: { avg: number; pass: boolean; passCount: number; total: number } | null
+  warnings: string[]
+  aborted: string | null
+}
+
+// 1 bước job trong lượt enrich (GET poll trả về cho dialog)
+export type EnrichStepView = {
+  name: string
+  status: string // pending|running|done|failed|skipped
+  error: string | null
+  output: Record<string, unknown> | null
+}
+
+export type EnrichStartResponse = {
+  ok: boolean
+  jobId: string
+  alreadyRunning: boolean
+}
+
+export type EnrichStatusResponse = {
+  ok: boolean
+  jobId: string
+  status: "running" | "done" | "failed"
+  articleId: string
+  steps: EnrichStepView[]
+  report: EnrichReportDTO | null
+  error: string | null
 }

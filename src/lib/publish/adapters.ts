@@ -2,19 +2,25 @@
 //  Medium (REST chính thức, bài gốc EN) · Blogger (Google API v3, bản dịch VN + canonical trỏ Medium)
 //  DRY-RUN LÀ MẶC ĐỊNH: render file vào outbox local + ghi vết — KHÔNG gọi API thật.
 //  Live khi TB bật PUBLISH_DRY_RUN=0 sau khi kết nối Google OAuth qua wizard Cài đặt (BB 23.4).
+// FIX rà soát 11/2026: Blogger API v3 nhận HTML — chuyển Markdown → HTML bằng marked
+//  trước khi đăng (trước đây đăng markdown thô, bài live hiện ký tự # ## [n] thô).
 import { db } from "../db"
 import { config } from "../config"
-import { DOMAIN_LABELS } from "@/lib/labels"
+import { CATEGORY_LABELS, parseCategories, type CategoryKey } from "@/lib/labels"
 import { logAgentRun } from "../agents/llm"
 import {
   refreshAccessToken,
   insertBloggerPost,
+  getBloggerPost,
+  updateBloggerPost,
   hasOAuthClient,
   googleRefreshToken,
   bloggerBlogId,
 } from "../blogger/oauth"
+import { marked } from "marked"
 import fs from "fs/promises"
 import path from "path"
+import { envVar } from "../env-file"
 
 export type PublishOutcome = {
   platform: "medium" | "blogger"
@@ -28,6 +34,128 @@ export type PublishOutcome = {
 }
 
 const OUTBOX = path.join(process.cwd(), "db", "publish_out")
+
+// Markdown → HTML cho Blogger (API v3 nhận HTML, không nhận markdown).
+// marked đồng bộ, không sanitizer cần thiết: nội dung do pipeline sinh + TB duyệt.
+// FIX 11/2026 (phát hiện trên bài live P4): <link canonical> được nhúng NGAY ĐẦU
+// contentMd là HTML block — CommonMark coi dòng liền sau là tiếp tục của block
+// HTML đó nên heading "# ..." KHÔNG được convert → bài live hiện chữ thô
+// "# Học máy …". Chèn dòng trống sau thẻ <link> trước khi parse.
+function mdToHtml(md: string): string {
+  const normalized = md.replace(/(<link\b[^>]*\/?>)[ \t]*\n(?!\n)/g, "$1\n\n")
+  return marked.parse(normalized, { async: false, gfm: true, breaks: false })
+}
+
+// UI-ILL · BB 28 — origin public cho ảnh nhúng (/images/articles/…) khi ĐĂNG THẬT:
+// Medium/Blogger cần URL tuyệt đối; trong app (reader preview) dùng tương đối là đủ.
+// PUBLIC_APP_ORIGIN thiếu → trả rỗng → giữ tương đối (dry-run vẫn xem được file local).
+function publicAssetOrigin(): string {
+  const pinned = envVar("PUBLIC_APP_ORIGIN") || process.env.PUBLIC_APP_ORIGIN || ""
+  try {
+    const u = new URL(pinned)
+    return u.protocol === "https:" ? u.origin : ""
+  } catch {
+    return ""
+  }
+}
+
+// Markdown gửi Medium: ](/images/… → ](https://origin/images/…
+function absolutizeMdImages(md: string): string {
+  const o = publicAssetOrigin()
+  return o ? md.replace(/\]\(\/images\//g, `](${o}/images/`) : md
+}
+
+// HTML gửi Blogger: src="/images/… → src="https://origin/images/…
+function absolutizeHtmlImages(html: string): string {
+  const o = publicAssetOrigin()
+  return o ? html.replace(/src="\/images\//g, `src="${o}/images/`) : html
+}
+
+// ── BB 29 — HAI CHẾ ĐỘ XEM EN/VI TRÊN BLOGGER ──────────────────────────
+// TB yêu cầu 11/2026: blog có 2 chế độ xem tiếng Anh / tiếng Việt.
+//  · Mỗi bài được đăng BẢN EN lẫn bản VI lên Blogger, dán nhãn ngôn ngữ
+//    ("English" / "Tiếng Việt") — theme có tab lọc theo nhãn.
+//  · Đầu mỗi bài có THANH CHUYỂN NGÔN NGỮ (ts-langbar) trỏ sang bài đối tác.
+//  · Bỏ canonical chéo chết (trỏ URL Medium chưa tồn tại — Google có thể
+//    bỏ lập chỉ mục bài VI). Canonical EN → Medium chỉ gắn khi bài Medium
+//    THẬT SỰ đã đăng (tránh 404); bản VI không gắn canonical chéo ngôn ngữ
+//    (SEO chuẩn cho bản dịch là link chéo, không phải canonical).
+
+// Nhãn ngôn ngữ cho 2 chế độ xem (theme lọc theo nhãn này)
+const LANG_LABEL = { en: "English", vi: "Tiếng Việt" } as const
+
+// Cờ lĩnh vực hiệu dụng của bài (tab Blogger): ưu tiên cờ TB chỉnh tại Cổng 2,
+// thiếu thì rơi về domain đề tài. Mỗi cờ → 1 nhãn EN khớp đúng tab theme:
+// Social Sciences / Life Sciences / Applied Sciences / Computer Science.
+function effectiveCategories(article: { categories: unknown }, domain: string | null | undefined): CategoryKey[] {
+  const cats = parseCategories(article.categories)
+  if (cats.length > 0) return cats
+  if (domain && (Object.keys(CATEGORY_LABELS) as CategoryKey[]).includes(domain as CategoryKey)) {
+    return [domain as CategoryKey]
+  }
+  return []
+}
+
+// Xoá canonical chết nhúng sẵn trong contentMd (bản dịch cũ BB 23.2)
+function stripCanonical(md: string): string {
+  return md
+    .replace(/<!-- canonical: [^\n]* -->\n?/g, "")
+    .replace(/<link rel="canonical"[^>]*\/?>\n?/g, "")
+    .trim()
+}
+
+// Thanh chuyển ngôn ngữ nhúng đầu bài — theme Blogger style qua .ts-langbar
+function langbarHtml(selfLang: "en" | "vi", otherUrl: string | null): string {
+  if (!otherUrl) return ""
+  const text = selfLang === "vi" ? "Read this article in English" : "Đọc bài này bằng tiếng Việt"
+  return (
+    `<div class="ts-langbar" role="navigation" aria-label="Ngôn ngữ">` +
+    `<span class="ts-langbar-tag">${selfLang === "vi" ? "Ngôn ngữ" : "Language"}</span>` +
+    `<a class="ts-langbar-link" href="${otherUrl}">${text} →</a>` +
+    `</div>\n\n`
+  )
+}
+
+// Tìm bài đối tác (ngôn ngữ kia) ĐÃ đăng blogger — trả url + remoteId để vá langbar
+async function bloggerCounterpart(article: {
+  id: string
+  lang: string
+  parentArticleId: string | null
+}): Promise<{ articleId: string; url: string | null; remoteId: string | null } | null> {
+  let counterpartId: string | null = null
+  if (article.lang === "vi" && article.parentArticleId) {
+    counterpartId = article.parentArticleId
+  } else if (article.lang === "en") {
+    const child = await db.article.findFirst({ where: { parentArticleId: article.id, lang: "vi" }, select: { id: true } })
+    counterpartId = child?.id ?? null
+  }
+  if (!counterpartId) return null
+  const sched = await db.publishSchedule.findFirst({
+    where: { articleId: counterpartId, platform: "blogger", status: "published" },
+  })
+  if (!sched) return null
+  const url = sched.note?.match(/https?:\/\/\S+/)?.[0] ?? null
+  return { articleId: counterpartId, url, remoteId: sched.remoteId }
+}
+
+// Canonical EN → Medium chỉ khi bài Medium đã đăng THẬT (canonicalUrl thật)
+async function liveMediumCanonical(rootArticleId: string): Promise<string | null> {
+  const s = await db.publishSchedule.findFirst({
+    where: { articleId: rootArticleId, platform: "medium", status: "published", canonicalUrl: { not: null } },
+  })
+  return s?.canonicalUrl ?? null
+}
+
+// Bỏ <h1> đứng ngay đầu thân bài — Blogger đã hiển thị tiêu đề bài (post title)
+// là h1 riêng, giữ lại h1 trong content sẽ làm bài live hiện tiêu đề 2 lần.
+function stripLeadingH1(html: string): string {
+  return html.replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/, "")
+}
+
+// HTML thân bài (đã bỏ canonical chết + h1 trùng, ảnh tuyệt đối theo origin public)
+function articleBodyHtml(article: { contentMd: string | null }): string {
+  return stripLeadingH1(absolutizeHtmlImages(mdToHtml(stripCanonical(article.contentMd ?? ""))))
+}
 
 // Medium REST: POST https://api.medium.com/v1/posts (Authorization: Bearer <integration token>)
 async function mediumLive(input: { title: string; contentMd: string; canonicalUrl?: string }): Promise<{ ok: boolean; remoteId?: string; detail: string }> {
@@ -55,31 +183,6 @@ async function mediumLive(input: { title: string; contentMd: string; canonicalUr
   return { ok: true, remoteId: json.data?.id, detail: `Đã đăng Medium: ${json.data?.url ?? json.data?.id}` }
 }
 
-// Blogger API v3: POST .../blogs/{blogId}/posts/ (OAuth refresh → access token) — dùng module blogger/oauth (wizard Cài đặt nạp token)
-async function bloggerLive(input: {
-  title: string
-  html: string
-  canonicalUrl?: string
-  labels?: string[]
-}): Promise<{ ok: boolean; remoteId?: string; detail: string }> {
-  if (!hasOAuthClient() || !googleRefreshToken() || !bloggerBlogId()) {
-    return { ok: false, detail: "Chưa kết nối Google/Blogger — mở Cài đặt → Xuất bản Blogger (BB 23.4)" }
-  }
-  try {
-    const accessToken = await refreshAccessToken()
-    const post = await insertBloggerPost({
-      accessToken,
-      blogId: bloggerBlogId()!,
-      title: input.title,
-      html: input.html + (input.canonicalUrl ? `\n<link rel="canonical" href="${input.canonicalUrl}"/>` : ""), // C1 (17.3): Blogger API không có trường canonical hạng nhất
-      labels: input.labels,
-    })
-    return { ok: true, remoteId: post.id, detail: `Đã đăng Blogger: ${post.url ?? post.id}` }
-  } catch (e) {
-    return { ok: false, detail: `Blogger lỗi: ${(e as Error).message.slice(0, 200)}` }
-  }
-}
-
 export async function publishToMedium(articleId: string): Promise<PublishOutcome> {
   const article = await db.article.findUnique({ where: { id: articleId } })
   if (!article) throw new Error("Không tìm thấy bài")
@@ -97,7 +200,7 @@ export async function publishToMedium(articleId: string): Promise<PublishOutcome
     })
     return { platform, dryRun: true, ok: true, renderedFile: file, detail: "DRY-RUN: đã render file into outbox, không gọi API Medium" }
   }
-  const r = await mediumLive({ title: article.title, contentMd: article.contentMd ?? "" })
+  const r = await mediumLive({ title: article.title, contentMd: absolutizeMdImages(article.contentMd ?? "") })
   await logAgentRun({
     agentRole: "publisher",
     action: "publish_medium_live",
@@ -115,20 +218,27 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
   if (!article) throw new Error("Không tìm thấy bài")
   const platform: "blogger" = "blogger"
   const dryRun = config.publishDryRun
-  // Blogger đăng BẢN DỊCH VN — bắt buộc có bài cha EN (BB 10)
-  if (article.lang !== "vi" || !article.parentArticleId) {
-    return { platform, dryRun, ok: false, blockedReason: "missing_translation", detail: "Blogger cần bản dịch VN (con của bài EN) — chưa có" }
+  // BB 29 — đăng CẢ HAI ngôn ngữ: bản EN (gốc) + bản VI (con của bài EN)
+  if (article.lang !== "en" && article.lang !== "vi") {
+    return { platform, dryRun, ok: false, blockedReason: "unsupported_lang", detail: "Blogger nhận bài EN (gốc) hoặc VI (bản dịch con) — bài này không hợp lệ" }
   }
-  const mediumCanonical =
-    article.parentArticle?.slug
-      ? `https://medium.com/@the-source/${article.parentArticle.slug}` // canonical lấy từ bài cha (17.1 A3)
-      : null
+  if (article.lang === "vi" && !article.parentArticleId) {
+    return { platform, dryRun, ok: false, blockedReason: "missing_parent", detail: "Bản VI cần bài cha EN — chưa có" }
+  }
+  const rootArticleId = article.lang === "vi" ? article.parentArticleId! : article.id
+  const mediumCanonical = await liveMediumCanonical(rootArticleId)
+  const counterpart = await bloggerCounterpart(article)
+  const langbar = langbarHtml(article.lang, counterpart?.url ?? null)
+  const html =
+    (mediumCanonical && article.lang === "en" ? `<link rel="canonical" href="${mediumCanonical}"/>\n\n` : "") +
+    langbar +
+    articleBodyHtml(article)
   if (dryRun) {
     const file = path.join(OUTBOX, `${article.slug}-blogger.html`)
     await fs.mkdir(OUTBOX, { recursive: true })
     await fs.writeFile(
       file,
-      `<!-- DRY-RUN The Source → Blogger (VN, canonical → Medium) -->\n<link rel="canonical" href="${mediumCanonical ?? "#"}"/>\n\n${article.contentMd}`,
+      `<!-- DRY-RUN The Source → Blogger (${article.lang === "en" ? "EN — chế độ xem English" : "VI — chế độ xem Tiếng Việt"}) -->\n${html}`,
       "utf-8",
     )
     await logAgentRun({
@@ -137,19 +247,61 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
       projectId: article.projectId,
       resultSummary: `Dry-run render ${path.basename(file)} — ${article.title}`,
     })
-    return { platform, dryRun: true, ok: true, canonicalUrl: mediumCanonical ?? undefined, renderedFile: file, detail: "DRY-RUN: đã render file into outbox, không gọi API Blogger" }
+    return { platform, dryRun: true, ok: true, renderedFile: file, detail: "DRY-RUN: đã render file into outbox, không gọi API Blogger" }
   }
-  // Nhãn bài theo domain dự án + thương hiệu (Blogger labels)
-  const domainLabel = article.project?.domain ? DOMAIN_LABELS[article.project.domain] : undefined
-  const labels = ["The Source", "Machine Learning × Xã hội", ...(domainLabel ? [domainLabel] : [])]
-  const r = await bloggerLive({ title: article.title, html: article.contentMd ?? "", canonicalUrl: mediumCanonical ?? undefined, labels })
-  await logAgentRun({
-    agentRole: "publisher",
-    action: "publish_blogger_live",
-    projectId: article.projectId,
-    resultSummary: r.detail,
-  })
-  return { platform, dryRun: false, ok: r.ok, remoteId: r.remoteId, canonicalUrl: mediumCanonical ?? undefined, detail: r.detail }
+  // Live — cần OAuth (wizard Cài đặt nạp token, BB 23.4)
+  if (!hasOAuthClient() || !googleRefreshToken() || !bloggerBlogId()) {
+    return { platform, dryRun, ok: false, blockedReason: "not_connected", detail: "Chưa kết nối Google/Blogger — mở Cài đặt → Xuất bản Blogger (BB 23.4)" }
+  }
+  try {
+    const accessToken = await refreshAccessToken()
+    const blogId = bloggerBlogId()!
+    // Nhãn: thương hiệu + CỜ LĨNH VỰC (mỗi cờ 1 nhãn EN = đúng tab theme lọc) + NGÔN NGỮ.
+    // Cờ lấy từ cài đặt TB tại Cổng 2 (nhiều cờ = bài xuất hiện nhiều tab — chủ đề
+    // liên ngành vd ML×Xã hội), rơi về domain đề tài khi TB chưa chỉnh.
+    const cats = effectiveCategories(article, article.project?.domain)
+    const labels = [
+      "The Source",
+      ...cats.map((k) => CATEGORY_LABELS[k].en),
+      LANG_LABEL[article.lang],
+    ]
+    const post = await insertBloggerPost({ accessToken, blogId, title: article.title, html, labels })
+    // Bài đối tác đã đăng TRƯỚC → vá thêm langbar trỏ về bài vừa đăng (BB 29)
+    let patched = false
+    if (counterpart?.remoteId && post.url) {
+      const cpArticle = await db.article.findUnique({ where: { id: counterpart.articleId } })
+      if (cpArticle) {
+        const cpRootId = cpArticle.lang === "vi" ? cpArticle.parentArticleId! : cpArticle.id
+        const cpMediumCanonical = await liveMediumCanonical(cpRootId)
+        const cpHtml =
+          (cpMediumCanonical && cpArticle.lang === "en" ? `<link rel="canonical" href="${cpMediumCanonical}"/>\n\n` : "") +
+          langbarHtml(cpArticle.lang as "en" | "vi", post.url) +
+          articleBodyHtml(cpArticle)
+        try {
+          await updateBloggerPost({ accessToken, blogId, postId: counterpart.remoteId, content: cpHtml })
+          patched = true
+        } catch {
+          // vá langbar là best-effort — bài chính vẫn đã đăng thành công
+        }
+      }
+    }
+    await logAgentRun({
+      agentRole: "publisher",
+      action: "publish_blogger_live",
+      projectId: article.projectId,
+      resultSummary: `Đã đăng Blogger (${article.lang === "en" ? "English" : "Tiếng Việt"}): ${post.url ?? post.id}${patched ? " + vá langbar bài đối tác" : ""}`,
+    })
+    return {
+      platform,
+      dryRun: false,
+      ok: true,
+      remoteId: post.id,
+      canonicalUrl: mediumCanonical ?? undefined,
+      detail: `Đã đăng Blogger (${article.lang === "en" ? "bản EN" : "bản VI"}): ${post.url ?? post.id}${patched ? " — đã vá thanh ngôn ngữ cho bài đối tác" : ""}`,
+    }
+  } catch (e) {
+    return { platform, dryRun: false, ok: false, detail: `Blogger lỗi: ${(e as Error).message.slice(0, 200)}` }
+  }
 }
 
 export async function isLiveReady(): Promise<{ medium: boolean; blogger: boolean }> {

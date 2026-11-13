@@ -8,6 +8,34 @@ export const DOMAIN_LABELS: Record<string, string> = {
   applied: "Ứng dụng",
 }
 
+// ── CỜ LĨNH VỰC (tab Blogger · 11/2026) ────────────────────────────────────
+// TB chọn 1–4 cờ cho từng bài (dialog Cài đặt tại Cổng 2); publisher gắn nhãn
+// EN tương ứng lên Blogger — theme có 4 tab lọc đúng theo nhãn này:
+//   Khoa học xã hội / Khoa học sự sống / Khoa học ứng dụng / Khoa học máy tính & AI.
+// Khoá cờ = khoá domain sẵn có để mặc định kế thừa tự nhiên từ đề tài.
+export const CATEGORY_KEYS = ["social", "life", "applied", "formal"] as const
+export type CategoryKey = (typeof CATEGORY_KEYS)[number]
+
+export const CATEGORY_LABELS: Record<CategoryKey, { vi: string; en: string }> = {
+  social: { vi: "Khoa học xã hội", en: "Social Sciences" },
+  life: { vi: "Khoa học sự sống", en: "Life Sciences" },
+  applied: { vi: "Khoa học ứng dụng", en: "Applied Sciences" },
+  formal: { vi: "Khoa học máy tính & AI", en: "Computer Science" },
+}
+
+// Chuẩn hoá mảng cờ lưu trong Article.categories (Json) — bỏ khoá lạ, đi trùng.
+export function parseCategories(raw: unknown): CategoryKey[] {
+  if (!Array.isArray(raw)) return []
+  const seen: CategoryKey[] = []
+  for (const v of raw) {
+    if (typeof v === "string" && (CATEGORY_KEYS as readonly string[]).includes(v)) {
+      const k = v as CategoryKey
+      if (!seen.includes(k)) seen.push(k)
+    }
+  }
+  return seen
+}
+
 export const STATUS_LABELS: Record<string, string> = {
   draft: "Bản nháp",
   citation_checked: "Đã kiểm trích dẫn",

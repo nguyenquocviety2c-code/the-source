@@ -4,8 +4,10 @@
 // BB 27: nhận spec riêng của TB (khung số từ, câu hỏi, góc khai thác, ghi chú) khi viết lại bài revision;
 //        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
-import { llm, logAgentRun } from "./llm"
+import { llm, logAgentRun, parseJsonLoose } from "./llm"
+import { reembedImagesForVi } from "./illustrator"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
+import { pubYear } from "../utils"
 import type { Outline, RetrievedSource } from "./researcher"
 
 export type DraftResult = {
@@ -41,7 +43,7 @@ export async function draftArticle(project: {
   domain: string
 }, outline: Outline, sources: RetrievedSource[], opts?: DraftOptions): Promise<DraftResult> {
   const sourceList = sources
-    .map((s, i) => `[${i + 1}] ${s.title} — ${s.venue || "?"} (${s.pubDate?.getUTCFullYear() || "?"})${s.doi ? ` — DOI: ${s.doi}` : ""}\n    ${(s.abstract || "").slice(0, 280)}`)
+    .map((s, i) => `[${i + 1}] ${s.title} — ${s.venue || "?"} (${pubYear(s.pubDate)})${s.doi ? ` — DOI: ${s.doi}` : ""}\n    ${(s.abstract || "").slice(0, 280)}`)
     .join("\n")
 
   const tierGuide = tierGuideText(project.productType, opts?.lengthOverride)
@@ -84,13 +86,19 @@ export async function draftArticle(project: {
     ],
   })
 
-  const splitIdx = raw.indexOf("===CLAIMS===")
-  const contentMd = (splitIdx >= 0 ? raw.slice(0, splitIdx) : raw).trim()
+  // FIX rà soát 11/2026: cắt chuỗi quanh marker ===CLAIMS=== bằng regex khoan dung
+  // (===CLAIMS===, === CLAIMS ===, ===== CLAIMS =====…) — trước đây indexOf cố định
+  // + slice(splitIdx + 11) lệch 1 ký tự "=" và đổ toàn bộ response thành content
+  // khi GLM viết marker có khoảng trắng → claims=[] → bài không trích dẫn nào.
+  // FIX BB 29: parse claims qua parseJsonLoose (sửa \n thô trong chuỗi + code fence
+  // + auto-close JSON cắt cụt) — JSON.parse strict hay fail khi GLM pretty-print.
+  const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
+  const contentMd = (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim()
   let claims: DraftResult["claims"] = []
-  if (splitIdx >= 0) {
+  if (markerMatch?.index != null) {
     try {
-      const jsonPart = raw.slice(splitIdx + 11).trim()
-      const parsed = JSON.parse(jsonPart.match(/[\[{][\s\S]*[\]}]/)?.[0] || "{}") as { claims?: DraftResult["claims"] }
+      const jsonPart = raw.slice(markerMatch.index + markerMatch[0].length).trim()
+      const parsed = parseJsonLoose<{ claims?: DraftResult["claims"] }>(jsonPart)
       claims = parsed.claims ?? []
     } catch {
       claims = []
@@ -135,6 +143,8 @@ export async function translateArticle(input: {
         role: "assistant",
         content:
           "Bạn là TRANSLATOR của The Source. Dịch bài nghiên cứu EN → tiếng Việt tự nhiên, giữ thuật ngữ chuyên ngành kèm chữ gốc trong ngoặc khi cần, GIỮ NGUYÊN số hiệu trích dẫn [n], giữ link DOI. Giữ markdown. " +
+          // UI-ILL · BB 28: ảnh minh hoạ đã nhúng trong bản EN — dịch không được làm rơi
+          "GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí trong bài. " +
           "Bắt đầu output bằng dòng: [title] TIÊU ĐỀ VIỆT /title] rồi đến thân bài.",
       },
       {
@@ -150,6 +160,10 @@ export async function translateArticle(input: {
     title = m[1].trim()
     body = raw.slice(m.index! + m[0].length).trim()
   }
+  // UI-ILL · BB 28 — safety-net: LLM vẫn làm rơi dòng ảnh nào đó thì chèn lại
+  // chính xác theo vị trí tỷ lệ (không tin tưởng tuyệt đối output LLM)
+  const re = reembedImagesForVi(input.contentMd, body)
+  body = re.contentMd
   // Blogger canonical: <link rel="canonical"> trỏ URL Medium trong phần đầu bài dịch (BB 23.2)
   const canonical = input.canonicalUrl ? `<!-- canonical: ${input.canonicalUrl} -->\n<link rel="canonical" href="${input.canonicalUrl}"/>\n` : ""
   return { title, contentMd: canonical + body }

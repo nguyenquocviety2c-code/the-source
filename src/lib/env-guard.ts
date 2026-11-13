@@ -35,6 +35,10 @@ const FILES = {
 const OLD_CID = "940010737131"
 const VOLATILE_KEYS = ["BLOGGER_BLOG_ID", "BLOGGER_BLOG_URL", "PUBLISH_DRY_RUN"]
 const CONSENT_KEYS = ["GOOGLE_REFRESH_TOKEN", "GOOGLE_ACCOUNT_EMAIL"]
+// FIX rà soát 11/2026: DATABASE_URL là key sống còn (schema prisma = postgresql)
+// nhưng KHÔNG được bảo vệ — 13/11/2026 daemon revert .env về 1 dòng SQLite làm
+// TOÀN BỘ API văng "URL must start with postgresql://". Giờ guard tự chữa: URL
+// thiếu/sai protocol → khôi phục từ backup chuẩn → /tmp snapshot của daemon.
 const TICK_MS = 15_000
 
 function log(msg: string): void {
@@ -139,7 +143,35 @@ function protectConsent(): void {
   }
 }
 
-// 3. Client cũ do daemon revert → khôi phục toàn bộ env chuẩn từ backup
+// 3. Bảo vệ DATABASE_URL — key sống còn, daemon revert = toàn app văng lỗi Prisma
+function protectDatabase(): void {
+  const isPostgresUrl = (v: string | undefined) =>
+    !!v && (v.startsWith("postgresql://") || v.startsWith("postgres://"))
+  const live = readVars(FILES.env).DATABASE_URL || readVars(FILES.envLocal).DATABASE_URL || ""
+  if (isPostgresUrl(live)) {
+    // sống tốt → gieo vào backup chuẩn (nếu backup chưa có URL postgres) để lượt mất được khôi phục
+    const backupUrl = readVars(FILES.backup).DATABASE_URL
+    if (!isPostgresUrl(backupUrl)) {
+      setVar(FILES.backup, "DATABASE_URL", live)
+      log("Gieo DATABASE_URL hợp lệ vào backup chuẩn")
+    }
+    return
+  }
+  // mất/sai protocol → khôi phục từ backup chuẩn, rồi từ /tmp snapshot của daemon
+  const sources = [FILES.backup, FILES.tmp]
+  for (const src of sources) {
+    const v = readVars(src).DATABASE_URL
+    if (isPostgresUrl(v)) {
+      setVar(FILES.env, "DATABASE_URL", v)
+      setVar(FILES.envLocal, "DATABASE_URL", v)
+      log(`DATABASE_URL sống sai protocol → khôi phục từ ${src === FILES.backup ? "backup chuẩn" : "/tmp snapshot"}`)
+      return
+    }
+  }
+  log("DATABASE_URL sai protocol và KHÔNG tìm thấy nguồn khôi phục hợp lệ")
+}
+
+// 4. Client cũ do daemon revert → khôi phục toàn bộ env chuẩn từ backup
 function fixOldClient(): void {
   if (!existsSync(FILES.backup)) return
   const bad = [FILES.env, FILES.envLocal, FILES.tmp].some((f) => {
@@ -161,10 +193,35 @@ function fixOldClient(): void {
   }
 }
 
+// 5. FIX rà soát 11/2026 — chữa DATABASE_URL process.env tại boot: shell platform
+// export sẵn DATABASE_URL=file:…db/custom.db (SQLite mặc định template), biến env
+// CÓ SẴN thắng .env khi Next.js nạp env → Prisma (schema postgresql) văng
+// "URL must start with postgresql://" dù .env đúng. instrumentation gọi hàm này
+// lúc boot (trước query đầu tiên).
+export function fixProcessDatabaseUrl(): void {
+  const cur = process.env.DATABASE_URL ?? ""
+  if (cur.startsWith("postgresql://") || cur.startsWith("postgres://")) return
+  for (const f of [FILES.envLocal, FILES.env]) {
+    try {
+      const text = readFileSync(f, "utf-8")
+      const m = text.match(/^\s*DATABASE_URL\s*=\s*(postgresql:\/\/[^\s]+|postgres:\/\/[^\s]+)\s*$/m)
+      if (m) {
+        process.env.DATABASE_URL = m[1].trim()
+        console.log(`[env-guard boot] DATABASE_URL process.env sai protocol → ghi đè từ ${f}`)
+        return
+      }
+    } catch {
+      // file không tồn tại — thử file kế tiếp
+    }
+  }
+  console.log("[env-guard boot] CẢNH BÁO: DATABASE_URL không phải postgres và không tìm thấy URL postgres hợp lệ trong .env/.env.local")
+}
+
 function cycle(): void {
   try {
     syncVars()
     protectConsent()
+    protectDatabase()
     fixOldClient()
   } catch {
     // guard không bao giờ được phép làm hỏng request đang chạy

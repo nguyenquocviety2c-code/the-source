@@ -23,7 +23,7 @@ export function ArticleSettingsDialog({
   const target = useMemo(
     () =>
       article
-        ? { entityId: article.articleId, label: article.title, tier: article.tier, settings: article.settings }
+        ? { entityId: article.articleId, label: article.title, tier: article.tier, settings: article.settings, categories: article.categories }
         : null,
     [article],
   )

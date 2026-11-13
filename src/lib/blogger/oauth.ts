@@ -345,3 +345,48 @@ export async function insertBloggerPost(opts: {
   }
   return (await res.json()) as { id?: string; url?: string }
 }
+
+// Đọc 1 bài theo post id — cần khi vá thanh chuyển ngôn ngữ cho bài đã đăng (BB 29)
+export async function getBloggerPost(opts: {
+  accessToken: string
+  blogId: string
+  postId: string
+}): Promise<{ id?: string; url?: string; title?: string; content?: string; labels?: string[]; published?: string }> {
+  const res = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${opts.blogId}/posts/${opts.postId}`, {
+    headers: { Authorization: `Bearer ${opts.accessToken}` },
+  })
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 250)
+    throw new Error(`Blogger get post HTTP ${res.status}: ${body}`)
+  }
+  return (await res.json()) as { id?: string; url?: string; title?: string; content?: string; labels?: string[]; published?: string }
+}
+
+// Sửa bài live: PATCH .../posts/{postId} — chỉ đổi các trường gửi kèm (title/content/labels).
+// BB 29 — dùng khi bài đối tác ngôn ngữ kia đăng SAU: vá thêm thanh chuyển ngôn ngữ
+// trỏ về bài mới mà không đụng ngày đăng / nhãn còn lại của bài cũ.
+export async function updateBloggerPost(opts: {
+  accessToken: string
+  blogId: string
+  postId: string
+  title?: string
+  content?: string
+  labels?: string[]
+}): Promise<{ id?: string; url?: string }> {
+  const res = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${opts.blogId}/posts/${opts.postId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${opts.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      kind: "blogger#post",
+      id: opts.postId,
+      ...(opts.title !== undefined ? { title: opts.title } : {}),
+      ...(opts.content !== undefined ? { content: opts.content } : {}),
+      ...(opts.labels !== undefined ? { labels: opts.labels.slice(0, 10) } : {}),
+    }),
+  })
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 250)
+    throw new Error(`Blogger patch post HTTP ${res.status}: ${body}`)
+  }
+  return (await res.json()) as { id?: string; url?: string }
+}

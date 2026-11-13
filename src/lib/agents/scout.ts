@@ -3,6 +3,7 @@
 import { db } from "../db"
 import { llmJson, logAgentRun } from "./llm"
 import { uuidv4 } from "../ids"
+import { pubYear } from "../utils"
 
 
 export type CharterProposal = {
@@ -33,7 +34,7 @@ export async function proposeCharters(opts?: { count?: number }): Promise<{ prop
   const mm = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`
 
   const trendList = recent
-    .map((s) => `- [${s.sourceKind}] ${s.title} (${s.venue || "không rõ tạp chí"}, ${s.pubDate?.getUTCFullYear() || "?"}${s.doi ? `, doi:${s.doi}` : ""})`)
+    .map((s) => `- [${s.sourceKind}] ${s.title} (${s.venue || "không rõ tạp chí"}, ${pubYear(s.pubDate)}${s.doi ? `, doi:${s.doi}` : ""})`)
     .join("\n")
 
   const out = await llmJson<Record<string, unknown>>({

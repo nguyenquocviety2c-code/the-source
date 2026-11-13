@@ -9,11 +9,13 @@ import { useEffect, useState } from "react"
 import { apiPut } from "@/lib/api-client"
 import { useToast } from "@/hooks/use-toast"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { LENGTH_SPECS, tierOf } from "@/lib/standards"
+import { CATEGORY_KEYS, CATEGORY_LABELS } from "@/lib/labels"
 import { LoaderCircle, Plus, Settings2, X } from "lucide-react"
 import type { ArticleSettings } from "@/lib/types"
 
@@ -30,6 +32,7 @@ type SettingsPutResponse = {
     angles: string[]
     notes: string
   }
+  categories?: string[]
 }
 
 // Đối tượng đang mở dialog — null = đóng
@@ -38,6 +41,7 @@ export type SpecSettingsTarget = {
   label: string // tiêu đề hiển thị trên dialog (bài: title; đề tài: code · title)
   tier: string // quick|deep|series|book_chapter — để lấy mặc định khung số từ
   settings: ArticleSettings // bản chuẩn hoá từ GET /api/gates (prefill)
+  categories?: string[] // cờ lĩnh vực — chỉ dùng cho kind="article" (tab Blogger)
 }
 
 // Nhãn + endpoint riêng từng loại — ngoài ra toàn bộ form giống hệt nhau
@@ -90,7 +94,7 @@ export function SpecSettingsDialog({
   target: SpecSettingsTarget | null
   onOpenChange: (open: boolean) => void
   // Cha thay settings của thẻ tương ứng trong state gates (không refetch /api/gates)
-  onSaved: (entityId: string, settings: ArticleSettings) => void
+  onSaved: (entityId: string, settings: ArticleSettings, categories?: string[]) => void
 }) {
   const { toast } = useToast()
   const copy = COPY[kind]
@@ -99,6 +103,7 @@ export function SpecSettingsDialog({
   const [questions, setQuestions] = useState<string[]>([])
   const [angles, setAngles] = useState<string[]>([])
   const [notes, setNotes] = useState("")
+  const [cats, setCats] = useState<string[]>([])
   const [lengthError, setLengthError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -112,6 +117,7 @@ export function SpecSettingsDialog({
     setQuestions(target.settings.questions)
     setAngles(target.settings.angles)
     setNotes(target.settings.notes)
+    setCats(target.categories ?? [])
     setLengthError(null)
   }, [target])
 
@@ -149,6 +155,8 @@ export function SpecSettingsDialog({
         questions,
         angles,
         notes,
+        // Cờ lĩnh vực chỉ gửi cho bài (đề tài dùng domain của charter)
+        ...(kind === "article" ? { categories: cats } : {}),
       })
       if (!res.settings) throw new Error("Phản hồi API thiếu bản cài đặt")
       // Thẻ (bài/đề tài) luôn giữ bản chuẩn hoá — min/max null thì thay bằng mặc
@@ -162,7 +170,7 @@ export function SpecSettingsDialog({
         angles: res.settings.angles,
         notes: res.settings.notes,
       }
-      onSaved(target.entityId, applied)
+      onSaved(target.entityId, applied, kind === "article" ? (res.categories ?? cats) : undefined)
       toast({ title: copy.savedToastTitle, description: copy.savedToastDesc })
       onOpenChange(false)
     } catch (e) {
@@ -273,6 +281,44 @@ export function SpecSettingsDialog({
               aria-label={copy.notesAriaLabel}
             />
           </section>
+
+          {/* ⑤ Cờ lĩnh vực — chỉ bài viết (Cổng 2): mỗi cờ = 1 tab Blogger */}
+          {kind === "article" && (
+            <section className="space-y-2" aria-label="Cờ lĩnh vực - tab trên Blogger">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">⑤ Cờ lĩnh vực (tab trên Blogger)</h4>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Tích cờ nào thì bài (cả bản EN lẫn bản VI) được đăng vào đúng tab đó trên blog — bài liên ngành tích nhiều cờ.
+                Mặc định kế thừa lĩnh vực của đề tài.
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {CATEGORY_KEYS.map((k) => {
+                  const checked = cats.includes(k)
+                  return (
+                    <label
+                      key={k}
+                      className="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors hover:bg-muted/50"
+                      aria-label={`Cờ lĩnh vực ${CATEGORY_LABELS[k].vi}`}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(v) => setCats(v ? [...cats, k] : cats.filter((c) => c !== k))}
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium leading-tight">{CATEGORY_LABELS[k].vi}</span>
+                        <span className="block font-mono text-[11px] text-muted-foreground">{CATEGORY_LABELS[k].en}</span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+              {cats.length === 0 && (
+                <p className="text-xs text-destructive" role="alert">
+                  Chưa tích cờ nào — bài sẽ không hiện ở tab lĩnh vực nào trên Blogger (chỉ tìm thấy qua trang chủ/theo ngôn ngữ).
+                </p>
+              )}
+            </section>
+          )}
         </div>
 
         <DialogFooter>

@@ -6,8 +6,10 @@ import { proposeCharters, insertCharters } from "../agents/scout"
 import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
 import { draftArticle, translateArticle } from "../agents/writer"
 import { factCheckArticle } from "../agents/factcheck"
+import { illustrateArticle, reembedImagesForVi } from "../agents/illustrator"
 import { editorialReview } from "../agents/reviewers"
 import { publishToMedium, publishToBlogger } from "../publish/adapters"
+import { config } from "../config"
 import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
@@ -86,9 +88,13 @@ async function finishArticleChain(
     return fc as unknown as Record<string, unknown>
   })
   if (!checked.result) throw new Error(`factcheck skip: ${checked.skipReason}`)
-  const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean }
+  const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean; noCitations?: boolean }
   if (fc.failed > 0) {
-    return { articleId, note: `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa` }
+    // FIX rà soát 11/2026: tách lời-gian rõ cho lỗi 0 trích dẫn — chuẩn "mọi claim có [n]"
+    const reason = fc.noCitations
+      ? "fact_check: bài KHÔNG có trích dẫn [n] nào — vi phạm quy tắc trích dẫn tuyệt đối, chuyển revision viết lại"
+      : `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa`
+    return { articleId, note: reason }
   }
 
   // 5) editorial_review — 3 reviewer chấm mù
@@ -101,16 +107,25 @@ async function finishArticleChain(
   await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
 
   // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
+  // UI-ILL · BB 28: minh hoạ bài trước khi lên Cổng 2 — TB duyệt TRỌN GÓI
+  // (văn + ảnh) trong dialog Đọc toàn bài. Best-effort: ảnh hỏng/QA fail
+  // không bao giờ chặn bài lên cổng.
   const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
     if (!rev.pass) {
       await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
       return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
     }
+    let illus: Record<string, unknown> | undefined
+    try {
+      illus = (await illustrateArticle(articleId)) as unknown as Record<string, unknown>
+    } catch (e) {
+      illus = { note: `illustrator bỏ qua: ${(e as Error).message.slice(0, 100)}` }
+    }
     await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
     await db.gateDecision.create({
-      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10` },
+      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}` },
     })
-    return { packaged: true, avg: rev.avg }
+    return { packaged: true, avg: rev.avg, illustration: illus }
   })
   return (packaged.result as Record<string, unknown>) ?? { articleId }
 }
@@ -298,6 +313,8 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
             contentMd: draft.contentMd,
             wordCount: draft.wordCount,
             embed,
+            // Cờ lĩnh vực (tab Blogger) — mặc định theo domain đề tài, TB chỉnh tại Cổng 2
+            categories: [project.domain],
           },
         })
         for (const claim of draft.claims) {
@@ -358,6 +375,12 @@ async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
         const rubric = await loadRubric()
         const pass = isPass(r.avg, undefined) && r.pass
         if (pass) {
+          // UI-ILL · BB 28 — minh hoạ trước khi lên Cổng 2 (best-effort, không chặn)
+          try {
+            await illustrateArticle(article.id)
+          } catch {
+            // ảnh là best-effort — bài vẫn lên cổng
+          }
           await db.article.update({ where: { id: article.id }, data: { status: "pending_gate2" } })
           await db.gateDecision.create({
             data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },
@@ -384,23 +407,21 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
   for (const article of approved) {
     try {
       const project = article.projectId ? await db.project.findUnique({ where: { id: article.projectId } }) : null
-      // translate — bản dịch VN cho Blogger (canonical trỏ Medium);
-      // BB 27: tái dùng bản dịch preview TB đã đọc khi duyệt (contentVi) — không gọi LLM 2 lần
+      // translate — bản dịch VN cho Blogger (BB 29: KHÔNG nhúng canonical chéo chết —
+      // canonical Medium chỉ gắn lúc đăng khi bài Medium thật sự đã live, xem adapters)
       const translated = await runner.runStep(`publish:${article.slug}:translate`, `publish:${article.id}:translate`, async () => {
         const existing = await db.article.findFirst({ where: { parentArticleId: article.id, lang: "vi" } })
         if (existing) return { viArticleId: existing.id, title: existing.title }
-        const mediumCanonical = `https://medium.com/@the-source/${article.slug}`
         const cacheFresh = !!(article.contentVi && article.titleVi)
         let t: { title: string; contentMd: string }
         if (cacheFresh) {
-          const canonical = `<!-- canonical: ${mediumCanonical} -->\n<link rel="canonical" href="${mediumCanonical}"/>\n`
-          t = { title: article.titleVi!, contentMd: canonical + article.contentVi! }
+          t = { title: article.titleVi!, contentMd: article.contentVi! }
         } else {
           t = await translateArticle({
             projectId: article.projectId ?? "",
             title: article.title,
             contentMd: article.contentMd ?? "",
-            canonicalUrl: mediumCanonical,
+            canonicalUrl: null,
           })
         }
         const viArticle = await db.article.create({
@@ -417,6 +438,8 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
             githubPath: `articles/${project?.code ?? "ts"}/${article.slug}-vi.md`,
             contentMd: t.contentMd,
             wordCount: article.wordCount,
+            // Cờ lĩnh vực kế thừa nguyên bản bài EN — 2 bài vào đúng cùng tab
+            categories: article.categories ?? undefined,
           },
         })
         await logAgentRun({
@@ -430,20 +453,35 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
       if (!translated.result) throw new Error(`translate skip: ${translated.skipReason}`)
       const viArticleId = translated.result.viArticleId as string
 
-      // plan — Medium ngay + Blogger NGAY khi TB duyệt (TB yêu cầu 10/11/2026: duyệt cuối = tự đăng; canonical vẫn trỏ Medium)
+      // plan — Medium (EN) + Blogger CẢ HAI bản EN & VI ngay khi TB duyệt Cổng 2
+      // (BB 29 — 2 chế độ xem EN/VI trên Blogger: mỗi bài lên blog ở cả hai
+      // ngôn ngữ, dán nhãn English/Tiếng Việt, thanh chuyển ngôn ngữ chéo;
+      // thứ tự EN trước VI để bản VI gắn link bản EN — bản EN được vá ngược sau)
       const planned = await runner.runStep(`publish:${article.slug}:plan`, `publish:${article.id}:plan`, async () => {
         const now = new Date()
-        const bloggerAt = now // đăng ngay sau phê duyệt cuối — không còn chờ +7–14 ngày
-        const existing = await db.publishSchedule.findFirst({ where: { articleId: article.id } })
-        if (existing) return { scheduled: existing.id }
-        await db.publishSchedule.create({
-          data: { id: uuidv4(), articleId: article.id, platform: "medium", plannedAt: now, status: "planned", note: "Bài gốc EN — Medium trước (BB 10)" },
-        })
-        await db.publishSchedule.create({
-          data: { id: uuidv4(), articleId: viArticleId, platform: "blogger", plannedAt: bloggerAt, status: "planned", note: "Bản dịch VN — tự đăng ngay khi TB duyệt Cổng 2, canonical trỏ Medium (BB 10 + yêu cầu TB 10/11)" },
-        })
-        await db.article.update({ where: { id: article.id }, data: { status: "scheduled" } })
-        return { scheduled: true, mediumAt: now.toISOString(), bloggerAt: bloggerAt.toISOString() }
+        const hasSchedule = async (platform: "medium" | "blogger", aid: string) =>
+          !!(await db.publishSchedule.findFirst({ where: { articleId: aid, platform } }))
+        let did = false
+        if (!(await hasSchedule("medium", article.id))) {
+          await db.publishSchedule.create({
+            data: { id: uuidv4(), articleId: article.id, platform: "medium", plannedAt: now, status: "planned", note: "Bài gốc EN — Medium trước (BB 10, chờ MEDIUM_TOKEN)" },
+          })
+          did = true
+        }
+        if (!(await hasSchedule("blogger", article.id))) {
+          await db.publishSchedule.create({
+            data: { id: uuidv4(), articleId: article.id, platform: "blogger", plannedAt: now, status: "planned", note: "Bản EN — chế độ xem English trên Blogger (BB 29)" },
+          })
+          did = true
+        }
+        if (!(await hasSchedule("blogger", viArticleId))) {
+          await db.publishSchedule.create({
+            data: { id: uuidv4(), articleId: viArticleId, platform: "blogger", plannedAt: now, status: "planned", note: "Bản dịch VN — chế độ xem Tiếng Việt trên Blogger, thanh chuyển ngôn ngữ chéo bản EN (BB 29)" },
+          })
+          did = true
+        }
+        if (did) await db.article.update({ where: { id: article.id }, data: { status: "scheduled" } })
+        return { scheduled: did, at: now.toISOString() }
       })
       results.push({ article: article.title, ...(planned.result ?? { skipped: planned.skipReason }) })
     } catch (e) {
@@ -453,14 +491,34 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
 
   // 2) Đến hạn → đăng (dry-run mặc định)
   const now = new Date()
-  const due = await db.publishSchedule.findMany({
+  const duePlanned = await db.publishSchedule.findMany({
     where: { status: "planned", plannedAt: { lte: now } },
     orderBy: { plannedAt: "asc" },
     take: 10,
   })
+  // FIX rà soát 11/2026 — BÙ ĐĂNG THẬT: khi TB TẮT dry-run (chế độ live), các
+  // schedule từng dry-run (status "published" + note DRY-RUN — chưa từng gọi
+  // API thật) và các schedule kẹt "Chưa kết nối" được đăng lại THẬT ở lượt này.
+  // Sau khi đăng thật, note thay bằng chi tiết thật → không lặp lại (idempotent).
+  const dueRelay = config.publishDryRun
+    ? []
+    : await db.publishSchedule.findMany({
+        where: {
+          OR: [
+            { status: "published", note: { startsWith: "DRY-RUN" } },
+            { status: "blocked", note: { startsWith: "Chưa kết nối" } },
+          ],
+        },
+        orderBy: { plannedAt: "asc" },
+        take: 10,
+      })
+  const due = [...duePlanned, ...dueRelay]
   for (const item of due) {
     try {
-      const out = await runner.runStep(`publish:${item.platform}:${item.id}`, `publish:${item.id}:send`, async () => {
+      // relay (đăng bù) dùng step key riêng :live — không bị idempotent skip
+      // vì step dry-run cũ đã done với key :send
+      const stepKey = item.status === "planned" ? `publish:${item.id}:send` : `publish:${item.id}:live`
+      const out = await runner.runStep(`publish:${item.platform}:${item.id}`, stepKey, async () => {
         const outcome = item.platform === "medium" ? await publishToMedium(item.articleId) : await publishToBlogger(item.articleId)
         if (outcome.ok) {
           await db.publishSchedule.update({

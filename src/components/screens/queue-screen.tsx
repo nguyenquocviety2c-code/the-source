@@ -3,16 +3,20 @@
 // Cổng 1 charter đề tài (thẻ charter 6 trường + nút Cài đặt đề tài UI-28) ·
 // Cổng 2 bài viết (tóm tắt hội đồng chấm mù + đối chiếu claim→DOI + ĐỌC TOÀN
 // BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết) · Cổng 3 sách
-// (Phase 2). Hàng nút phán quyết: [Đọc toàn bài · Cài đặt] + Duyệt / Yêu cầu
-// sửa / Từ chối — CÙNG MỘT HÀNG (UI-28). Mọi phán quyết ghi vào sổ cổng.
+// (Phase 2). Hàng nút phán quyết: [Đọc toàn bài · Cài đặt · NGHIÊN CỨU BỔ SUNG
+// (BB 29 · UI-ENRICH — agent kiểm tra số từ/chiều sâu/hấp dẫn/thiếu sót/ảnh rồi
+// tự sửa bài, chạy nền qua dialog)] + Duyệt / Yêu cầu sửa / Từ chối — CÙNG MỘT
+// HÀNG (UI-28). Mọi phán quyết ghi vào sổ cổng.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
 import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
+import { CATEGORY_LABELS, type CategoryKey } from "@/lib/labels"
 import { Reader } from "@/components/app/reader"
 import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
 import { CharterSettingsDialog } from "@/components/app/charter-settings-dialog"
+import { EnrichDialog } from "@/components/app/enrich-dialog"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -29,7 +33,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -46,6 +49,7 @@ import {
   Info,
   Languages,
   LoaderCircle,
+  Microscope,
   Settings2,
   ShieldCheck,
   SquarePen,
@@ -105,6 +109,9 @@ export function QueueScreen() {
   const [settingsArticle, setSettingsArticle] = useState<ArticleCard | null>(null)
   // UI-28 · BB 27 — dialog Cài đặt đề tài (spec riêng từng đề tài tại Cổng 1)
   const [settingsCharter, setSettingsCharter] = useState<CharterCard | null>(null)
+  // BB 29 · UI-ENRICH — dialog Nghiên cứu bổ sung (agent ENRICHER chạy nền:
+  // kiểm tra số từ/chiều sâu/hấp dẫn/thiếu sót/ảnh → tự viết lại + sinh ảnh + chấm lại)
+  const [enrichArticle, setEnrichArticle] = useState<ArticleCard | null>(null)
   // UI-27 · BB 27 — song ngữ EN|VI trong dialog đọc toàn bài: bản VI do LLM dịch
   // (30–120s) để TB đọc duyệt; bản EN là bản gốc sẽ đăng.
   const [bilingual, setBilingual] = useState(false)
@@ -112,16 +119,23 @@ export function QueueScreen() {
   // Chống gọi trùng 1 bài (bật/tắt nhanh): đánh dấu articleId đang dịch
   const viInFlight = useRef<Set<string>>(new Set())
 
+  // FIX rà soát 11/2026: chống race out-of-order — đổi tab + phán quyết gần nhau
+  // có thể ra 2 GET /api/gates chồng nhau, phản hồi cũ về sau đè dữ liệu mới.
+  // Seq counter: chỉ phản hồi MỚI NHẤT được áp vào state.
+  const loadSeq = useRef(0)
   const loadGates = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoading(true)
     try {
       const data = await api<GatesResponse>("/api/gates")
+      if (seq !== loadSeq.current) return // phản hồi cũ hơn — bỏ
       setGates(data)
       setError(null)
     } catch (e) {
+      if (seq !== loadSeq.current) return
       setError((e as Error).message)
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [])
 
@@ -153,10 +167,18 @@ export function QueueScreen() {
     void loadVi(readingArticle.articleId)
   }, [bilingual, readingArticle, viEntries, loadVi])
 
-  // UI-27 — áp settings vừa lưu vào đúng thẻ trong state gates (không refetch /api/gates)
-  function applyArticleSettings(articleId: string, settings: ArticleSettings) {
+  // UI-27 — áp settings vừa lưu vào đúng thẻ trong state gates (không refetch /api/gates);
+  // categories (cờ lĩnh vực — tab Blogger) cũng được cập nhật luôn trên thẻ
+  function applyArticleSettings(articleId: string, settings: ArticleSettings, categories?: string[]) {
     setGates((prev) =>
-      prev ? { ...prev, gate2: prev.gate2.map((a) => (a.articleId === articleId ? { ...a, settings } : a)) } : prev,
+      prev
+        ? {
+            ...prev,
+            gate2: prev.gate2.map((a) =>
+              a.articleId === articleId ? { ...a, settings, ...(categories ? { categories } : {}) } : a,
+            ),
+          }
+        : prev,
     )
   }
 
@@ -165,6 +187,19 @@ export function QueueScreen() {
     setGates((prev) =>
       prev ? { ...prev, gate1: prev.gate1.map((c) => (c.projectId === projectId ? { ...c, settings } : c)) } : prev,
     )
+  }
+
+  // BB 29 · UI-ENRICH — lượt enrich xong: làm mới thẻ + xoá cache bản dịch VI
+  // (nội dung bài đã đổi — bản dịch cũ hết hiệu lực, TB bấm Song ngữ sẽ dịch lại)
+  function handleEnrichFinished(articleId: string) {
+    setViEntries((prev) => {
+      if (!(articleId in prev)) return prev
+      const next = { ...prev }
+      delete next[articleId]
+      return next
+    })
+    void loadGates()
+    void refreshOverview()
   }
 
   async function decide(target: DecisionTarget, decision: Decision, note?: string): Promise<boolean> {
@@ -242,10 +277,13 @@ export function QueueScreen() {
     setRejectNote("")
   }
 
-  function submitReject() {
+  // FIX rà soát 11/2026: đóng dialog SAU khi thành công — trước đây đóng trước
+  // khi await, POST lỗi là mất trắng ghi chú TB đã gõ.
+  async function submitReject() {
     const t = rejectTarget
-    closeReject()
-    if (t) void decide(t, "reject", rejectNote)
+    if (!t) return
+    const ok = await decide(t, "reject", rejectNote)
+    if (ok) closeReject()
   }
 
   const counts = {
@@ -346,6 +384,7 @@ export function QueueScreen() {
                 onReject={openReject}
                 onReadFull={() => setReadingArticle(a)}
                 onOpenSettings={() => setSettingsArticle(a)}
+                onEnrich={() => setEnrichArticle(a)}
               />
             ))
           ) : (
@@ -366,8 +405,10 @@ export function QueueScreen() {
 
       {/* ── Dialog đọc toàn bài (BB 25.3) — duyệt cuối phải đọc được hết ──── */}
       {/* UI-27: nút Song ngữ EN|VI — bản VI để TB đọc duyệt, bản EN là bản đăng */}
+      {/* FIX rà soát 11/2026: DialogContent thêm max-h + cuộn được — chế độ song
+          ngữ mobile xếp 2 pane dọc từng tràn viewport, đầu/đuôi bài không đọc tới */}
       <Dialog open={readingArticle !== null} onOpenChange={(o) => (!o ? setReadingArticle(null) : undefined)}>
-        <DialogContent className={bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl"}>
+        <DialogContent className={(bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl") + " max-h-[92dvh] overflow-y-auto"}>
           <DialogHeader className="text-left">
             <DialogTitle className="leading-snug">{readingArticle?.title}</DialogTitle>
             <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -398,7 +439,7 @@ export function QueueScreen() {
               {/* Pane trái — bản gốc tiếng Anh (bản đăng) */}
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Anh — bản gốc</p>
-                <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                   <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
                 </ScrollArea>
               </div>
@@ -406,7 +447,7 @@ export function QueueScreen() {
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
                 {readingVi?.status === "done" ? (
-                  <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                  <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                     <Reader contentMd={readingVi.contentMd ?? ""} className="reader-queue" />
                   </ScrollArea>
                 ) : readingVi?.status === "error" ? (
@@ -433,7 +474,7 @@ export function QueueScreen() {
               </div>
             </div>
           ) : (
-            <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+            <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
               <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
             </ScrollArea>
           )}
@@ -454,13 +495,22 @@ export function QueueScreen() {
         onSaved={applyProjectSettings}
       />
 
+      {/* ── Dialog Nghiên cứu bổ sung (BB 29 · UI-ENRICH) — agent ENRICHER chạy nền ── */}
+      <EnrichDialog
+        article={enrichArticle}
+        onOpenChange={(o) => (!o ? setEnrichArticle(null) : undefined)}
+        onFinished={handleEnrichFinished}
+      />
+
       {/* ── Dialog "Yêu cầu sửa" (BB 25.3) — ghi chú bắt buộc ───────────────── */}
       <Dialog open={changesTarget !== null} onOpenChange={(o) => (!o ? closeChanges() : undefined)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Yêu cầu sửa — {changesTarget?.label}</DialogTitle>
             <DialogDescription>
-              Ghi chú sẽ kèm phán quyết REQUEST_CHANGES — pipeline/Scout đọc và xử lý ở lượt chạy sau.
+              {changesTarget?.gate === 1
+                ? "Ghi chú được kèm vào charterNote — charter GIỮ LẠI tại Cổng 1, TB phán quyết lại khi đã chỉnh (fix rà soát 11/2026)."
+                : "Ghi chú được ghép vào cài đặt bài — pipeline viết lại chính bài này (giữ cài đặt TB) ở lượt research sau."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -808,6 +858,7 @@ function ArticleCardItem({
   onReject,
   onReadFull,
   onOpenSettings,
+  onEnrich,
 }: {
   article: ArticleCard
   busyId: string | null
@@ -817,6 +868,7 @@ function ArticleCardItem({
   onReject: (t: DecisionTarget) => void
   onReadFull: () => void
   onOpenSettings: () => void
+  onEnrich: () => void
 }) {
   const target: DecisionTarget = { gate: 2, entityId: article.articleId, label: article.title }
   return (
@@ -830,6 +882,11 @@ function ArticleCardItem({
           <StatusBadge status={article.status} />
           <TierBadge tier={article.tier} />
           <LangBadge lang={article.lang} />
+          {article.categories.map((k) => (
+            <Badge key={k} variant="outline" className="border-primary/30 bg-primary/5 text-[11px] font-medium text-primary">
+              {CATEGORY_LABELS[k as CategoryKey]?.vi ?? k}
+            </Badge>
+          ))}
           {article.projectCode && (
             <Badge variant="outline" className="bg-paper font-mono text-[11px] text-muted-foreground">
               {article.projectCode}
@@ -882,9 +939,19 @@ function ArticleCardItem({
                 Cài đặt
                 {article.settings.savedAt && <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />}
               </Button>
+              {/* BB 29 · UI-ENRICH — agent kiểm tra & tự hoàn thiện bài (chạy nền) */}
+              <Button
+                variant="outline"
+                onClick={onEnrich}
+                className="gap-2"
+                title="Agent kiểm tra: số từ đúng thiết lập chưa, đủ chiều sâu chưa, đủ hấp dẫn chưa, cần bổ sung nội dung gì, đã có ảnh chưa — rồi tự chỉnh sửa bài"
+              >
+                <Microscope className="size-4" aria-hidden />
+                Nghiên cứu bổ sung
+              </Button>
             </>
           }
-          note="Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc toàn bài trước khi phán quyết. Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
+          note="Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc toàn bài trước khi phán quyết. Cần hoàn thiện thêm: bấm Nghiên cứu bổ sung để agent kiểm tra & tự sửa bài ngay. Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
         />
       </CardFooter>
     </Card>
@@ -936,6 +1003,8 @@ function ReviewSummaryStrip({ article }: { article: ArticleCard }) {
 }
 
 // Claim → DOI: mỗi claim 1 khối dọc — hết cảnh chữ cột này đè cột kia (BB 25.3)
+// FIX BB 29: 1 nguồn có thể đỡ NHIỀU claim (rewrite xuất nhiều claim cùng [n]) →
+// key ghép citationNo + index, hết cảnh báo React duplicate key.
 function ClaimsList({ claims }: { claims: ClaimCard[] }) {
   return (
     <section className="space-y-2">
@@ -943,8 +1012,11 @@ function ClaimsList({ claims }: { claims: ClaimCard[] }) {
         Đối chiếu claim → nguồn ({claims.length})
       </h3>
       <ul className="space-y-2">
-        {claims.map((c) => (
-          <li key={c.citationNo} className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}>
+        {claims.map((c, i) => (
+          <li
+            key={`${c.citationNo}-${i}`}
+            className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}
+          >
             <div className="flex items-start gap-2.5">
               <Badge variant="outline" className="shrink-0 bg-card tabular-nums text-muted-foreground">
                 [{c.citationNo}]

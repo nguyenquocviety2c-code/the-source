@@ -21,6 +21,7 @@ import { STATUS_LABELS } from "@/lib/labels"
 import { DomainBadge, LangBadge, PlatformBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
 import { fmtDateInputVN, fmtDateVN, fmtDateTimeVN, fmtNumber, relTime } from "@/components/app/format"
 import { Reader } from "@/components/app/reader"
+import { DateRangePicker } from "@/components/app/date-range-picker"
 import type { ArticleDetail, LibraryResponse, ProjectsResponse } from "@/lib/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -253,8 +254,9 @@ function ReaderDialog({ slug, onClose, onSwitch }: { slug: string | null; onClos
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {detail.sources.map((s) => (
-                            <TableRow key={s.citationNo}>
+                          {detail.sources.map((s, si) => (
+                            // FIX BB 29: 1 nguồn có thể đỡ nhiều claim (cùng [n]) → key ghép số + index
+                            <TableRow key={`${s.citationNo}-${si}`}>
                               <TableCell>
                                 <Badge variant="outline" className="font-mono tabular-nums">[{s.citationNo}]</Badge>
                               </TableCell>
@@ -472,31 +474,15 @@ export function LibraryScreen() {
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="lib-from" className="text-xs text-muted-foreground">Từ ngày</Label>
-              <Input
-                id="lib-from"
-                type="date"
-                className="w-[150px]"
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value)
+              <Label className="text-xs text-muted-foreground">Khoảng thời gian</Label>
+              <DateRangePicker
+                from={from}
+                to={to}
+                onChange={({ from: f, to: t }) => {
+                  setFrom(f)
+                  setTo(t)
                   setQuick(null)
                 }}
-                aria-label="Lọc từ ngày"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="lib-to" className="text-xs text-muted-foreground">Đến ngày</Label>
-              <Input
-                id="lib-to"
-                type="date"
-                className="w-[150px]"
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value)
-                  setQuick(null)
-                }}
-                aria-label="Lọc đến ngày"
               />
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Khoảng thời gian nhanh">
@@ -541,8 +527,8 @@ export function LibraryScreen() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tất cả</SelectItem>
-                  <SelectItem value="medium">Medium (EN)</SelectItem>
-                  <SelectItem value="blogger">Blogger (VN)</SelectItem>
+                  <SelectItem value="medium">Medium — bản EN</SelectItem>
+                  <SelectItem value="blogger">Blogger — bản VI</SelectItem>
                 </SelectContent>
               </Select>
             </div>

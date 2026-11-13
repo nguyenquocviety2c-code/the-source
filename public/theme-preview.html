@@ -1,0 +1,2052 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>THE SOURCE — chạy thử theme Blogger (mô phỏng render)</title>
+<style>
+:root{--ink:#1c1917;--soft:#57534e;--line:#e8e4de;--green:#047857;--tint:#ecfdf5}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:var(--ink);background:#faf9f7}
+header{background:linear-gradient(135deg,#065f46,#047857);color:#fff;padding:26px 20px}
+header h1{margin:0 0 6px;font-size:21px}
+header p{margin:0;opacity:.92;font-size:14px;line-height:1.55;max-width:60rem}
+main{max-width:78rem;margin:0 auto;padding:22px 16px 48px}
+.note{background:var(--tint);border:1px solid #a7f3d0;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6;margin:18px 0}
+.note b{color:var(--green)}
+.note a{color:var(--green);font-weight:600}
+.view{margin:26px 0}
+.view h2{font-size:15px;color:var(--soft);margin:0 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px}
+iframe{width:100%;height:900px;border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
+footer{text-align:center;color:var(--soft);font-size:12.5px;padding:18px;border-top:1px solid var(--line);margin-top:24px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>THE SOURCE — chạy thử theme Blogger ngay trên máy này</h1>
+  <p>Trang này được tạo bằng trình mô phỏng render của Blogger: đọc file <code>theme-thesource.xml</code>,
+  áp đúng 2 bài đăng thật (lấy từ Blogger API) rồi dựng HTML kết quả. Nếu 4 khung dưới đây hiển thị
+  đầy đủ nội dung, tức là logic theme đã chạy đúng — việc còn lại chỉ là dán vào Blogger.</p>
+</header>
+<main>
+  <div class="note">
+    <b>Bản vá lần 4 — widget trở về mô hình v1 đã kiểm chứng.</b> Ba lần trước widget
+    <code>Blog1</code> bị Blogger âm thầm loại khỏi phần thân dù vẫn nằm trong layout. Nguyên nhân:
+    theme ép widget <code>version='2'</code> + <code>b:layoutsVersion='3'</code> (mô hình dữ liệu v3)
+    nhưng cấu trúc không khớp chuẩn của Blogger. Bản này port widget về đúng mô hình v1 — mô hình mà
+    hàng triệu theme cũ vẫn render tốt, với các thẻ dữ liệu sao chép từ một theme thật đang chạy trên Blogger.
+    Kèm theo: marker chẩn đoán <code>TSW1</code> (nếu lần paste tới vẫn trắng trang, xem mã nguồn trang
+    sẽ biết widget có được xử lý hay không).<br/>
+    <b>Tải theme mới:</b> <a href="/blogger-theme.xml" target="_blank">blogger-theme.xml</a>
+    (nhớ Ctrl+F5 nếu trình duyệt cache bản cũ — kiểm tra nội dung file có chứa
+    <code>version='1'</code> và <code>TSW1</code>).
+  </div>
+  <section class="view"><h2>Trang chủ (danh sách 2 bài — pageType index)</h2><iframe srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html dir='ltr' lang='vi'&gt;
+&lt;head&gt;
+&lt;meta charset='UTF-8'/&gt;
+&lt;meta content='width=device-width, initial-scale=1' name='viewport'/&gt;
+&lt;meta content='#047857' name='theme-color'/&gt;
+&lt;title&gt;THE SOURCE&lt;/title&gt;
+&lt;!-- all-head-content: placeholder mô phỏng --&gt;
+&lt;link href='https://fonts.googleapis.com' rel='preconnect'/&gt;
+&lt;link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/&gt;
+&lt;link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;amp;family=Lora:wght@600;700&amp;amp;display=swap' rel='stylesheet'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/English' hreflang='en' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/Ti%E1%BA%BFng%20Vi%E1%BB%87t' hreflang='vi' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/&gt;
+&lt;style&gt;
+/* ==========================================================
+   THE SOURCE - theme song ngu (EN/VI) + 4 tab chu de
+   ========================================================== */
+:root{
+  --paper:#faf9f7;
+  --card:#ffffff;
+  --ink:#1c1917;
+  --ink-soft:#57534e;
+  --ink-faint:#8a8480;
+  --line:#e8e4de;
+  --line-strong:#d8d2ca;
+  --green:#047857;
+  --green-deep:#065f46;
+  --green-tint:#ecfdf5;
+  --green-line:#a7f3d0;
+  --serif:'Lora',Georgia,'Times New Roman',serif;
+  --sans:'Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --radius:14px;
+  --shadow:0 6px 22px rgba(28,25,23,.06);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;display:flex;flex-direction:column;min-height:100vh}
+img{max-width:100%;height:auto}
+a{color:var(--green-deep)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px;width:100%}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+::selection{background:var(--green-line);color:var(--ink)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--green);color:#fff;padding:10px 16px;border-radius:0 0 10px 0;z-index:100;font-weight:600;text-decoration:none}
+.skip-link:focus{left:0}
+
+/* ---------- Masthead ---------- */
+.masthead{padding:46px 0 30px;text-align:center;border-bottom:3px double var(--line-strong)}
+.masthead-kicker{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--green)}
+.masthead-title{margin:0;font-family:var(--serif);font-weight:700;font-size:clamp(42px,7vw,62px);line-height:1.02;letter-spacing:-.015em}
+.masthead-title a{color:var(--ink);text-decoration:none}
+.masthead-title a:hover{color:var(--green-deep)}
+.masthead-tagline{margin:14px auto 0;max-width:640px;font-size:15.5px;color:var(--ink-soft)}
+
+/* ---------- Thanh dieu huong (sticky) ---------- */
+.site-nav{position:sticky;top:0;z-index:50;background:rgba(250,249,247,.93);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);border-bottom:1px solid var(--line)}
+.nav-inner{display:flex;align-items:center;gap:14px;min-height:54px}
+.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{flex:none;padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;white-space:nowrap}
+.nav-tab:hover{color:var(--green-deep);background:var(--green-tint)}
+.nav-tab.active{color:var(--green-deep);box-shadow:inset 0 -2px 0 var(--green)}
+.nav-tools{display:flex;align-items:center;gap:10px;flex:none}
+.nav-search input{width:158px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.nav-search input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-tint)}
+.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 13px;font:600 12.5px var(--sans);letter-spacing:.03em;color:var(--ink-faint);cursor:pointer}
+.lang-btn:hover{color:var(--green-deep)}
+.lang-btn.active{background:var(--green);color:#fff}
+.lang-btn + .lang-btn{border-left:1px solid var(--line-strong)}
+
+/* ---------- Vung noi dung chinh ---------- */
+.site-main{flex:1;padding:44px 0 60px}
+.list-title{max-width:66rem;margin:0 auto 20px;font-family:var(--serif);font-size:22px;font-weight:700;display:flex;align-items:center;gap:14px}
+.list-title::after{content:'';flex:1;height:1px;background:var(--line-strong)}
+.post-list{display:grid;grid-template-columns:1fr;gap:16px;max-width:66rem;margin:0 auto}
+@media (min-width:780px){.post-list{grid-template-columns:1fr 1fr;gap:18px}}
+.post-card{position:relative;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.post-card:hover{border-color:var(--green-line);box-shadow:var(--shadow);transform:translateY(-2px)}
+.card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--ink-faint)}
+.card-chips,.post-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cat-chip{display:inline-block;padding:2px 9px;border:1px solid var(--green-line);border-radius:999px;background:var(--green-tint);color:var(--green-deep);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;text-decoration:none}
+.cat-chip:hover{border-color:var(--green);color:var(--green)}
+.lang-badge{display:none;margin-left:auto;padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--ink-soft)}
+.card-title{margin:0;font-family:var(--serif);font-size:22px;line-height:1.32;font-weight:600;letter-spacing:-.005em}
+.card-title a{color:var(--ink);text-decoration:none}
+.card-title a:hover{color:var(--green-deep)}
+.read-more{margin-top:auto;align-self:flex-start;font-size:14px;font-weight:600;color:var(--green-deep);text-decoration:none}
+.read-more:hover{text-decoration:underline;text-underline-offset:3px}
+.empty-state{display:none;max-width:66rem;margin:0 auto;padding:56px 24px;text-align:center;border:1.5px dashed var(--line-strong);border-radius:var(--radius);color:var(--ink-soft);font-size:15px;background:var(--card)}
+
+/* ---------- Trang bai viet ---------- */
+.post-full{max-width:48rem;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(24px,5.5vw,52px)}
+.post-title{margin:0 0 14px;font-family:var(--serif);font-size:clamp(27px,4.6vw,38px);line-height:1.2;font-weight:700;letter-spacing:-.012em}
+.post-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-faint)}
+.post-body{font-size:17px;line-height:1.78;color:#292524}
+.post-body p{margin:0 0 1.15em}
+.post-body h1,.post-body h2,.post-body h3,.post-body h4{font-family:var(--serif);line-height:1.28;color:var(--ink);margin:1.75em 0 .55em;font-weight:700}
+.post-body h1{font-size:30px}
+.post-body h2{font-size:26px}
+.post-body h3{font-size:21px}
+.post-body h4{font-size:18px}
+.post-body a{color:var(--green-deep);text-decoration:underline;text-decoration-color:var(--green-line);text-underline-offset:3px}
+.post-body a:hover{text-decoration-color:var(--green-deep)}
+.post-body img{display:block;margin:20px auto;border-radius:12px}
+.post-body figure{margin:24px 0}
+.post-body figcaption{margin-top:10px;text-align:center;font-size:13.5px;color:var(--ink-faint);font-style:italic}
+.post-body blockquote{margin:24px 0;padding:14px 22px;border-left:3px solid var(--green);background:var(--green-tint);border-radius:0 12px 12px 0;font-style:italic;color:#44403c}
+.post-body ul,.post-body ol{padding-left:1.4em;margin:0 0 1.15em}
+.post-body li{margin:7px 0}
+.post-body code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;background:#f3f1ee;padding:2px 7px;border-radius:6px}
+.post-body pre{background:#1c1917;color:#e7e5e4;padding:18px 20px;border-radius:12px;overflow-x:auto;font-size:14px;line-height:1.6}
+.post-body pre code{background:transparent;color:inherit;padding:0}
+.post-body table{width:100%;border-collapse:collapse;font-size:15px;margin:24px 0}
+.post-body th,.post-body td{border:1px solid var(--line);padding:9px 13px;text-align:left}
+.post-body th{background:#f5f3f0;font-family:var(--sans);font-weight:600}
+.post-body hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+.post-body .ts-langbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:10px 15px;background:var(--green-tint);border:1px solid var(--green-line);border-radius:11px;font-size:14.5px}
+.post-body .ts-langbar-tag{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.post-body .ts-langbar a{font-weight:600;text-decoration:none}
+.post-body .ts-langbar a:hover{text-decoration:underline}
+
+/* ---------- Phan trang ---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:48rem;margin:30px auto 0;flex-wrap:wrap}
+.pager-link{display:inline-block;padding:10px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.pager-link:hover{border-color:var(--green);color:var(--green-deep)}
+
+/* ---------- Responsive &amp; in an ---------- */
+@media (max-width:860px){
+  .nav-search{display:none}
+  .masthead{padding:34px 0 24px}
+  .site-main{padding:32px 0 48px}
+}
+@media print{
+  .site-nav,.pager,.read-more,.skip-link{display:none !important}
+  body{background:#fff}
+  .post-full,.post-card{border:0;box-shadow:none}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;a class='skip-link' href='#main-content' data-en='Skip to content' data-vi='Bỏ qua tới nội dung'&gt;Bỏ qua tới nội dung&lt;/a&gt;
+
+
+&lt;header class='site-header'&gt;
+  &lt;div class='wrap masthead'&gt;
+    &lt;p class='masthead-kicker' data-en='A bilingual research journal' data-vi='Tạp chí nghiên cứu song ngữ'&gt;Tạp chí nghiên cứu song ngữ&lt;/p&gt;
+    &lt;p class='masthead-title'&gt;&lt;a href='https://thesource-x.blogspot.com/'&gt;THE SOURCE&lt;/a&gt;&lt;/p&gt;
+    &lt;p class='masthead-tagline' data-en='In-depth, source-verified research — published bilingually in English and Vietnamese.' data-vi='Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.'&gt;Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.&lt;/p&gt;
+  &lt;/div&gt;
+  &lt;nav aria-label='Dieu huong chinh' class='site-nav'&gt;
+    &lt;div class='wrap nav-inner'&gt;
+      &lt;div class='nav-tabs'&gt;
+        &lt;a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang chủ'&gt;Trang chủ&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa học xã hội'&gt;Khoa học xã hội&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa học sự sống'&gt;Khoa học sự sống&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa học ứng dụng'&gt;Khoa học ứng dụng&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp;amp; AI' data-vi='Khoa học máy tính &amp;amp; AI'&gt;Khoa học máy tính &amp; AI&lt;/a&gt;
+        &lt;a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Giới thiệu'&gt;Giới thiệu&lt;/a&gt;
+      &lt;/div&gt;
+      &lt;div class='nav-tools'&gt;
+        &lt;form action='/search' class='nav-search' role='search'&gt;
+          &lt;input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='Tìm bài viết...' name='q' placeholder='Tìm bài viết...' type='search'/&gt;
+        &lt;/form&gt;
+        &lt;div aria-label='Ngon ngu - Language' class='lang-switch' role='group'&gt;
+          &lt;button class='lang-btn' id='langBtnEn' title='English' type='button'&gt;EN&lt;/button&gt;
+          &lt;button class='lang-btn' id='langBtnVi' title='Tiếng Việt' type='button'&gt;VI&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/nav&gt;
+&lt;/header&gt;
+
+
+&lt;main class='site-main' id='main-content'&gt;
+  &lt;div class='wrap'&gt;
+    &lt;div class='main-section section' id='main'&gt;
+      &lt;div class='widget Blog' data-version='1' id='Blog1'&gt;
+          &lt;div class='ts-alive' style='display:none'&gt;TSW1&lt;/div&gt;
+
+          &lt;h2 class='list-title' data-en='Latest articles' data-vi='Bài viết mới nhất' id='listTitle'&gt;Bài viết mới nhất&lt;/h2&gt;&lt;div class='post-list'&gt;
+              
+                &lt;article class='post-card'&gt;
+                  
+                    
+                    
+                  
+                    &lt;span class='lang-marker' data-lang='en' style='display:none'&gt;&lt;/span&gt;
+                    
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                  &lt;div class='card-meta'&gt;
+                    &lt;time class='post-date' title='2026-11-13T06:09:41-08:00'&gt;6:09 AM&lt;/time&gt;
+                    &lt;span class='card-chips'&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Computer%20Science'&gt;Computer Science&lt;/a&gt;
+                      
+                        
+                      
+                        &lt;a class='cat-chip' href='/search/label/Machine%20Learning%20%C3%97%20X%C3%A3%20h%E1%BB%99i'&gt;Machine Learning × Xã hội&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Social%20Sciences'&gt;Social Sciences&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/X%C3%A3%20h%E1%BB%99i'&gt;Xã hội&lt;/a&gt;
+                      
+                    &lt;/span&gt;
+                    &lt;span class='lang-badge'&gt;EN&lt;/span&gt;
+                  &lt;/div&gt;
+                  &lt;h3 class='card-title'&gt;&lt;a href='https://thesource-x.blogspot.com/2026/11/what-machine-learning-actually-changes.html'&gt;What Machine Learning Actually Changes in Social Science Research Methods&lt;/a&gt;&lt;/h3&gt;
+                  &lt;a class='read-more' href='https://thesource-x.blogspot.com/2026/11/what-machine-learning-actually-changes.html' data-en='Read article →' data-vi='Đọc bài viết →'&gt;Đọc bài viết →&lt;/a&gt;
+                &lt;/article&gt;
+              
+                &lt;article class='post-card'&gt;
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                    
+                    &lt;span class='lang-marker' data-lang='vi' style='display:none'&gt;&lt;/span&gt;
+                  
+                    
+                    
+                  
+                  &lt;div class='card-meta'&gt;
+                    &lt;time class='post-date' title='2026-11-13T03:40:42-08:00'&gt;3:40 AM&lt;/time&gt;
+                    &lt;span class='card-chips'&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Computer%20Science'&gt;Computer Science&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Machine%20Learning%20%C3%97%20X%C3%A3%20h%E1%BB%99i'&gt;Machine Learning × Xã hội&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Social%20Sciences'&gt;Social Sciences&lt;/a&gt;
+                      
+                        
+                      
+                        &lt;a class='cat-chip' href='/search/label/X%C3%A3%20h%E1%BB%99i'&gt;Xã hội&lt;/a&gt;
+                      
+                    &lt;/span&gt;
+                    &lt;span class='lang-badge'&gt;EN&lt;/span&gt;
+                  &lt;/div&gt;
+                  &lt;h3 class='card-title'&gt;&lt;a href='https://thesource-x.blogspot.com/2026/11/hoc-may-thuc-su-thay-oi-nhung-gi-trong.html'&gt;HỌC MÁY THỰC SỤ THAY ĐỔI NHỮNG GÌ TRONG PHƯƠNG PHÁP NGHIÊN CỨU KHOA HỌC XÃ HỘI&lt;/a&gt;&lt;/h3&gt;
+                  &lt;a class='read-more' href='https://thesource-x.blogspot.com/2026/11/hoc-may-thuc-su-thay-oi-nhung-gi-trong.html' data-en='Read article →' data-vi='Đọc bài viết →'&gt;Đọc bài viết →&lt;/a&gt;
+                &lt;/article&gt;
+              
+            &lt;/div&gt;&lt;div class='empty-state' data-en='No articles here yet. New posts are on the way.' data-vi='Chưa có bài viết trong mục này. Bài mới sẽ sớm được đăng.' id='emptyState'&gt;Chưa có bài viết trong mục này. Bài mới sẽ sớm được đăng.&lt;/div&gt;
+          &lt;div class='pager'&gt;
+            
+            &lt;a class='pager-link' href='https://thesource-x.blogspot.com/' data-en='All articles' data-vi='Tất cả bài viết' id='pagerHome'&gt;Tất cả bài viết&lt;/a&gt;
+            
+          &lt;/div&gt;
+        
+
+        &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/main&gt;
+
+
+&lt;div style='display:none'&gt;
+  &lt;div class='footer-addons no-items section' id='footer-addons'&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type='text/javascript'&gt;
+//
+(function () {
+  'use strict';
+  var EN = 'English';
+  var VI = 'Ti\u1ebfng Vi\u1ec7t';
+  var CATS = ['Social Sciences', 'Life Sciences', 'Applied Sciences', 'Computer Science'];
+  var MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  /* Nhãn nhảy (chip) EN → hiển thị tiếng Việt khi giao diện VI — data-raw giữ
+     nhãn thật để lọc/di chuyển ngôn ngữ không bị sai */
+  var CHIP_VI = {
+    'Social Sciences': 'Khoa h\u1ecdc x\u00e3 h\u1ed9i',
+    'Life Sciences': 'Khoa h\u1ecdc s\u1ef1 s\u1ed1ng',
+    'Applied Sciences': 'Khoa h\u1ecdc \u1ee9ng d\u1ee5ng',
+    'Computer Science': 'Khoa h\u1ecdc m\u00e1y t\u00ednh &amp; AI',
+    'English': 'Ti\u1ebfng Anh',
+    'Ti\u1ebfng Vi\u1ec7t': 'Ti\u1ebfng Vi\u1ec7t'
+  };
+
+  /* ---------- Luu tru ngon ngu ua thich ---------- */
+  function store(v) { try { localStorage.setItem('ts_lang', v); } catch (e) {} }
+  function stored() {
+    try { var v = localStorage.getItem('ts_lang'); return (v === 'en' || v === 'vi') ? v : null; }
+    catch (e) { return null; }
+  }
+  function browserLang() {
+    var n = (navigator.language || navigator.userLanguage || '').toLowerCase();
+    return n.indexOf('vi') === 0 ? 'vi' : 'en';
+  }
+  function pref() { return stored() || browserLang(); }
+
+  /* ---------- Phan tich URL ---------- */
+  function decodePath() { try { return decodeURIComponent(location.pathname); } catch (e) { return location.pathname; } }
+  function urlLabels() {
+    var p = decodePath();
+    if (p.indexOf('/search/label/') !== 0) return [];
+    var seg = p.substring(14).split('/')[0] || '';
+    return seg.split('+').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s.length &gt; 0; });
+  }
+  function urlCats() {
+    return urlLabels().filter(function (l) { return l !== EN &amp;&amp; l !== VI &amp;&amp; CATS.indexOf(l) !== -1; });
+  }
+  function pageLang() {
+    var ls = urlLabels(), i;
+    for (i = 0; i &lt; ls.length; i++) { if (ls[i] === EN) return 'en'; if (ls[i] === VI) return 'vi'; }
+    var m = document.querySelector('.post-full .lang-marker');
+    if (m) { var v = m.getAttribute('data-lang'); if (v === 'en' || v === 'vi') return v; }
+    return null;
+  }
+  function labelUrl(lang, cats) {
+    var labels = [];
+    if (lang) labels.push(lang === 'en' ? EN : VI);
+    if (cats &amp;&amp; cats.length) labels = labels.concat(cats);
+    if (!labels.length) return '/';
+    return '/search/label/' + labels.map(encodeURIComponent).join('+');
+  }
+  function withMobile(u) {
+    if (/[?&amp;]m=1/.test(location.search)) return u + (u.indexOf('?') === -1 ? '?' : '&amp;') + 'm=1';
+    return u;
+  }
+  function postCats() {
+    var out = [], chips = document.querySelectorAll('.post-full .cat-chip'), i, t;
+    for (i = 0; i &lt; chips.length; i++) {
+      t = chips[i].getAttribute('data-raw') || chips[i].textContent.trim();
+      if (CATS.indexOf(t) !== -1 &amp;&amp; out.indexOf(t) === -1) out.push(t);
+    }
+    return out;
+  }
+
+  /* ---------- Dich ngay thang ---------- */
+  function translateDate(el, lang) {
+    var iso = el.getAttribute('data-iso'), t;
+    if (!iso) {
+      t = el.getAttribute('title');
+      if (t &amp;&amp; /^\d{4}-\d{2}-\d{2}/.test(t)) {
+        iso = t;
+        el.setAttribute('data-iso', t);
+        el.removeAttribute('title');
+      }
+    }
+    if (iso) {
+      var d = new Date(iso);
+      if (!isNaN(d.getTime())) {
+        el.textContent = (lang === 'vi')
+          ? (d.getDate() + ' th\u00e1ng ' + (d.getMonth() + 1) + ', ' + d.getFullYear())
+          : (MONTHS_EN[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear());
+        return;
+      }
+    }
+    var raw = el.getAttribute('data-raw');
+    if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+    var m = raw.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (m) {
+      var idx = MONTHS_EN.indexOf(m[1]);
+      if (idx !== -1) {
+        el.textContent = (lang === 'vi') ? (m[2] + ' th\u00e1ng ' + (idx + 1) + ', ' + m[3]) : raw;
+        return;
+      }
+    }
+    m = raw.match(/^(?:[^,]+,\s*)?(\d{1,2})\s+(th\u00e1ng|thg)\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (m) {
+      var mo = parseInt(m[3], 10);
+      if (mo &gt;= 1 &amp;&amp; mo &lt;= 12) el.textContent = (lang === 'en') ? (MONTHS_EN[mo - 1] + ' ' + m[1] + ', ' + m[4]) : raw;
+    }
+  }
+
+  /* ---------- Dich nhan chip sang VN khi giao dien VI ---------- */
+  function translateChips(lang) {
+    var chips = document.querySelectorAll('.cat-chip'), i, el, raw;
+    for (i = 0; i &lt; chips.length; i++) {
+      el = chips[i];
+      raw = el.getAttribute('data-raw');
+      if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+      el.textContent = (lang === 'vi' &amp;&amp; CHIP_VI[raw]) ? CHIP_VI[raw] : raw;
+    }
+  }
+
+  /* ---------- Ap dung ngon ngu cho toan bo giao dien ---------- */
+  function applyLang(lang) {
+    document.documentElement.setAttribute('lang', lang);
+    var bc = document.body.className.replace(/\s*ts-ui-(en|vi)\b/g, '');
+    document.body.className = bc + ' ts-ui-' + lang;
+    var els = document.querySelectorAll('[data-en],[data-vi]'), i, el;
+    for (i = 0; i &lt; els.length; i++) {
+      el = els[i];
+      if (el.hasAttribute('data-' + lang)) el.textContent = el.getAttribute('data-' + lang);
+    }
+    var phs = document.querySelectorAll('[data-en-ph],[data-vi-ph]');
+    for (i = 0; i &lt; phs.length; i++) {
+      if (phs[i].hasAttribute('data-' + lang + '-ph')) phs[i].setAttribute('placeholder', phs[i].getAttribute('data-' + lang + '-ph'));
+    }
+    var ds = document.querySelectorAll('.post-date');
+    for (i = 0; i &lt; ds.length; i++) translateDate(ds[i], lang);
+    translateChips(lang);
+  }
+
+  /* ---------- Cap nhat trang thai giao dien ---------- */
+  function catDisplayName(cat, lang) {
+    var el = document.querySelector('.nav-tabs [data-cat=&quot;' + cat + '&quot;]');
+    if (el &amp;&amp; el.hasAttribute('data-' + lang)) return el.getAttribute('data-' + lang);
+    return cat;
+  }
+  function updateChrome() {
+    var mode = pageLang(), ui = mode || pref();
+    applyLang(ui);
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE &amp;&amp; bV) {
+      bE.className = 'lang-btn' + (ui === 'en' ? ' active' : '');
+      bV.className = 'lang-btn' + (ui === 'vi' ? ' active' : '');
+    }
+    var cats = urlCats();
+    if (!cats.length) cats = postCats();
+    var catEls = document.querySelectorAll('[data-cat]'), i, cat;
+    for (i = 0; i &lt; catEls.length; i++) {
+      cat = catEls[i].getAttribute('data-cat');
+      catEls[i].setAttribute('href', withMobile(labelUrl(ui, [cat])));
+      if (catEls[i].className.indexOf('nav-tab') !== -1) {
+        catEls[i].className = 'nav-tab' + ((cats.length === 1 &amp;&amp; cats[0] === cat) ? ' active' : '');
+      }
+    }
+    var home = document.getElementById('homeTab');
+    if (home) {
+      home.setAttribute('href', withMobile(labelUrl(ui)));
+      home.className = 'nav-tab' + (cats.length ? '' : ' active');
+    }
+    var ph = document.getElementById('pagerHome');
+    if (ph) ph.setAttribute('href', withMobile(labelUrl(ui)));
+    var about = document.getElementById('aboutTab');
+    if (about) about.className = 'nav-tab' + (location.pathname.indexOf('/p/') === 0 ? ' active' : '');
+    var lt = document.getElementById('listTitle');
+    if (lt) {
+      if (location.pathname === '/search') {
+        lt.textContent = (ui === 'vi') ? 'K\u1ebft qu\u1ea3 t\u00ecm ki\u1ebfm' : 'Search results';
+      } else if (/^\/\d{4}\/\d{2}\/?$/.test(location.pathname)) {
+        lt.textContent = (ui === 'vi') ? 'L\u01b0u tr\u1eef' : 'Archive';
+      } else if (cats.length === 1) {
+        lt.textContent = catDisplayName(cats[0], ui);
+      }
+    }
+    var cards = document.querySelectorAll('.post-card'), mixed = !mode, j, mk, bd;
+    for (j = 0; j &lt; cards.length; j++) {
+      mk = cards[j].querySelector('.lang-marker');
+      bd = cards[j].querySelector('.lang-badge');
+      if (bd) {
+        if (mixed &amp;&amp; mk) { bd.textContent = (mk.getAttribute('data-lang') === 'en') ? 'EN' : 'VI'; bd.style.display = 'inline-block'; }
+        else { bd.style.display = 'none'; }
+      }
+    }
+    var emp = document.getElementById('emptyState');
+    if (emp) emp.style.display = cards.length ? 'none' : 'block';
+  }
+
+  /* ---------- Chuyen ngon ngu ---------- */
+  function counterpartUrl() {
+    var body = document.querySelector('.post-body');
+    if (!body) return null;
+    var a = body.querySelector('.ts-langbar a');
+    if (a &amp;&amp; a.getAttribute('href')) return a.getAttribute('href');
+    return null;
+  }
+  function switchTo(target) {
+    store(target);
+    var mode = pageLang();
+    if (mode === target) return;
+    var url = null;
+    if (mode &amp;&amp; document.querySelector('.post-full .lang-marker')) url = counterpartUrl();
+    if (!url) {
+      var cats = urlCats();
+      if (!cats.length) cats = postCats();
+      url = withMobile(labelUrl(target, cats));
+    }
+    location.href = url;
+  }
+
+  /* ---------- Trang chu tu chuyen huong theo ngon ngu ua thich ---------- */
+  function maybeRedirect() {
+    if (location.pathname !== '/' &amp;&amp; location.pathname !== '/index.html') return;
+    if (/[?&amp;](q|preview|zx)=/.test(location.search)) return;
+    location.replace(withMobile(labelUrl(pref())));
+  }
+
+  /* ---------- An h1 trung lap neu noi dung bai da co tieu de cap 1 ---------- */
+  function dedupeTitle() {
+    var t = document.querySelector('.post-full .post-title'), b = document.querySelector('.post-full .post-body');
+    if (!t || !b) return;
+    var h = b.querySelector('h1');
+    if (h &amp;&amp; h.textContent.replace(/\s+/g, ' ').trim() === t.textContent.replace(/\s+/g, ' ').trim()) h.style.display = 'none';
+  }
+
+  /* ---------- Khoi dong ---------- */
+  function init() {
+    maybeRedirect();
+    dedupeTitle();
+    updateChrome();
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE) bE.addEventListener('click', function () { switchTo('en'); });
+    if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+//
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe></section><section class="view"><h2>Tab English — /search/label/English (pageType index)</h2><iframe srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html dir='ltr' lang='vi'&gt;
+&lt;head&gt;
+&lt;meta charset='UTF-8'/&gt;
+&lt;meta content='width=device-width, initial-scale=1' name='viewport'/&gt;
+&lt;meta content='#047857' name='theme-color'/&gt;
+&lt;title&gt;English: THE SOURCE&lt;/title&gt;
+&lt;!-- all-head-content: placeholder mô phỏng --&gt;
+&lt;link href='https://fonts.googleapis.com' rel='preconnect'/&gt;
+&lt;link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/&gt;
+&lt;link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;amp;family=Lora:wght@600;700&amp;amp;display=swap' rel='stylesheet'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/English' hreflang='en' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/Ti%E1%BA%BFng%20Vi%E1%BB%87t' hreflang='vi' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/&gt;
+&lt;style&gt;
+/* ==========================================================
+   THE SOURCE - theme song ngu (EN/VI) + 4 tab chu de
+   ========================================================== */
+:root{
+  --paper:#faf9f7;
+  --card:#ffffff;
+  --ink:#1c1917;
+  --ink-soft:#57534e;
+  --ink-faint:#8a8480;
+  --line:#e8e4de;
+  --line-strong:#d8d2ca;
+  --green:#047857;
+  --green-deep:#065f46;
+  --green-tint:#ecfdf5;
+  --green-line:#a7f3d0;
+  --serif:'Lora',Georgia,'Times New Roman',serif;
+  --sans:'Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --radius:14px;
+  --shadow:0 6px 22px rgba(28,25,23,.06);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;display:flex;flex-direction:column;min-height:100vh}
+img{max-width:100%;height:auto}
+a{color:var(--green-deep)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px;width:100%}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+::selection{background:var(--green-line);color:var(--ink)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--green);color:#fff;padding:10px 16px;border-radius:0 0 10px 0;z-index:100;font-weight:600;text-decoration:none}
+.skip-link:focus{left:0}
+
+/* ---------- Masthead ---------- */
+.masthead{padding:46px 0 30px;text-align:center;border-bottom:3px double var(--line-strong)}
+.masthead-kicker{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--green)}
+.masthead-title{margin:0;font-family:var(--serif);font-weight:700;font-size:clamp(42px,7vw,62px);line-height:1.02;letter-spacing:-.015em}
+.masthead-title a{color:var(--ink);text-decoration:none}
+.masthead-title a:hover{color:var(--green-deep)}
+.masthead-tagline{margin:14px auto 0;max-width:640px;font-size:15.5px;color:var(--ink-soft)}
+
+/* ---------- Thanh dieu huong (sticky) ---------- */
+.site-nav{position:sticky;top:0;z-index:50;background:rgba(250,249,247,.93);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);border-bottom:1px solid var(--line)}
+.nav-inner{display:flex;align-items:center;gap:14px;min-height:54px}
+.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{flex:none;padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;white-space:nowrap}
+.nav-tab:hover{color:var(--green-deep);background:var(--green-tint)}
+.nav-tab.active{color:var(--green-deep);box-shadow:inset 0 -2px 0 var(--green)}
+.nav-tools{display:flex;align-items:center;gap:10px;flex:none}
+.nav-search input{width:158px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.nav-search input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-tint)}
+.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 13px;font:600 12.5px var(--sans);letter-spacing:.03em;color:var(--ink-faint);cursor:pointer}
+.lang-btn:hover{color:var(--green-deep)}
+.lang-btn.active{background:var(--green);color:#fff}
+.lang-btn + .lang-btn{border-left:1px solid var(--line-strong)}
+
+/* ---------- Vung noi dung chinh ---------- */
+.site-main{flex:1;padding:44px 0 60px}
+.list-title{max-width:66rem;margin:0 auto 20px;font-family:var(--serif);font-size:22px;font-weight:700;display:flex;align-items:center;gap:14px}
+.list-title::after{content:'';flex:1;height:1px;background:var(--line-strong)}
+.post-list{display:grid;grid-template-columns:1fr;gap:16px;max-width:66rem;margin:0 auto}
+@media (min-width:780px){.post-list{grid-template-columns:1fr 1fr;gap:18px}}
+.post-card{position:relative;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.post-card:hover{border-color:var(--green-line);box-shadow:var(--shadow);transform:translateY(-2px)}
+.card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--ink-faint)}
+.card-chips,.post-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cat-chip{display:inline-block;padding:2px 9px;border:1px solid var(--green-line);border-radius:999px;background:var(--green-tint);color:var(--green-deep);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;text-decoration:none}
+.cat-chip:hover{border-color:var(--green);color:var(--green)}
+.lang-badge{display:none;margin-left:auto;padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--ink-soft)}
+.card-title{margin:0;font-family:var(--serif);font-size:22px;line-height:1.32;font-weight:600;letter-spacing:-.005em}
+.card-title a{color:var(--ink);text-decoration:none}
+.card-title a:hover{color:var(--green-deep)}
+.read-more{margin-top:auto;align-self:flex-start;font-size:14px;font-weight:600;color:var(--green-deep);text-decoration:none}
+.read-more:hover{text-decoration:underline;text-underline-offset:3px}
+.empty-state{display:none;max-width:66rem;margin:0 auto;padding:56px 24px;text-align:center;border:1.5px dashed var(--line-strong);border-radius:var(--radius);color:var(--ink-soft);font-size:15px;background:var(--card)}
+
+/* ---------- Trang bai viet ---------- */
+.post-full{max-width:48rem;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(24px,5.5vw,52px)}
+.post-title{margin:0 0 14px;font-family:var(--serif);font-size:clamp(27px,4.6vw,38px);line-height:1.2;font-weight:700;letter-spacing:-.012em}
+.post-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-faint)}
+.post-body{font-size:17px;line-height:1.78;color:#292524}
+.post-body p{margin:0 0 1.15em}
+.post-body h1,.post-body h2,.post-body h3,.post-body h4{font-family:var(--serif);line-height:1.28;color:var(--ink);margin:1.75em 0 .55em;font-weight:700}
+.post-body h1{font-size:30px}
+.post-body h2{font-size:26px}
+.post-body h3{font-size:21px}
+.post-body h4{font-size:18px}
+.post-body a{color:var(--green-deep);text-decoration:underline;text-decoration-color:var(--green-line);text-underline-offset:3px}
+.post-body a:hover{text-decoration-color:var(--green-deep)}
+.post-body img{display:block;margin:20px auto;border-radius:12px}
+.post-body figure{margin:24px 0}
+.post-body figcaption{margin-top:10px;text-align:center;font-size:13.5px;color:var(--ink-faint);font-style:italic}
+.post-body blockquote{margin:24px 0;padding:14px 22px;border-left:3px solid var(--green);background:var(--green-tint);border-radius:0 12px 12px 0;font-style:italic;color:#44403c}
+.post-body ul,.post-body ol{padding-left:1.4em;margin:0 0 1.15em}
+.post-body li{margin:7px 0}
+.post-body code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;background:#f3f1ee;padding:2px 7px;border-radius:6px}
+.post-body pre{background:#1c1917;color:#e7e5e4;padding:18px 20px;border-radius:12px;overflow-x:auto;font-size:14px;line-height:1.6}
+.post-body pre code{background:transparent;color:inherit;padding:0}
+.post-body table{width:100%;border-collapse:collapse;font-size:15px;margin:24px 0}
+.post-body th,.post-body td{border:1px solid var(--line);padding:9px 13px;text-align:left}
+.post-body th{background:#f5f3f0;font-family:var(--sans);font-weight:600}
+.post-body hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+.post-body .ts-langbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:10px 15px;background:var(--green-tint);border:1px solid var(--green-line);border-radius:11px;font-size:14.5px}
+.post-body .ts-langbar-tag{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.post-body .ts-langbar a{font-weight:600;text-decoration:none}
+.post-body .ts-langbar a:hover{text-decoration:underline}
+
+/* ---------- Phan trang ---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:48rem;margin:30px auto 0;flex-wrap:wrap}
+.pager-link{display:inline-block;padding:10px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.pager-link:hover{border-color:var(--green);color:var(--green-deep)}
+
+/* ---------- Responsive &amp; in an ---------- */
+@media (max-width:860px){
+  .nav-search{display:none}
+  .masthead{padding:34px 0 24px}
+  .site-main{padding:32px 0 48px}
+}
+@media print{
+  .site-nav,.pager,.read-more,.skip-link{display:none !important}
+  body{background:#fff}
+  .post-full,.post-card{border:0;box-shadow:none}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;a class='skip-link' href='#main-content' data-en='Skip to content' data-vi='Bỏ qua tới nội dung'&gt;Bỏ qua tới nội dung&lt;/a&gt;
+
+
+&lt;header class='site-header'&gt;
+  &lt;div class='wrap masthead'&gt;
+    &lt;p class='masthead-kicker' data-en='A bilingual research journal' data-vi='Tạp chí nghiên cứu song ngữ'&gt;Tạp chí nghiên cứu song ngữ&lt;/p&gt;
+    &lt;p class='masthead-title'&gt;&lt;a href='https://thesource-x.blogspot.com/'&gt;THE SOURCE&lt;/a&gt;&lt;/p&gt;
+    &lt;p class='masthead-tagline' data-en='In-depth, source-verified research — published bilingually in English and Vietnamese.' data-vi='Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.'&gt;Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.&lt;/p&gt;
+  &lt;/div&gt;
+  &lt;nav aria-label='Dieu huong chinh' class='site-nav'&gt;
+    &lt;div class='wrap nav-inner'&gt;
+      &lt;div class='nav-tabs'&gt;
+        &lt;a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang chủ'&gt;Trang chủ&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa học xã hội'&gt;Khoa học xã hội&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa học sự sống'&gt;Khoa học sự sống&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa học ứng dụng'&gt;Khoa học ứng dụng&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp;amp; AI' data-vi='Khoa học máy tính &amp;amp; AI'&gt;Khoa học máy tính &amp; AI&lt;/a&gt;
+        &lt;a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Giới thiệu'&gt;Giới thiệu&lt;/a&gt;
+      &lt;/div&gt;
+      &lt;div class='nav-tools'&gt;
+        &lt;form action='/search' class='nav-search' role='search'&gt;
+          &lt;input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='Tìm bài viết...' name='q' placeholder='Tìm bài viết...' type='search'/&gt;
+        &lt;/form&gt;
+        &lt;div aria-label='Ngon ngu - Language' class='lang-switch' role='group'&gt;
+          &lt;button class='lang-btn' id='langBtnEn' title='English' type='button'&gt;EN&lt;/button&gt;
+          &lt;button class='lang-btn' id='langBtnVi' title='Tiếng Việt' type='button'&gt;VI&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/nav&gt;
+&lt;/header&gt;
+
+
+&lt;main class='site-main' id='main-content'&gt;
+  &lt;div class='wrap'&gt;
+    &lt;div class='main-section section' id='main'&gt;
+      &lt;div class='widget Blog' data-version='1' id='Blog1'&gt;
+          &lt;div class='ts-alive' style='display:none'&gt;TSW1&lt;/div&gt;
+
+          &lt;h2 class='list-title' data-en='Latest articles' data-vi='Bài viết mới nhất' id='listTitle'&gt;Bài viết mới nhất&lt;/h2&gt;&lt;div class='post-list'&gt;
+              
+                &lt;article class='post-card'&gt;
+                  
+                    
+                    
+                  
+                    &lt;span class='lang-marker' data-lang='en' style='display:none'&gt;&lt;/span&gt;
+                    
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                    
+                    
+                  
+                  &lt;div class='card-meta'&gt;
+                    &lt;time class='post-date' title='2026-11-13T06:09:41-08:00'&gt;6:09 AM&lt;/time&gt;
+                    &lt;span class='card-chips'&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Computer%20Science'&gt;Computer Science&lt;/a&gt;
+                      
+                        
+                      
+                        &lt;a class='cat-chip' href='/search/label/Machine%20Learning%20%C3%97%20X%C3%A3%20h%E1%BB%99i'&gt;Machine Learning × Xã hội&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/Social%20Sciences'&gt;Social Sciences&lt;/a&gt;
+                      
+                        &lt;a class='cat-chip' href='/search/label/X%C3%A3%20h%E1%BB%99i'&gt;Xã hội&lt;/a&gt;
+                      
+                    &lt;/span&gt;
+                    &lt;span class='lang-badge'&gt;EN&lt;/span&gt;
+                  &lt;/div&gt;
+                  &lt;h3 class='card-title'&gt;&lt;a href='https://thesource-x.blogspot.com/2026/11/what-machine-learning-actually-changes.html'&gt;What Machine Learning Actually Changes in Social Science Research Methods&lt;/a&gt;&lt;/h3&gt;
+                  &lt;a class='read-more' href='https://thesource-x.blogspot.com/2026/11/what-machine-learning-actually-changes.html' data-en='Read article →' data-vi='Đọc bài viết →'&gt;Đọc bài viết →&lt;/a&gt;
+                &lt;/article&gt;
+              
+            &lt;/div&gt;&lt;div class='empty-state' data-en='No articles here yet. New posts are on the way.' data-vi='Chưa có bài viết trong mục này. Bài mới sẽ sớm được đăng.' id='emptyState'&gt;Chưa có bài viết trong mục này. Bài mới sẽ sớm được đăng.&lt;/div&gt;
+          &lt;div class='pager'&gt;
+            
+            &lt;a class='pager-link' href='https://thesource-x.blogspot.com/' data-en='All articles' data-vi='Tất cả bài viết' id='pagerHome'&gt;Tất cả bài viết&lt;/a&gt;
+            
+          &lt;/div&gt;
+        
+
+        &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/main&gt;
+
+
+&lt;div style='display:none'&gt;
+  &lt;div class='footer-addons no-items section' id='footer-addons'&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type='text/javascript'&gt;
+//
+(function () {
+  'use strict';
+  var EN = 'English';
+  var VI = 'Ti\u1ebfng Vi\u1ec7t';
+  var CATS = ['Social Sciences', 'Life Sciences', 'Applied Sciences', 'Computer Science'];
+  var MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  /* Nhãn nhảy (chip) EN → hiển thị tiếng Việt khi giao diện VI — data-raw giữ
+     nhãn thật để lọc/di chuyển ngôn ngữ không bị sai */
+  var CHIP_VI = {
+    'Social Sciences': 'Khoa h\u1ecdc x\u00e3 h\u1ed9i',
+    'Life Sciences': 'Khoa h\u1ecdc s\u1ef1 s\u1ed1ng',
+    'Applied Sciences': 'Khoa h\u1ecdc \u1ee9ng d\u1ee5ng',
+    'Computer Science': 'Khoa h\u1ecdc m\u00e1y t\u00ednh &amp; AI',
+    'English': 'Ti\u1ebfng Anh',
+    'Ti\u1ebfng Vi\u1ec7t': 'Ti\u1ebfng Vi\u1ec7t'
+  };
+
+  /* ---------- Luu tru ngon ngu ua thich ---------- */
+  function store(v) { try { localStorage.setItem('ts_lang', v); } catch (e) {} }
+  function stored() {
+    try { var v = localStorage.getItem('ts_lang'); return (v === 'en' || v === 'vi') ? v : null; }
+    catch (e) { return null; }
+  }
+  function browserLang() {
+    var n = (navigator.language || navigator.userLanguage || '').toLowerCase();
+    return n.indexOf('vi') === 0 ? 'vi' : 'en';
+  }
+  function pref() { return stored() || browserLang(); }
+
+  /* ---------- Phan tich URL ---------- */
+  function decodePath() { try { return decodeURIComponent(location.pathname); } catch (e) { return location.pathname; } }
+  function urlLabels() {
+    var p = decodePath();
+    if (p.indexOf('/search/label/') !== 0) return [];
+    var seg = p.substring(14).split('/')[0] || '';
+    return seg.split('+').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s.length &gt; 0; });
+  }
+  function urlCats() {
+    return urlLabels().filter(function (l) { return l !== EN &amp;&amp; l !== VI &amp;&amp; CATS.indexOf(l) !== -1; });
+  }
+  function pageLang() {
+    var ls = urlLabels(), i;
+    for (i = 0; i &lt; ls.length; i++) { if (ls[i] === EN) return 'en'; if (ls[i] === VI) return 'vi'; }
+    var m = document.querySelector('.post-full .lang-marker');
+    if (m) { var v = m.getAttribute('data-lang'); if (v === 'en' || v === 'vi') return v; }
+    return null;
+  }
+  function labelUrl(lang, cats) {
+    var labels = [];
+    if (lang) labels.push(lang === 'en' ? EN : VI);
+    if (cats &amp;&amp; cats.length) labels = labels.concat(cats);
+    if (!labels.length) return '/';
+    return '/search/label/' + labels.map(encodeURIComponent).join('+');
+  }
+  function withMobile(u) {
+    if (/[?&amp;]m=1/.test(location.search)) return u + (u.indexOf('?') === -1 ? '?' : '&amp;') + 'm=1';
+    return u;
+  }
+  function postCats() {
+    var out = [], chips = document.querySelectorAll('.post-full .cat-chip'), i, t;
+    for (i = 0; i &lt; chips.length; i++) {
+      t = chips[i].getAttribute('data-raw') || chips[i].textContent.trim();
+      if (CATS.indexOf(t) !== -1 &amp;&amp; out.indexOf(t) === -1) out.push(t);
+    }
+    return out;
+  }
+
+  /* ---------- Dich ngay thang ---------- */
+  function translateDate(el, lang) {
+    var iso = el.getAttribute('data-iso'), t;
+    if (!iso) {
+      t = el.getAttribute('title');
+      if (t &amp;&amp; /^\d{4}-\d{2}-\d{2}/.test(t)) {
+        iso = t;
+        el.setAttribute('data-iso', t);
+        el.removeAttribute('title');
+      }
+    }
+    if (iso) {
+      var d = new Date(iso);
+      if (!isNaN(d.getTime())) {
+        el.textContent = (lang === 'vi')
+          ? (d.getDate() + ' th\u00e1ng ' + (d.getMonth() + 1) + ', ' + d.getFullYear())
+          : (MONTHS_EN[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear());
+        return;
+      }
+    }
+    var raw = el.getAttribute('data-raw');
+    if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+    var m = raw.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (m) {
+      var idx = MONTHS_EN.indexOf(m[1]);
+      if (idx !== -1) {
+        el.textContent = (lang === 'vi') ? (m[2] + ' th\u00e1ng ' + (idx + 1) + ', ' + m[3]) : raw;
+        return;
+      }
+    }
+    m = raw.match(/^(?:[^,]+,\s*)?(\d{1,2})\s+(th\u00e1ng|thg)\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (m) {
+      var mo = parseInt(m[3], 10);
+      if (mo &gt;= 1 &amp;&amp; mo &lt;= 12) el.textContent = (lang === 'en') ? (MONTHS_EN[mo - 1] + ' ' + m[1] + ', ' + m[4]) : raw;
+    }
+  }
+
+  /* ---------- Dich nhan chip sang VN khi giao dien VI ---------- */
+  function translateChips(lang) {
+    var chips = document.querySelectorAll('.cat-chip'), i, el, raw;
+    for (i = 0; i &lt; chips.length; i++) {
+      el = chips[i];
+      raw = el.getAttribute('data-raw');
+      if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+      el.textContent = (lang === 'vi' &amp;&amp; CHIP_VI[raw]) ? CHIP_VI[raw] : raw;
+    }
+  }
+
+  /* ---------- Ap dung ngon ngu cho toan bo giao dien ---------- */
+  function applyLang(lang) {
+    document.documentElement.setAttribute('lang', lang);
+    var bc = document.body.className.replace(/\s*ts-ui-(en|vi)\b/g, '');
+    document.body.className = bc + ' ts-ui-' + lang;
+    var els = document.querySelectorAll('[data-en],[data-vi]'), i, el;
+    for (i = 0; i &lt; els.length; i++) {
+      el = els[i];
+      if (el.hasAttribute('data-' + lang)) el.textContent = el.getAttribute('data-' + lang);
+    }
+    var phs = document.querySelectorAll('[data-en-ph],[data-vi-ph]');
+    for (i = 0; i &lt; phs.length; i++) {
+      if (phs[i].hasAttribute('data-' + lang + '-ph')) phs[i].setAttribute('placeholder', phs[i].getAttribute('data-' + lang + '-ph'));
+    }
+    var ds = document.querySelectorAll('.post-date');
+    for (i = 0; i &lt; ds.length; i++) translateDate(ds[i], lang);
+    translateChips(lang);
+  }
+
+  /* ---------- Cap nhat trang thai giao dien ---------- */
+  function catDisplayName(cat, lang) {
+    var el = document.querySelector('.nav-tabs [data-cat=&quot;' + cat + '&quot;]');
+    if (el &amp;&amp; el.hasAttribute('data-' + lang)) return el.getAttribute('data-' + lang);
+    return cat;
+  }
+  function updateChrome() {
+    var mode = pageLang(), ui = mode || pref();
+    applyLang(ui);
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE &amp;&amp; bV) {
+      bE.className = 'lang-btn' + (ui === 'en' ? ' active' : '');
+      bV.className = 'lang-btn' + (ui === 'vi' ? ' active' : '');
+    }
+    var cats = urlCats();
+    if (!cats.length) cats = postCats();
+    var catEls = document.querySelectorAll('[data-cat]'), i, cat;
+    for (i = 0; i &lt; catEls.length; i++) {
+      cat = catEls[i].getAttribute('data-cat');
+      catEls[i].setAttribute('href', withMobile(labelUrl(ui, [cat])));
+      if (catEls[i].className.indexOf('nav-tab') !== -1) {
+        catEls[i].className = 'nav-tab' + ((cats.length === 1 &amp;&amp; cats[0] === cat) ? ' active' : '');
+      }
+    }
+    var home = document.getElementById('homeTab');
+    if (home) {
+      home.setAttribute('href', withMobile(labelUrl(ui)));
+      home.className = 'nav-tab' + (cats.length ? '' : ' active');
+    }
+    var ph = document.getElementById('pagerHome');
+    if (ph) ph.setAttribute('href', withMobile(labelUrl(ui)));
+    var about = document.getElementById('aboutTab');
+    if (about) about.className = 'nav-tab' + (location.pathname.indexOf('/p/') === 0 ? ' active' : '');
+    var lt = document.getElementById('listTitle');
+    if (lt) {
+      if (location.pathname === '/search') {
+        lt.textContent = (ui === 'vi') ? 'K\u1ebft qu\u1ea3 t\u00ecm ki\u1ebfm' : 'Search results';
+      } else if (/^\/\d{4}\/\d{2}\/?$/.test(location.pathname)) {
+        lt.textContent = (ui === 'vi') ? 'L\u01b0u tr\u1eef' : 'Archive';
+      } else if (cats.length === 1) {
+        lt.textContent = catDisplayName(cats[0], ui);
+      }
+    }
+    var cards = document.querySelectorAll('.post-card'), mixed = !mode, j, mk, bd;
+    for (j = 0; j &lt; cards.length; j++) {
+      mk = cards[j].querySelector('.lang-marker');
+      bd = cards[j].querySelector('.lang-badge');
+      if (bd) {
+        if (mixed &amp;&amp; mk) { bd.textContent = (mk.getAttribute('data-lang') === 'en') ? 'EN' : 'VI'; bd.style.display = 'inline-block'; }
+        else { bd.style.display = 'none'; }
+      }
+    }
+    var emp = document.getElementById('emptyState');
+    if (emp) emp.style.display = cards.length ? 'none' : 'block';
+  }
+
+  /* ---------- Chuyen ngon ngu ---------- */
+  function counterpartUrl() {
+    var body = document.querySelector('.post-body');
+    if (!body) return null;
+    var a = body.querySelector('.ts-langbar a');
+    if (a &amp;&amp; a.getAttribute('href')) return a.getAttribute('href');
+    return null;
+  }
+  function switchTo(target) {
+    store(target);
+    var mode = pageLang();
+    if (mode === target) return;
+    var url = null;
+    if (mode &amp;&amp; document.querySelector('.post-full .lang-marker')) url = counterpartUrl();
+    if (!url) {
+      var cats = urlCats();
+      if (!cats.length) cats = postCats();
+      url = withMobile(labelUrl(target, cats));
+    }
+    location.href = url;
+  }
+
+  /* ---------- Trang chu tu chuyen huong theo ngon ngu ua thich ---------- */
+  function maybeRedirect() {
+    if (location.pathname !== '/' &amp;&amp; location.pathname !== '/index.html') return;
+    if (/[?&amp;](q|preview|zx)=/.test(location.search)) return;
+    location.replace(withMobile(labelUrl(pref())));
+  }
+
+  /* ---------- An h1 trung lap neu noi dung bai da co tieu de cap 1 ---------- */
+  function dedupeTitle() {
+    var t = document.querySelector('.post-full .post-title'), b = document.querySelector('.post-full .post-body');
+    if (!t || !b) return;
+    var h = b.querySelector('h1');
+    if (h &amp;&amp; h.textContent.replace(/\s+/g, ' ').trim() === t.textContent.replace(/\s+/g, ' ').trim()) h.style.display = 'none';
+  }
+
+  /* ---------- Khoi dong ---------- */
+  function init() {
+    maybeRedirect();
+    dedupeTitle();
+    updateChrome();
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE) bE.addEventListener('click', function () { switchTo('en'); });
+    if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+//
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe></section><section class="view"><h2>Trang bài viết (pageType item)</h2><iframe srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html dir='ltr' lang='vi'&gt;
+&lt;head&gt;
+&lt;meta charset='UTF-8'/&gt;
+&lt;meta content='width=device-width, initial-scale=1' name='viewport'/&gt;
+&lt;meta content='#047857' name='theme-color'/&gt;
+&lt;title&gt;What Machine Learning Actually Changes in Social Science Research Methods&lt;/title&gt;
+&lt;!-- all-head-content: placeholder mô phỏng --&gt;
+&lt;link href='https://fonts.googleapis.com' rel='preconnect'/&gt;
+&lt;link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/&gt;
+&lt;link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;amp;family=Lora:wght@600;700&amp;amp;display=swap' rel='stylesheet'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/English' hreflang='en' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/Ti%E1%BA%BFng%20Vi%E1%BB%87t' hreflang='vi' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/&gt;
+&lt;style&gt;
+/* ==========================================================
+   THE SOURCE - theme song ngu (EN/VI) + 4 tab chu de
+   ========================================================== */
+:root{
+  --paper:#faf9f7;
+  --card:#ffffff;
+  --ink:#1c1917;
+  --ink-soft:#57534e;
+  --ink-faint:#8a8480;
+  --line:#e8e4de;
+  --line-strong:#d8d2ca;
+  --green:#047857;
+  --green-deep:#065f46;
+  --green-tint:#ecfdf5;
+  --green-line:#a7f3d0;
+  --serif:'Lora',Georgia,'Times New Roman',serif;
+  --sans:'Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --radius:14px;
+  --shadow:0 6px 22px rgba(28,25,23,.06);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;display:flex;flex-direction:column;min-height:100vh}
+img{max-width:100%;height:auto}
+a{color:var(--green-deep)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px;width:100%}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+::selection{background:var(--green-line);color:var(--ink)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--green);color:#fff;padding:10px 16px;border-radius:0 0 10px 0;z-index:100;font-weight:600;text-decoration:none}
+.skip-link:focus{left:0}
+
+/* ---------- Masthead ---------- */
+.masthead{padding:46px 0 30px;text-align:center;border-bottom:3px double var(--line-strong)}
+.masthead-kicker{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--green)}
+.masthead-title{margin:0;font-family:var(--serif);font-weight:700;font-size:clamp(42px,7vw,62px);line-height:1.02;letter-spacing:-.015em}
+.masthead-title a{color:var(--ink);text-decoration:none}
+.masthead-title a:hover{color:var(--green-deep)}
+.masthead-tagline{margin:14px auto 0;max-width:640px;font-size:15.5px;color:var(--ink-soft)}
+
+/* ---------- Thanh dieu huong (sticky) ---------- */
+.site-nav{position:sticky;top:0;z-index:50;background:rgba(250,249,247,.93);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);border-bottom:1px solid var(--line)}
+.nav-inner{display:flex;align-items:center;gap:14px;min-height:54px}
+.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{flex:none;padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;white-space:nowrap}
+.nav-tab:hover{color:var(--green-deep);background:var(--green-tint)}
+.nav-tab.active{color:var(--green-deep);box-shadow:inset 0 -2px 0 var(--green)}
+.nav-tools{display:flex;align-items:center;gap:10px;flex:none}
+.nav-search input{width:158px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.nav-search input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-tint)}
+.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 13px;font:600 12.5px var(--sans);letter-spacing:.03em;color:var(--ink-faint);cursor:pointer}
+.lang-btn:hover{color:var(--green-deep)}
+.lang-btn.active{background:var(--green);color:#fff}
+.lang-btn + .lang-btn{border-left:1px solid var(--line-strong)}
+
+/* ---------- Vung noi dung chinh ---------- */
+.site-main{flex:1;padding:44px 0 60px}
+.list-title{max-width:66rem;margin:0 auto 20px;font-family:var(--serif);font-size:22px;font-weight:700;display:flex;align-items:center;gap:14px}
+.list-title::after{content:'';flex:1;height:1px;background:var(--line-strong)}
+.post-list{display:grid;grid-template-columns:1fr;gap:16px;max-width:66rem;margin:0 auto}
+@media (min-width:780px){.post-list{grid-template-columns:1fr 1fr;gap:18px}}
+.post-card{position:relative;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.post-card:hover{border-color:var(--green-line);box-shadow:var(--shadow);transform:translateY(-2px)}
+.card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--ink-faint)}
+.card-chips,.post-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cat-chip{display:inline-block;padding:2px 9px;border:1px solid var(--green-line);border-radius:999px;background:var(--green-tint);color:var(--green-deep);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;text-decoration:none}
+.cat-chip:hover{border-color:var(--green);color:var(--green)}
+.lang-badge{display:none;margin-left:auto;padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--ink-soft)}
+.card-title{margin:0;font-family:var(--serif);font-size:22px;line-height:1.32;font-weight:600;letter-spacing:-.005em}
+.card-title a{color:var(--ink);text-decoration:none}
+.card-title a:hover{color:var(--green-deep)}
+.read-more{margin-top:auto;align-self:flex-start;font-size:14px;font-weight:600;color:var(--green-deep);text-decoration:none}
+.read-more:hover{text-decoration:underline;text-underline-offset:3px}
+.empty-state{display:none;max-width:66rem;margin:0 auto;padding:56px 24px;text-align:center;border:1.5px dashed var(--line-strong);border-radius:var(--radius);color:var(--ink-soft);font-size:15px;background:var(--card)}
+
+/* ---------- Trang bai viet ---------- */
+.post-full{max-width:48rem;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(24px,5.5vw,52px)}
+.post-title{margin:0 0 14px;font-family:var(--serif);font-size:clamp(27px,4.6vw,38px);line-height:1.2;font-weight:700;letter-spacing:-.012em}
+.post-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-faint)}
+.post-body{font-size:17px;line-height:1.78;color:#292524}
+.post-body p{margin:0 0 1.15em}
+.post-body h1,.post-body h2,.post-body h3,.post-body h4{font-family:var(--serif);line-height:1.28;color:var(--ink);margin:1.75em 0 .55em;font-weight:700}
+.post-body h1{font-size:30px}
+.post-body h2{font-size:26px}
+.post-body h3{font-size:21px}
+.post-body h4{font-size:18px}
+.post-body a{color:var(--green-deep);text-decoration:underline;text-decoration-color:var(--green-line);text-underline-offset:3px}
+.post-body a:hover{text-decoration-color:var(--green-deep)}
+.post-body img{display:block;margin:20px auto;border-radius:12px}
+.post-body figure{margin:24px 0}
+.post-body figcaption{margin-top:10px;text-align:center;font-size:13.5px;color:var(--ink-faint);font-style:italic}
+.post-body blockquote{margin:24px 0;padding:14px 22px;border-left:3px solid var(--green);background:var(--green-tint);border-radius:0 12px 12px 0;font-style:italic;color:#44403c}
+.post-body ul,.post-body ol{padding-left:1.4em;margin:0 0 1.15em}
+.post-body li{margin:7px 0}
+.post-body code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;background:#f3f1ee;padding:2px 7px;border-radius:6px}
+.post-body pre{background:#1c1917;color:#e7e5e4;padding:18px 20px;border-radius:12px;overflow-x:auto;font-size:14px;line-height:1.6}
+.post-body pre code{background:transparent;color:inherit;padding:0}
+.post-body table{width:100%;border-collapse:collapse;font-size:15px;margin:24px 0}
+.post-body th,.post-body td{border:1px solid var(--line);padding:9px 13px;text-align:left}
+.post-body th{background:#f5f3f0;font-family:var(--sans);font-weight:600}
+.post-body hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+.post-body .ts-langbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:10px 15px;background:var(--green-tint);border:1px solid var(--green-line);border-radius:11px;font-size:14.5px}
+.post-body .ts-langbar-tag{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.post-body .ts-langbar a{font-weight:600;text-decoration:none}
+.post-body .ts-langbar a:hover{text-decoration:underline}
+
+/* ---------- Phan trang ---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:48rem;margin:30px auto 0;flex-wrap:wrap}
+.pager-link{display:inline-block;padding:10px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.pager-link:hover{border-color:var(--green);color:var(--green-deep)}
+
+/* ---------- Responsive &amp; in an ---------- */
+@media (max-width:860px){
+  .nav-search{display:none}
+  .masthead{padding:34px 0 24px}
+  .site-main{padding:32px 0 48px}
+}
+@media print{
+  .site-nav,.pager,.read-more,.skip-link{display:none !important}
+  body{background:#fff}
+  .post-full,.post-card{border:0;box-shadow:none}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;a class='skip-link' href='#main-content' data-en='Skip to content' data-vi='Bỏ qua tới nội dung'&gt;Bỏ qua tới nội dung&lt;/a&gt;
+
+
+&lt;header class='site-header'&gt;
+  &lt;div class='wrap masthead'&gt;
+    &lt;p class='masthead-kicker' data-en='A bilingual research journal' data-vi='Tạp chí nghiên cứu song ngữ'&gt;Tạp chí nghiên cứu song ngữ&lt;/p&gt;
+    &lt;p class='masthead-title'&gt;&lt;a href='https://thesource-x.blogspot.com/'&gt;THE SOURCE&lt;/a&gt;&lt;/p&gt;
+    &lt;p class='masthead-tagline' data-en='In-depth, source-verified research — published bilingually in English and Vietnamese.' data-vi='Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.'&gt;Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.&lt;/p&gt;
+  &lt;/div&gt;
+  &lt;nav aria-label='Dieu huong chinh' class='site-nav'&gt;
+    &lt;div class='wrap nav-inner'&gt;
+      &lt;div class='nav-tabs'&gt;
+        &lt;a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang chủ'&gt;Trang chủ&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa học xã hội'&gt;Khoa học xã hội&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa học sự sống'&gt;Khoa học sự sống&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa học ứng dụng'&gt;Khoa học ứng dụng&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp;amp; AI' data-vi='Khoa học máy tính &amp;amp; AI'&gt;Khoa học máy tính &amp; AI&lt;/a&gt;
+        &lt;a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Giới thiệu'&gt;Giới thiệu&lt;/a&gt;
+      &lt;/div&gt;
+      &lt;div class='nav-tools'&gt;
+        &lt;form action='/search' class='nav-search' role='search'&gt;
+          &lt;input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='Tìm bài viết...' name='q' placeholder='Tìm bài viết...' type='search'/&gt;
+        &lt;/form&gt;
+        &lt;div aria-label='Ngon ngu - Language' class='lang-switch' role='group'&gt;
+          &lt;button class='lang-btn' id='langBtnEn' title='English' type='button'&gt;EN&lt;/button&gt;
+          &lt;button class='lang-btn' id='langBtnVi' title='Tiếng Việt' type='button'&gt;VI&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/nav&gt;
+&lt;/header&gt;
+
+
+&lt;main class='site-main' id='main-content'&gt;
+  &lt;div class='wrap'&gt;
+    &lt;div class='main-section section' id='main'&gt;
+      &lt;div class='widget Blog' data-version='1' id='Blog1'&gt;
+          &lt;div class='ts-alive' style='display:none'&gt;TSW1&lt;/div&gt;
+
+          
+              &lt;article class='post-full'&gt;
+                
+                  
+                  
+                
+                  &lt;span class='lang-marker' data-lang='en' style='display:none'&gt;&lt;/span&gt;
+                  
+                
+                  
+                  
+                
+                  
+                  
+                
+                  
+                  
+                
+                &lt;h1 class='post-title'&gt;What Machine Learning Actually Changes in Social Science Research Methods&lt;/h1&gt;
+                &lt;div class='post-meta'&gt;
+                  &lt;time class='post-date' title='2026-11-13T06:09:41-08:00'&gt;6:09 AM&lt;/time&gt;
+                  &lt;span class='post-chips'&gt;
+                    
+                      &lt;a class='cat-chip' href='/search/label/Computer%20Science'&gt;Computer Science&lt;/a&gt;
+                    
+                      
+                    
+                      &lt;a class='cat-chip' href='/search/label/Machine%20Learning%20%C3%97%20X%C3%A3%20h%E1%BB%99i'&gt;Machine Learning × Xã hội&lt;/a&gt;
+                    
+                      &lt;a class='cat-chip' href='/search/label/Social%20Sciences'&gt;Social Sciences&lt;/a&gt;
+                    
+                      &lt;a class='cat-chip' href='/search/label/X%C3%A3%20h%E1%BB%99i'&gt;Xã hội&lt;/a&gt;
+                    
+                  &lt;/span&gt;
+                &lt;/div&gt;
+                &lt;div class='post-body'&gt;&lt;div class=&quot;ts-langbar&quot; role=&quot;navigation&quot; aria-label=&quot;Ngôn ngữ&quot;&gt;&lt;span class=&quot;ts-langbar-tag&quot;&gt;Language&lt;/span&gt;&lt;a class=&quot;ts-langbar-link&quot; href=&quot;https://thesource-x.blogspot.com/2026/11/hoc-may-thuc-su-thay-oi-nhung-gi-trong.html&quot;&gt;Đọc bài này bằng tiếng Việt →&lt;/a&gt;&lt;/div&gt;
+
+&lt;p&gt;&lt;img src=&quot;https://preview-chat-80567321-ef81-49a4-8829-29ac4c9b3b8f.space-z.ai/images/articles/what-machine-learning-actually-changes-in-social-science-research-methods/cover.png&quot; alt=&quot;Abstract glowing network nodes representing ML&amp;#39;s selective illumination of patterns in social science research&quot;&gt;&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;Illustration: AI-generated for The Source&lt;/em&gt;&lt;/p&gt;
+&lt;p&gt;Imagine a judge facing a difficult bail decision. The traditional approach relies on legal experience and intuition. But what if a machine learning model could predict, with remarkable accuracy, which defendants would fail to appear in court? Would the judge follow the machine&amp;#39;s recommendation? Would you want them to? This is already reality in several court systems. As machine learning enters social science research, we must confront three questions: What exactly changes in our methods? Where does human judgment remain irreplaceable? And how do we keep these tools from distorting our understanding of human behavior?&lt;/p&gt;
+&lt;p&gt;Every few years, a technology arrives in the social sciences wearing the costume of a revolution. Machine learning is the latest, and the loudest. Conference panels promise that deep learning will &amp;quot;replace&amp;quot; conventional statistics, or that theory is obsolete because the data will speak for themselves. Having spent a decade watching researchers actually deploy these tools, I argue for a more precise claim: machine learning does not replace social science methods. It changes their economics, redistributes their bottlenecks, and adds one genuinely new capability — prediction as a first-class research output.&lt;/p&gt;
+&lt;h2&gt;Prediction becomes a research output, not just a step&lt;/h2&gt;
+&lt;p&gt;The deepest change is conceptual. Classical statistics treats prediction as a nuisance parameter on the way to causal estimation. But many consequential policy questions are, at their core, prediction problems: which student will drop out, which bail defendant will return to court, which teacher will excel. Sendhil Mullainathan and co-authors formalized this as &amp;quot;prediction policy problems&amp;quot; — cases where the payoff comes from accurate prediction itself, not from estimating an underlying causal parameter [1]. In such problems, a machine learning model that never answers &amp;quot;why&amp;quot; can still prevent measurable harm. That is a real epistemological shift: social science gains a deliverable it previously outsourced to intuition — and a paper whose only finding is a good forecast is no longer a lesser paper.&lt;/p&gt;
+&lt;h2&gt;Machines complement human judgment at the margin&lt;/h2&gt;
+&lt;p&gt;The second change concerns the division of labor between models and decision-makers. In pretrial release decisions, judges perform well in clear-cut cases but make predictable errors in the marginal middle band of risk. When researchers paired machine predictions with judicial discretion in a large bail study, the model did not replace the judge — it informed a narrow band of ambiguous cases. One policy simulation suggested that following the algorithm could reduce crime by up to 24.7% with no increase in jailing, or cut jailing rates by up to 41.9% — all while reducing racial disparities [2]. The lesson for social scientists is uncomfortable and liberating: the value of ML often lies not in beating human experts, but in telling the expert precisely where their expertise ends.&lt;/p&gt;
+&lt;p&gt;The same logic extends to selection decisions, where the prediction target is a person, not a case. Economists studying police departments and school systems showed that ML can predict which job applicants will later generate adverse outcomes — an officer accumulating repeated complaints, a teacher whose students underperform — and that acting on those forecasts could yield large welfare gains [3]. What hiring officials need is not a causal estimate but a forecast of individual productivity, exactly the task regularization and out-of-sample validation are built for.&lt;/p&gt;
+&lt;h2&gt;What ML actually adds to the econometrician&amp;#39;s toolbox&lt;/h2&gt;
+&lt;p&gt;Stripped of hype, the practical contribution is flexibility at scale. ML methods succeed where the functional form of the relationship is unknown and the number of candidate predictors is large; regularization lets the data choose the shape of the fit while preventing overfitting [4]. This matters precisely because so much of social life is nonlinear, interactive, and full of thresholds. Out-of-sample prediction error, not in-sample R², is the scoreboard — computed on data the model never saw [4]. Athey and Imbens read this as a new validation culture for economics: a finding counts only if it survives data the researcher never touched [5].&lt;/p&gt;
+&lt;p&gt;The inheritance has a price. A random forest or a boosted ensemble cannot be read the way regression tables are read, and the tension between predictive accuracy and interpretability becomes a live design decision, not a stylistic preference [4]. Sociologists lean on interpretability aids such as SHAP precisely because the discipline&amp;#39;s questions still demand human-readable mechanisms [6]. The toolbox got bigger; the burden of explaining results did not shrink.&lt;/p&gt;
+&lt;h2&gt;The cautionary tale everyone should memorize&lt;/h2&gt;
+&lt;p&gt;Google Flu Trends remains the canonical warning. The system estimated influenza prevalence from search queries, looked spectacular in its first seasons, then failed publicly: in the 2012–2013 season it overestimated flu prevalence for most weeks, at one point roughly doubling official estimates [7]. The failure was not a bug in a line of code. It was a methodology failure — dynamic social behavior, algorithm changes by the platform, and overfitting on a short series — that a traditional epidemiologist would have flagged in review [7]. The parable generalizes: when the object of study is human behavior mediated by an adaptive system, the data-generating process is a moving target, and a model&amp;#39;s shelf life is itself an empirical question.&lt;/p&gt;
+&lt;h2&gt;Bias enters through the data, not just the code&lt;/h2&gt;
+&lt;p&gt;The fifth change is about what &amp;quot;garbage in&amp;quot; means. A widely cited health-care study showed that a risk algorithm applied to roughly 200 million people per year systematically flagged fewer Black patients for extra care — it used future health spending as a proxy for health need, and spending is itself shaped by unequal access [8]. The algorithm performed &amp;quot;correctly&amp;quot; on its own objective; the objective encoded a structural inequity. For social science methods, this elevates a classic concern from philosophy-of-science footnote to first-class design constraint: proxy choice is now a measurable empirical decision, and measurement decisions are political.&lt;/p&gt;
+&lt;p&gt;The deeper problem: such bias cannot be fully patched, because part of it is mathematical. Chouldechova proved that when recidivism rates differ across groups, a risk score cannot be simultaneously well-calibrated for every group and equal in error rates across groups [9]. The trade-off is structural, not an engineering oversight — fairness cannot be outsourced to the algorithm; it is a value choice researchers must make explicit and defend, a demand traditional statistics training never posed.&lt;/p&gt;
+&lt;h2&gt;Text as data, discipline as data&lt;/h2&gt;
+&lt;p&gt;Finally, ML turned unstructured text from decoration into evidence: automated content analysis now runs across millions of speeches, posts, and legal opinions. But a decade of methodological writing is blunt about the discipline required: the methods are only as good as their validation, and classification output is never a self-interpreting artifact — &amp;quot;the best classification is no substitute for reading the texts&amp;quot; [10]. The rule survives every generation of models: a classifier with no hand-labeled validation set is an anecdote, not a finding. Quantifying text changed which questions are askable; it did not repeal the obligation to know what the words mean in context.&lt;/p&gt;
+&lt;h2&gt;What stays human&lt;/h2&gt;
+&lt;p&gt;None of these shifts removes the social scientist from the loop. Someone must still decide what is worth predicting, which errors are acceptable, which proxies are defensible, and which findings survive contact with the field. Machine learning is best understood as a set of instruments with unusual sensitivity and unusual failure modes; the researchers who benefit most check the lens against reality, the way good epidemiologists treated early statistics. In the flu parable, the pipeline was the instrument, the instrument drifted, and the discipline that noticed was human [7].&lt;/p&gt;
+&lt;p&gt;The field also has its own ceiling test, and it is sobering. In a scientific mass collaboration, 160 teams built predictive models for six life outcomes — GPA, eviction, job training — using the rich data of the Fragile Families birth cohort study. The best predictions were only slightly better than a simple benchmark, and prediction error was tied to the family being predicted, not to the technique used [11]. Where prediction optimists see a tool waiting for better data, this reads as evidence that some social outcomes have a practical predictability limit — the strongest published counterpoint to the enthusiasm above. Sound practice also demands new hygiene: model selection, tuning, and validation design multiply the degrees of freedom a researcher can silently spend, so replication standards for ML findings now require code sharing, documented preprocessing, and pre-specified validation [12].&lt;/p&gt;
+&lt;p&gt;The judge in our opening scene keeps something no model offers: the accountability of a decision that can be explained and contested. What the machine adds is a sharper map of where that judgment is least reliable — and a standing obligation to prove, on data the model has never met, that the map still holds.&lt;/p&gt;
+&lt;h2&gt;References&lt;/h2&gt;
+&lt;ol&gt;
+&lt;li&gt;Kleinberg, Ludwig &amp;amp; Mullainathan (2015). &lt;em&gt;Prediction Policy Problems&lt;/em&gt;. American Economic Review 105(5). DOI: 10.1257/aer.p20151023&lt;/li&gt;
+&lt;li&gt;Kleinberg, Lakkaraju, Leskovec, Ludwig &amp;amp; Mullainathan (2018). &lt;em&gt;Human Decisions and Machine Predictions&lt;/em&gt;. Quarterly Journal of Economics 133(1). DOI: 10.1093/qje/qjx032&lt;/li&gt;
+&lt;li&gt;Chalfin, Danieli, Hillis, Jelveh, Luca &amp;amp; Ludwig (2016). &lt;em&gt;Productivity and Selection of Human Capital with Machine Learning&lt;/em&gt;. American Economic Review 106(5). DOI: 10.1257/aer.p20161029&lt;/li&gt;
+&lt;li&gt;Mullainathan &amp;amp; Spiess (2017). &lt;em&gt;Machine Learning: An Applied Econometric Approach&lt;/em&gt;. Journal of Economic Perspectives 31(2). DOI: 10.1257/jep.31.2.87&lt;/li&gt;
+&lt;li&gt;Athey &amp;amp; Imbens (2019). &lt;em&gt;Machine Learning Methods That Economists Should Know About&lt;/em&gt;. Annual Review of Economics 11. DOI: 10.1146/annurev-economics-080217-053433&lt;/li&gt;
+&lt;li&gt;&lt;em&gt;Machine Learning in Sociology&lt;/em&gt;. Oxford Handbook of the Sociology of Machine Learning (2023). DOI: 10.1093/oxfordhb/9780197653609.013.11&lt;/li&gt;
+&lt;li&gt;Lazer, Kennedy, King &amp;amp; Vespignani (2014). &lt;em&gt;The Parable of Google Flu: Traps in Big Data Analysis&lt;/em&gt;. Science 343(6176). DOI: 10.1126/science.1248506&lt;/li&gt;
+&lt;li&gt;Obermeyer, Powers, Vogeli &amp;amp; Mullainathan (2019). &lt;em&gt;Dissecting racial bias in an algorithm used to manage the health of populations&lt;/em&gt;. Science 366(6464). DOI: 10.1126/science.aax2342&lt;/li&gt;
+&lt;li&gt;Chouldechova (2017). &lt;em&gt;Fair Prediction with Disparate Impact: A Study of Bias in Recidivism Prediction Instruments&lt;/em&gt;. Big Data 5(2). DOI: 10.1089/big.2016.0047&lt;/li&gt;
+&lt;li&gt;Grimmer &amp;amp; Stewart (2013). &lt;em&gt;Text as Data: The Promise and Pitfalls of Automatic Content Analysis Methods for Political Texts&lt;/em&gt;. Political Analysis 21(3). DOI: 10.1093/pan/mps028&lt;/li&gt;
+&lt;li&gt;Salganik, Lundberg, Kindel, Ahearn et al. (2020). &lt;em&gt;Measuring the predictability of life outcomes with a scientific mass collaboration&lt;/em&gt;. PNAS 117(15). DOI: 10.1073/pnas.1915006117&lt;/li&gt;
+&lt;li&gt;&lt;em&gt;Assessing Replicability of Machine Learning Results: An Introduction to Methods on Predictive Accuracy in Social Science&lt;/em&gt;. Social Science Computer Review (2019). DOI: 10.1177/0894439319888445&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2&gt;AI disclosure&lt;/h2&gt;
+&lt;p&gt;This article was researched and edited with AI assistance (The Source pipeline: real-source retrieval, citation cross-checking, then three blind reviewers scoring against a 10-point rubric). The content was approved by, and is the responsibility of, the human Editor-in-Chief. No citation was included without verifying that its DOI resolves and that the paper has not been retracted.&lt;/p&gt;
+&lt;h2&gt;Research Appendix&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Annotated bibliography&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Kleinberg et al. (2015) — coined &amp;quot;prediction policy problems&amp;quot;: policy value from prediction itself.&lt;/li&gt;
+&lt;li&gt;Kleinberg et al. (2018) — bail: models complement judges in the &amp;quot;band of ambiguity&amp;quot; (NYC).&lt;/li&gt;
+&lt;li&gt;Chalfin et al. (2016) — ML prediction of worker productivity in police hiring and teacher tenure.&lt;/li&gt;
+&lt;li&gt;Mullainathan &amp;amp; Spiess (2017) — the econometric map: regularization, validation, out-of-sample gold standard.&lt;/li&gt;
+&lt;li&gt;Athey &amp;amp; Imbens (2019) — which ML methods economists should know; the validation culture they import.&lt;/li&gt;
+&lt;li&gt;Machine Learning in Sociology (2023) — interpretability practice (SHAP) for sociological applications.&lt;/li&gt;
+&lt;li&gt;Lazer et al. (2014) — the Google Flu parable: pipeline-behavior autocorrelation and drift.&lt;/li&gt;
+&lt;li&gt;Obermeyer et al. (2019) — proxy bias: healthcare spending as a proxy for health need, ~200M people/year.&lt;/li&gt;
+&lt;li&gt;Chouldechova (2017) — impossibility: calibration vs. error-rate balance when base rates differ.&lt;/li&gt;
+&lt;li&gt;Grimmer &amp;amp; Stewart (2013) — the text-as-data handbook; &amp;quot;validate everything.&amp;quot;&lt;/li&gt;
+&lt;li&gt;Salganik et al. (2020) — Fragile Families challenge: a measured ceiling on life-outcome predictability.&lt;/li&gt;
+&lt;li&gt;Assessing Replicability of ML Results (2019) — replication standards for ML-based findings.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Datasets, metrics, and methods&lt;/strong&gt; — bail study: NYC pretrial decisions, quasi-random judge assignment, policy simulation; health algorithm: ~200M people/year; Google Flu Trends: search estimates vs. CDC surveillance, 2012–2013; Fragile Families: birth cohort, 160 teams, six held-out outcomes; metrics: out-of-sample error, AUC-ROC, group calibration; validation: cross-validation, held-out sets, human-coded gold standards.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Verifiable open questions&lt;/strong&gt;&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Where in a decision pipeline does &amp;quot;ML plus human&amp;quot; strictly dominate either alone — and which decision threshold is optimal?&lt;/li&gt;
+&lt;li&gt;Can proxy bias be caught by a standardised &amp;quot;proxy audit,&amp;quot; analogous to robustness checks?&lt;/li&gt;
+&lt;li&gt;Can GFT-style drift be measured in advance with real-time monitoring, before forecasts visibly fail?&lt;/li&gt;
+&lt;li&gt;If some life outcomes have a predictability ceiling, which outcomes sit below it — and can the ceiling be estimated before modeling begins?&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/div&gt;
+              &lt;/article&gt;
+            
+          &lt;div class='pager'&gt;
+            
+            &lt;a class='pager-link' href='https://thesource-x.blogspot.com/' data-en='All articles' data-vi='Tất cả bài viết' id='pagerHome'&gt;Tất cả bài viết&lt;/a&gt;
+            
+          &lt;/div&gt;
+        
+
+        &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/main&gt;
+
+
+&lt;div style='display:none'&gt;
+  &lt;div class='footer-addons no-items section' id='footer-addons'&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type='text/javascript'&gt;
+//
+(function () {
+  'use strict';
+  var EN = 'English';
+  var VI = 'Ti\u1ebfng Vi\u1ec7t';
+  var CATS = ['Social Sciences', 'Life Sciences', 'Applied Sciences', 'Computer Science'];
+  var MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  /* Nhãn nhảy (chip) EN → hiển thị tiếng Việt khi giao diện VI — data-raw giữ
+     nhãn thật để lọc/di chuyển ngôn ngữ không bị sai */
+  var CHIP_VI = {
+    'Social Sciences': 'Khoa h\u1ecdc x\u00e3 h\u1ed9i',
+    'Life Sciences': 'Khoa h\u1ecdc s\u1ef1 s\u1ed1ng',
+    'Applied Sciences': 'Khoa h\u1ecdc \u1ee9ng d\u1ee5ng',
+    'Computer Science': 'Khoa h\u1ecdc m\u00e1y t\u00ednh &amp; AI',
+    'English': 'Ti\u1ebfng Anh',
+    'Ti\u1ebfng Vi\u1ec7t': 'Ti\u1ebfng Vi\u1ec7t'
+  };
+
+  /* ---------- Luu tru ngon ngu ua thich ---------- */
+  function store(v) { try { localStorage.setItem('ts_lang', v); } catch (e) {} }
+  function stored() {
+    try { var v = localStorage.getItem('ts_lang'); return (v === 'en' || v === 'vi') ? v : null; }
+    catch (e) { return null; }
+  }
+  function browserLang() {
+    var n = (navigator.language || navigator.userLanguage || '').toLowerCase();
+    return n.indexOf('vi') === 0 ? 'vi' : 'en';
+  }
+  function pref() { return stored() || browserLang(); }
+
+  /* ---------- Phan tich URL ---------- */
+  function decodePath() { try { return decodeURIComponent(location.pathname); } catch (e) { return location.pathname; } }
+  function urlLabels() {
+    var p = decodePath();
+    if (p.indexOf('/search/label/') !== 0) return [];
+    var seg = p.substring(14).split('/')[0] || '';
+    return seg.split('+').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s.length &gt; 0; });
+  }
+  function urlCats() {
+    return urlLabels().filter(function (l) { return l !== EN &amp;&amp; l !== VI &amp;&amp; CATS.indexOf(l) !== -1; });
+  }
+  function pageLang() {
+    var ls = urlLabels(), i;
+    for (i = 0; i &lt; ls.length; i++) { if (ls[i] === EN) return 'en'; if (ls[i] === VI) return 'vi'; }
+    var m = document.querySelector('.post-full .lang-marker');
+    if (m) { var v = m.getAttribute('data-lang'); if (v === 'en' || v === 'vi') return v; }
+    return null;
+  }
+  function labelUrl(lang, cats) {
+    var labels = [];
+    if (lang) labels.push(lang === 'en' ? EN : VI);
+    if (cats &amp;&amp; cats.length) labels = labels.concat(cats);
+    if (!labels.length) return '/';
+    return '/search/label/' + labels.map(encodeURIComponent).join('+');
+  }
+  function withMobile(u) {
+    if (/[?&amp;]m=1/.test(location.search)) return u + (u.indexOf('?') === -1 ? '?' : '&amp;') + 'm=1';
+    return u;
+  }
+  function postCats() {
+    var out = [], chips = document.querySelectorAll('.post-full .cat-chip'), i, t;
+    for (i = 0; i &lt; chips.length; i++) {
+      t = chips[i].getAttribute('data-raw') || chips[i].textContent.trim();
+      if (CATS.indexOf(t) !== -1 &amp;&amp; out.indexOf(t) === -1) out.push(t);
+    }
+    return out;
+  }
+
+  /* ---------- Dich ngay thang ---------- */
+  function translateDate(el, lang) {
+    var iso = el.getAttribute('data-iso'), t;
+    if (!iso) {
+      t = el.getAttribute('title');
+      if (t &amp;&amp; /^\d{4}-\d{2}-\d{2}/.test(t)) {
+        iso = t;
+        el.setAttribute('data-iso', t);
+        el.removeAttribute('title');
+      }
+    }
+    if (iso) {
+      var d = new Date(iso);
+      if (!isNaN(d.getTime())) {
+        el.textContent = (lang === 'vi')
+          ? (d.getDate() + ' th\u00e1ng ' + (d.getMonth() + 1) + ', ' + d.getFullYear())
+          : (MONTHS_EN[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear());
+        return;
+      }
+    }
+    var raw = el.getAttribute('data-raw');
+    if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+    var m = raw.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (m) {
+      var idx = MONTHS_EN.indexOf(m[1]);
+      if (idx !== -1) {
+        el.textContent = (lang === 'vi') ? (m[2] + ' th\u00e1ng ' + (idx + 1) + ', ' + m[3]) : raw;
+        return;
+      }
+    }
+    m = raw.match(/^(?:[^,]+,\s*)?(\d{1,2})\s+(th\u00e1ng|thg)\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (m) {
+      var mo = parseInt(m[3], 10);
+      if (mo &gt;= 1 &amp;&amp; mo &lt;= 12) el.textContent = (lang === 'en') ? (MONTHS_EN[mo - 1] + ' ' + m[1] + ', ' + m[4]) : raw;
+    }
+  }
+
+  /* ---------- Dich nhan chip sang VN khi giao dien VI ---------- */
+  function translateChips(lang) {
+    var chips = document.querySelectorAll('.cat-chip'), i, el, raw;
+    for (i = 0; i &lt; chips.length; i++) {
+      el = chips[i];
+      raw = el.getAttribute('data-raw');
+      if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+      el.textContent = (lang === 'vi' &amp;&amp; CHIP_VI[raw]) ? CHIP_VI[raw] : raw;
+    }
+  }
+
+  /* ---------- Ap dung ngon ngu cho toan bo giao dien ---------- */
+  function applyLang(lang) {
+    document.documentElement.setAttribute('lang', lang);
+    var bc = document.body.className.replace(/\s*ts-ui-(en|vi)\b/g, '');
+    document.body.className = bc + ' ts-ui-' + lang;
+    var els = document.querySelectorAll('[data-en],[data-vi]'), i, el;
+    for (i = 0; i &lt; els.length; i++) {
+      el = els[i];
+      if (el.hasAttribute('data-' + lang)) el.textContent = el.getAttribute('data-' + lang);
+    }
+    var phs = document.querySelectorAll('[data-en-ph],[data-vi-ph]');
+    for (i = 0; i &lt; phs.length; i++) {
+      if (phs[i].hasAttribute('data-' + lang + '-ph')) phs[i].setAttribute('placeholder', phs[i].getAttribute('data-' + lang + '-ph'));
+    }
+    var ds = document.querySelectorAll('.post-date');
+    for (i = 0; i &lt; ds.length; i++) translateDate(ds[i], lang);
+    translateChips(lang);
+  }
+
+  /* ---------- Cap nhat trang thai giao dien ---------- */
+  function catDisplayName(cat, lang) {
+    var el = document.querySelector('.nav-tabs [data-cat=&quot;' + cat + '&quot;]');
+    if (el &amp;&amp; el.hasAttribute('data-' + lang)) return el.getAttribute('data-' + lang);
+    return cat;
+  }
+  function updateChrome() {
+    var mode = pageLang(), ui = mode || pref();
+    applyLang(ui);
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE &amp;&amp; bV) {
+      bE.className = 'lang-btn' + (ui === 'en' ? ' active' : '');
+      bV.className = 'lang-btn' + (ui === 'vi' ? ' active' : '');
+    }
+    var cats = urlCats();
+    if (!cats.length) cats = postCats();
+    var catEls = document.querySelectorAll('[data-cat]'), i, cat;
+    for (i = 0; i &lt; catEls.length; i++) {
+      cat = catEls[i].getAttribute('data-cat');
+      catEls[i].setAttribute('href', withMobile(labelUrl(ui, [cat])));
+      if (catEls[i].className.indexOf('nav-tab') !== -1) {
+        catEls[i].className = 'nav-tab' + ((cats.length === 1 &amp;&amp; cats[0] === cat) ? ' active' : '');
+      }
+    }
+    var home = document.getElementById('homeTab');
+    if (home) {
+      home.setAttribute('href', withMobile(labelUrl(ui)));
+      home.className = 'nav-tab' + (cats.length ? '' : ' active');
+    }
+    var ph = document.getElementById('pagerHome');
+    if (ph) ph.setAttribute('href', withMobile(labelUrl(ui)));
+    var about = document.getElementById('aboutTab');
+    if (about) about.className = 'nav-tab' + (location.pathname.indexOf('/p/') === 0 ? ' active' : '');
+    var lt = document.getElementById('listTitle');
+    if (lt) {
+      if (location.pathname === '/search') {
+        lt.textContent = (ui === 'vi') ? 'K\u1ebft qu\u1ea3 t\u00ecm ki\u1ebfm' : 'Search results';
+      } else if (/^\/\d{4}\/\d{2}\/?$/.test(location.pathname)) {
+        lt.textContent = (ui === 'vi') ? 'L\u01b0u tr\u1eef' : 'Archive';
+      } else if (cats.length === 1) {
+        lt.textContent = catDisplayName(cats[0], ui);
+      }
+    }
+    var cards = document.querySelectorAll('.post-card'), mixed = !mode, j, mk, bd;
+    for (j = 0; j &lt; cards.length; j++) {
+      mk = cards[j].querySelector('.lang-marker');
+      bd = cards[j].querySelector('.lang-badge');
+      if (bd) {
+        if (mixed &amp;&amp; mk) { bd.textContent = (mk.getAttribute('data-lang') === 'en') ? 'EN' : 'VI'; bd.style.display = 'inline-block'; }
+        else { bd.style.display = 'none'; }
+      }
+    }
+    var emp = document.getElementById('emptyState');
+    if (emp) emp.style.display = cards.length ? 'none' : 'block';
+  }
+
+  /* ---------- Chuyen ngon ngu ---------- */
+  function counterpartUrl() {
+    var body = document.querySelector('.post-body');
+    if (!body) return null;
+    var a = body.querySelector('.ts-langbar a');
+    if (a &amp;&amp; a.getAttribute('href')) return a.getAttribute('href');
+    return null;
+  }
+  function switchTo(target) {
+    store(target);
+    var mode = pageLang();
+    if (mode === target) return;
+    var url = null;
+    if (mode &amp;&amp; document.querySelector('.post-full .lang-marker')) url = counterpartUrl();
+    if (!url) {
+      var cats = urlCats();
+      if (!cats.length) cats = postCats();
+      url = withMobile(labelUrl(target, cats));
+    }
+    location.href = url;
+  }
+
+  /* ---------- Trang chu tu chuyen huong theo ngon ngu ua thich ---------- */
+  function maybeRedirect() {
+    if (location.pathname !== '/' &amp;&amp; location.pathname !== '/index.html') return;
+    if (/[?&amp;](q|preview|zx)=/.test(location.search)) return;
+    location.replace(withMobile(labelUrl(pref())));
+  }
+
+  /* ---------- An h1 trung lap neu noi dung bai da co tieu de cap 1 ---------- */
+  function dedupeTitle() {
+    var t = document.querySelector('.post-full .post-title'), b = document.querySelector('.post-full .post-body');
+    if (!t || !b) return;
+    var h = b.querySelector('h1');
+    if (h &amp;&amp; h.textContent.replace(/\s+/g, ' ').trim() === t.textContent.replace(/\s+/g, ' ').trim()) h.style.display = 'none';
+  }
+
+  /* ---------- Khoi dong ---------- */
+  function init() {
+    maybeRedirect();
+    dedupeTitle();
+    updateChrome();
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE) bE.addEventListener('click', function () { switchTo('en'); });
+    if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+//
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe></section><section class="view"><h2>Trang tĩnh Giới thiệu (pageType static_page)</h2><iframe srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html dir='ltr' lang='vi'&gt;
+&lt;head&gt;
+&lt;meta charset='UTF-8'/&gt;
+&lt;meta content='width=device-width, initial-scale=1' name='viewport'/&gt;
+&lt;meta content='#047857' name='theme-color'/&gt;
+&lt;title&gt;THE SOURCE là gì?&lt;/title&gt;
+&lt;!-- all-head-content: placeholder mô phỏng --&gt;
+&lt;link href='https://fonts.googleapis.com' rel='preconnect'/&gt;
+&lt;link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/&gt;
+&lt;link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;amp;family=Lora:wght@600;700&amp;amp;display=swap' rel='stylesheet'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/English' hreflang='en' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/search/label/Ti%E1%BA%BFng%20Vi%E1%BB%87t' hreflang='vi' rel='alternate'/&gt;
+&lt;link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/&gt;
+&lt;style&gt;
+/* ==========================================================
+   THE SOURCE - theme song ngu (EN/VI) + 4 tab chu de
+   ========================================================== */
+:root{
+  --paper:#faf9f7;
+  --card:#ffffff;
+  --ink:#1c1917;
+  --ink-soft:#57534e;
+  --ink-faint:#8a8480;
+  --line:#e8e4de;
+  --line-strong:#d8d2ca;
+  --green:#047857;
+  --green-deep:#065f46;
+  --green-tint:#ecfdf5;
+  --green-line:#a7f3d0;
+  --serif:'Lora',Georgia,'Times New Roman',serif;
+  --sans:'Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --radius:14px;
+  --shadow:0 6px 22px rgba(28,25,23,.06);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;display:flex;flex-direction:column;min-height:100vh}
+img{max-width:100%;height:auto}
+a{color:var(--green-deep)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px;width:100%}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+::selection{background:var(--green-line);color:var(--ink)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--green);color:#fff;padding:10px 16px;border-radius:0 0 10px 0;z-index:100;font-weight:600;text-decoration:none}
+.skip-link:focus{left:0}
+
+/* ---------- Masthead ---------- */
+.masthead{padding:46px 0 30px;text-align:center;border-bottom:3px double var(--line-strong)}
+.masthead-kicker{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--green)}
+.masthead-title{margin:0;font-family:var(--serif);font-weight:700;font-size:clamp(42px,7vw,62px);line-height:1.02;letter-spacing:-.015em}
+.masthead-title a{color:var(--ink);text-decoration:none}
+.masthead-title a:hover{color:var(--green-deep)}
+.masthead-tagline{margin:14px auto 0;max-width:640px;font-size:15.5px;color:var(--ink-soft)}
+
+/* ---------- Thanh dieu huong (sticky) ---------- */
+.site-nav{position:sticky;top:0;z-index:50;background:rgba(250,249,247,.93);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);border-bottom:1px solid var(--line)}
+.nav-inner{display:flex;align-items:center;gap:14px;min-height:54px}
+.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{flex:none;padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;white-space:nowrap}
+.nav-tab:hover{color:var(--green-deep);background:var(--green-tint)}
+.nav-tab.active{color:var(--green-deep);box-shadow:inset 0 -2px 0 var(--green)}
+.nav-tools{display:flex;align-items:center;gap:10px;flex:none}
+.nav-search input{width:158px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.nav-search input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-tint)}
+.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 13px;font:600 12.5px var(--sans);letter-spacing:.03em;color:var(--ink-faint);cursor:pointer}
+.lang-btn:hover{color:var(--green-deep)}
+.lang-btn.active{background:var(--green);color:#fff}
+.lang-btn + .lang-btn{border-left:1px solid var(--line-strong)}
+
+/* ---------- Vung noi dung chinh ---------- */
+.site-main{flex:1;padding:44px 0 60px}
+.list-title{max-width:66rem;margin:0 auto 20px;font-family:var(--serif);font-size:22px;font-weight:700;display:flex;align-items:center;gap:14px}
+.list-title::after{content:'';flex:1;height:1px;background:var(--line-strong)}
+.post-list{display:grid;grid-template-columns:1fr;gap:16px;max-width:66rem;margin:0 auto}
+@media (min-width:780px){.post-list{grid-template-columns:1fr 1fr;gap:18px}}
+.post-card{position:relative;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px 18px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.post-card:hover{border-color:var(--green-line);box-shadow:var(--shadow);transform:translateY(-2px)}
+.card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--ink-faint)}
+.card-chips,.post-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cat-chip{display:inline-block;padding:2px 9px;border:1px solid var(--green-line);border-radius:999px;background:var(--green-tint);color:var(--green-deep);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;text-decoration:none}
+.cat-chip:hover{border-color:var(--green);color:var(--green)}
+.lang-badge{display:none;margin-left:auto;padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--ink-soft)}
+.card-title{margin:0;font-family:var(--serif);font-size:22px;line-height:1.32;font-weight:600;letter-spacing:-.005em}
+.card-title a{color:var(--ink);text-decoration:none}
+.card-title a:hover{color:var(--green-deep)}
+.read-more{margin-top:auto;align-self:flex-start;font-size:14px;font-weight:600;color:var(--green-deep);text-decoration:none}
+.read-more:hover{text-decoration:underline;text-underline-offset:3px}
+.empty-state{display:none;max-width:66rem;margin:0 auto;padding:56px 24px;text-align:center;border:1.5px dashed var(--line-strong);border-radius:var(--radius);color:var(--ink-soft);font-size:15px;background:var(--card)}
+
+/* ---------- Trang bai viet ---------- */
+.post-full{max-width:48rem;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(24px,5.5vw,52px)}
+.post-title{margin:0 0 14px;font-family:var(--serif);font-size:clamp(27px,4.6vw,38px);line-height:1.2;font-weight:700;letter-spacing:-.012em}
+.post-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink-faint)}
+.post-body{font-size:17px;line-height:1.78;color:#292524}
+.post-body p{margin:0 0 1.15em}
+.post-body h1,.post-body h2,.post-body h3,.post-body h4{font-family:var(--serif);line-height:1.28;color:var(--ink);margin:1.75em 0 .55em;font-weight:700}
+.post-body h1{font-size:30px}
+.post-body h2{font-size:26px}
+.post-body h3{font-size:21px}
+.post-body h4{font-size:18px}
+.post-body a{color:var(--green-deep);text-decoration:underline;text-decoration-color:var(--green-line);text-underline-offset:3px}
+.post-body a:hover{text-decoration-color:var(--green-deep)}
+.post-body img{display:block;margin:20px auto;border-radius:12px}
+.post-body figure{margin:24px 0}
+.post-body figcaption{margin-top:10px;text-align:center;font-size:13.5px;color:var(--ink-faint);font-style:italic}
+.post-body blockquote{margin:24px 0;padding:14px 22px;border-left:3px solid var(--green);background:var(--green-tint);border-radius:0 12px 12px 0;font-style:italic;color:#44403c}
+.post-body ul,.post-body ol{padding-left:1.4em;margin:0 0 1.15em}
+.post-body li{margin:7px 0}
+.post-body code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;background:#f3f1ee;padding:2px 7px;border-radius:6px}
+.post-body pre{background:#1c1917;color:#e7e5e4;padding:18px 20px;border-radius:12px;overflow-x:auto;font-size:14px;line-height:1.6}
+.post-body pre code{background:transparent;color:inherit;padding:0}
+.post-body table{width:100%;border-collapse:collapse;font-size:15px;margin:24px 0}
+.post-body th,.post-body td{border:1px solid var(--line);padding:9px 13px;text-align:left}
+.post-body th{background:#f5f3f0;font-family:var(--sans);font-weight:600}
+.post-body hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+.post-body .ts-langbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:10px 15px;background:var(--green-tint);border:1px solid var(--green-line);border-radius:11px;font-size:14.5px}
+.post-body .ts-langbar-tag{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--green)}
+.post-body .ts-langbar a{font-weight:600;text-decoration:none}
+.post-body .ts-langbar a:hover{text-decoration:underline}
+
+/* ---------- Phan trang ---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:48rem;margin:30px auto 0;flex-wrap:wrap}
+.pager-link{display:inline-block;padding:10px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.pager-link:hover{border-color:var(--green);color:var(--green-deep)}
+
+/* ---------- Responsive &amp; in an ---------- */
+@media (max-width:860px){
+  .nav-search{display:none}
+  .masthead{padding:34px 0 24px}
+  .site-main{padding:32px 0 48px}
+}
+@media print{
+  .site-nav,.pager,.read-more,.skip-link{display:none !important}
+  body{background:#fff}
+  .post-full,.post-card{border:0;box-shadow:none}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;a class='skip-link' href='#main-content' data-en='Skip to content' data-vi='Bỏ qua tới nội dung'&gt;Bỏ qua tới nội dung&lt;/a&gt;
+
+
+&lt;header class='site-header'&gt;
+  &lt;div class='wrap masthead'&gt;
+    &lt;p class='masthead-kicker' data-en='A bilingual research journal' data-vi='Tạp chí nghiên cứu song ngữ'&gt;Tạp chí nghiên cứu song ngữ&lt;/p&gt;
+    &lt;p class='masthead-title'&gt;&lt;a href='https://thesource-x.blogspot.com/'&gt;THE SOURCE&lt;/a&gt;&lt;/p&gt;
+    &lt;p class='masthead-tagline' data-en='In-depth, source-verified research — published bilingually in English and Vietnamese.' data-vi='Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.'&gt;Nghiên cứu chiều sâu, đã kiểm chứng nguồn — xuất bản song ngữ Anh–Việt.&lt;/p&gt;
+  &lt;/div&gt;
+  &lt;nav aria-label='Dieu huong chinh' class='site-nav'&gt;
+    &lt;div class='wrap nav-inner'&gt;
+      &lt;div class='nav-tabs'&gt;
+        &lt;a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang chủ'&gt;Trang chủ&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa học xã hội'&gt;Khoa học xã hội&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa học sự sống'&gt;Khoa học sự sống&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa học ứng dụng'&gt;Khoa học ứng dụng&lt;/a&gt;
+        &lt;a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp;amp; AI' data-vi='Khoa học máy tính &amp;amp; AI'&gt;Khoa học máy tính &amp; AI&lt;/a&gt;
+        &lt;a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Giới thiệu'&gt;Giới thiệu&lt;/a&gt;
+      &lt;/div&gt;
+      &lt;div class='nav-tools'&gt;
+        &lt;form action='/search' class='nav-search' role='search'&gt;
+          &lt;input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='Tìm bài viết...' name='q' placeholder='Tìm bài viết...' type='search'/&gt;
+        &lt;/form&gt;
+        &lt;div aria-label='Ngon ngu - Language' class='lang-switch' role='group'&gt;
+          &lt;button class='lang-btn' id='langBtnEn' title='English' type='button'&gt;EN&lt;/button&gt;
+          &lt;button class='lang-btn' id='langBtnVi' title='Tiếng Việt' type='button'&gt;VI&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/nav&gt;
+&lt;/header&gt;
+
+
+&lt;main class='site-main' id='main-content'&gt;
+  &lt;div class='wrap'&gt;
+    &lt;div class='main-section section' id='main'&gt;
+      &lt;div class='widget Blog' data-version='1' id='Blog1'&gt;
+          &lt;div class='ts-alive' style='display:none'&gt;TSW1&lt;/div&gt;
+
+          
+              &lt;article class='post-full'&gt;
+                &lt;h1 class='post-title'&gt;THE SOURCE là gì?&lt;/h1&gt;
+                &lt;div class='post-body'&gt;Copy
+&lt;h2&gt;The Source là gì?&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;THE SOURCE&lt;/strong&gt; là tạp chí nghiên cứu song ngữ Anh–Việt, khai thác các nghiên cứu học thuật ở giao điểm của khoa học xã hội, khoa học sự sống, khoa học ứng dụng và trí tuệ nhân tạo. Mỗi bài viết được biên soạn trên nền &lt;em&gt;nguồn đã kiểm chứng&lt;/em&gt;: trích dẫn dạng [n] trỏ về DOI sống, đã kiểm tra rút hồi, không trích dẫn bịa.&lt;/p&gt;
+&lt;h3&gt;Cách đọc blog&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Chế độ ngôn ngữ&lt;/strong&gt; — bấm &lt;strong&gt;EN&lt;/strong&gt; để toàn bộ nội dung hiển thị tiếng Anh, bấm &lt;strong&gt;VI&lt;/strong&gt; để chuyển sang tiếng Việt. Lựa chọn được ghi nhớ trên trình duyệt.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Tab lĩnh vực&lt;/strong&gt; — 4 tab trên thanh điều hướng lọc bài theo: Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính &amp;amp; AI.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Chuyển ngôn ngữ trong bài&lt;/strong&gt; — đầu mỗi bài có thanh “Ngôn ngữ” dẫn tới bản đối tác cùng nội dung.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Quy trình xuất bản&lt;/h3&gt;
+&lt;p&gt;Bài viết đi qua pipeline nghiên cứu nhiều cổng: thu thập và đối chiếu nguồn → biên soạn tiếng Anh → dịch thuật giữ nguyên thuật ngữ + chú thích chữ gốc → kiểm duyệt trước khi đăng. Nội dung có sự hỗ trợ của AI trong biên soạn và đối chiếu; mọi kết luận đều neo về nguồn gốc, độc giả có thể tự kiểm chứng từng trích dẫn.&lt;/p&gt;
+&lt;p&gt;Câu hỏi hay góp ý? Hãy để lại nhận xét dưới bất kỳ bài viết nào.&lt;/p&gt;
+&lt;/div&gt;
+              &lt;/article&gt;
+            
+
+        &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/main&gt;
+
+
+&lt;div style='display:none'&gt;
+  &lt;div class='footer-addons no-items section' id='footer-addons'&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type='text/javascript'&gt;
+//
+(function () {
+  'use strict';
+  var EN = 'English';
+  var VI = 'Ti\u1ebfng Vi\u1ec7t';
+  var CATS = ['Social Sciences', 'Life Sciences', 'Applied Sciences', 'Computer Science'];
+  var MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  /* Nhãn nhảy (chip) EN → hiển thị tiếng Việt khi giao diện VI — data-raw giữ
+     nhãn thật để lọc/di chuyển ngôn ngữ không bị sai */
+  var CHIP_VI = {
+    'Social Sciences': 'Khoa h\u1ecdc x\u00e3 h\u1ed9i',
+    'Life Sciences': 'Khoa h\u1ecdc s\u1ef1 s\u1ed1ng',
+    'Applied Sciences': 'Khoa h\u1ecdc \u1ee9ng d\u1ee5ng',
+    'Computer Science': 'Khoa h\u1ecdc m\u00e1y t\u00ednh &amp; AI',
+    'English': 'Ti\u1ebfng Anh',
+    'Ti\u1ebfng Vi\u1ec7t': 'Ti\u1ebfng Vi\u1ec7t'
+  };
+
+  /* ---------- Luu tru ngon ngu ua thich ---------- */
+  function store(v) { try { localStorage.setItem('ts_lang', v); } catch (e) {} }
+  function stored() {
+    try { var v = localStorage.getItem('ts_lang'); return (v === 'en' || v === 'vi') ? v : null; }
+    catch (e) { return null; }
+  }
+  function browserLang() {
+    var n = (navigator.language || navigator.userLanguage || '').toLowerCase();
+    return n.indexOf('vi') === 0 ? 'vi' : 'en';
+  }
+  function pref() { return stored() || browserLang(); }
+
+  /* ---------- Phan tich URL ---------- */
+  function decodePath() { try { return decodeURIComponent(location.pathname); } catch (e) { return location.pathname; } }
+  function urlLabels() {
+    var p = decodePath();
+    if (p.indexOf('/search/label/') !== 0) return [];
+    var seg = p.substring(14).split('/')[0] || '';
+    return seg.split('+').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s.length &gt; 0; });
+  }
+  function urlCats() {
+    return urlLabels().filter(function (l) { return l !== EN &amp;&amp; l !== VI &amp;&amp; CATS.indexOf(l) !== -1; });
+  }
+  function pageLang() {
+    var ls = urlLabels(), i;
+    for (i = 0; i &lt; ls.length; i++) { if (ls[i] === EN) return 'en'; if (ls[i] === VI) return 'vi'; }
+    var m = document.querySelector('.post-full .lang-marker');
+    if (m) { var v = m.getAttribute('data-lang'); if (v === 'en' || v === 'vi') return v; }
+    return null;
+  }
+  function labelUrl(lang, cats) {
+    var labels = [];
+    if (lang) labels.push(lang === 'en' ? EN : VI);
+    if (cats &amp;&amp; cats.length) labels = labels.concat(cats);
+    if (!labels.length) return '/';
+    return '/search/label/' + labels.map(encodeURIComponent).join('+');
+  }
+  function withMobile(u) {
+    if (/[?&amp;]m=1/.test(location.search)) return u + (u.indexOf('?') === -1 ? '?' : '&amp;') + 'm=1';
+    return u;
+  }
+  function postCats() {
+    var out = [], chips = document.querySelectorAll('.post-full .cat-chip'), i, t;
+    for (i = 0; i &lt; chips.length; i++) {
+      t = chips[i].getAttribute('data-raw') || chips[i].textContent.trim();
+      if (CATS.indexOf(t) !== -1 &amp;&amp; out.indexOf(t) === -1) out.push(t);
+    }
+    return out;
+  }
+
+  /* ---------- Dich ngay thang ---------- */
+  function translateDate(el, lang) {
+    var iso = el.getAttribute('data-iso'), t;
+    if (!iso) {
+      t = el.getAttribute('title');
+      if (t &amp;&amp; /^\d{4}-\d{2}-\d{2}/.test(t)) {
+        iso = t;
+        el.setAttribute('data-iso', t);
+        el.removeAttribute('title');
+      }
+    }
+    if (iso) {
+      var d = new Date(iso);
+      if (!isNaN(d.getTime())) {
+        el.textContent = (lang === 'vi')
+          ? (d.getDate() + ' th\u00e1ng ' + (d.getMonth() + 1) + ', ' + d.getFullYear())
+          : (MONTHS_EN[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear());
+        return;
+      }
+    }
+    var raw = el.getAttribute('data-raw');
+    if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+    var m = raw.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (m) {
+      var idx = MONTHS_EN.indexOf(m[1]);
+      if (idx !== -1) {
+        el.textContent = (lang === 'vi') ? (m[2] + ' th\u00e1ng ' + (idx + 1) + ', ' + m[3]) : raw;
+        return;
+      }
+    }
+    m = raw.match(/^(?:[^,]+,\s*)?(\d{1,2})\s+(th\u00e1ng|thg)\s+(\d{1,2}),?\s+(\d{4})/i);
+    if (m) {
+      var mo = parseInt(m[3], 10);
+      if (mo &gt;= 1 &amp;&amp; mo &lt;= 12) el.textContent = (lang === 'en') ? (MONTHS_EN[mo - 1] + ' ' + m[1] + ', ' + m[4]) : raw;
+    }
+  }
+
+  /* ---------- Dich nhan chip sang VN khi giao dien VI ---------- */
+  function translateChips(lang) {
+    var chips = document.querySelectorAll('.cat-chip'), i, el, raw;
+    for (i = 0; i &lt; chips.length; i++) {
+      el = chips[i];
+      raw = el.getAttribute('data-raw');
+      if (!raw) { raw = el.textContent.trim(); el.setAttribute('data-raw', raw); }
+      el.textContent = (lang === 'vi' &amp;&amp; CHIP_VI[raw]) ? CHIP_VI[raw] : raw;
+    }
+  }
+
+  /* ---------- Ap dung ngon ngu cho toan bo giao dien ---------- */
+  function applyLang(lang) {
+    document.documentElement.setAttribute('lang', lang);
+    var bc = document.body.className.replace(/\s*ts-ui-(en|vi)\b/g, '');
+    document.body.className = bc + ' ts-ui-' + lang;
+    var els = document.querySelectorAll('[data-en],[data-vi]'), i, el;
+    for (i = 0; i &lt; els.length; i++) {
+      el = els[i];
+      if (el.hasAttribute('data-' + lang)) el.textContent = el.getAttribute('data-' + lang);
+    }
+    var phs = document.querySelectorAll('[data-en-ph],[data-vi-ph]');
+    for (i = 0; i &lt; phs.length; i++) {
+      if (phs[i].hasAttribute('data-' + lang + '-ph')) phs[i].setAttribute('placeholder', phs[i].getAttribute('data-' + lang + '-ph'));
+    }
+    var ds = document.querySelectorAll('.post-date');
+    for (i = 0; i &lt; ds.length; i++) translateDate(ds[i], lang);
+    translateChips(lang);
+  }
+
+  /* ---------- Cap nhat trang thai giao dien ---------- */
+  function catDisplayName(cat, lang) {
+    var el = document.querySelector('.nav-tabs [data-cat=&quot;' + cat + '&quot;]');
+    if (el &amp;&amp; el.hasAttribute('data-' + lang)) return el.getAttribute('data-' + lang);
+    return cat;
+  }
+  function updateChrome() {
+    var mode = pageLang(), ui = mode || pref();
+    applyLang(ui);
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE &amp;&amp; bV) {
+      bE.className = 'lang-btn' + (ui === 'en' ? ' active' : '');
+      bV.className = 'lang-btn' + (ui === 'vi' ? ' active' : '');
+    }
+    var cats = urlCats();
+    if (!cats.length) cats = postCats();
+    var catEls = document.querySelectorAll('[data-cat]'), i, cat;
+    for (i = 0; i &lt; catEls.length; i++) {
+      cat = catEls[i].getAttribute('data-cat');
+      catEls[i].setAttribute('href', withMobile(labelUrl(ui, [cat])));
+      if (catEls[i].className.indexOf('nav-tab') !== -1) {
+        catEls[i].className = 'nav-tab' + ((cats.length === 1 &amp;&amp; cats[0] === cat) ? ' active' : '');
+      }
+    }
+    var home = document.getElementById('homeTab');
+    if (home) {
+      home.setAttribute('href', withMobile(labelUrl(ui)));
+      home.className = 'nav-tab' + (cats.length ? '' : ' active');
+    }
+    var ph = document.getElementById('pagerHome');
+    if (ph) ph.setAttribute('href', withMobile(labelUrl(ui)));
+    var about = document.getElementById('aboutTab');
+    if (about) about.className = 'nav-tab' + (location.pathname.indexOf('/p/') === 0 ? ' active' : '');
+    var lt = document.getElementById('listTitle');
+    if (lt) {
+      if (location.pathname === '/search') {
+        lt.textContent = (ui === 'vi') ? 'K\u1ebft qu\u1ea3 t\u00ecm ki\u1ebfm' : 'Search results';
+      } else if (/^\/\d{4}\/\d{2}\/?$/.test(location.pathname)) {
+        lt.textContent = (ui === 'vi') ? 'L\u01b0u tr\u1eef' : 'Archive';
+      } else if (cats.length === 1) {
+        lt.textContent = catDisplayName(cats[0], ui);
+      }
+    }
+    var cards = document.querySelectorAll('.post-card'), mixed = !mode, j, mk, bd;
+    for (j = 0; j &lt; cards.length; j++) {
+      mk = cards[j].querySelector('.lang-marker');
+      bd = cards[j].querySelector('.lang-badge');
+      if (bd) {
+        if (mixed &amp;&amp; mk) { bd.textContent = (mk.getAttribute('data-lang') === 'en') ? 'EN' : 'VI'; bd.style.display = 'inline-block'; }
+        else { bd.style.display = 'none'; }
+      }
+    }
+    var emp = document.getElementById('emptyState');
+    if (emp) emp.style.display = cards.length ? 'none' : 'block';
+  }
+
+  /* ---------- Chuyen ngon ngu ---------- */
+  function counterpartUrl() {
+    var body = document.querySelector('.post-body');
+    if (!body) return null;
+    var a = body.querySelector('.ts-langbar a');
+    if (a &amp;&amp; a.getAttribute('href')) return a.getAttribute('href');
+    return null;
+  }
+  function switchTo(target) {
+    store(target);
+    var mode = pageLang();
+    if (mode === target) return;
+    var url = null;
+    if (mode &amp;&amp; document.querySelector('.post-full .lang-marker')) url = counterpartUrl();
+    if (!url) {
+      var cats = urlCats();
+      if (!cats.length) cats = postCats();
+      url = withMobile(labelUrl(target, cats));
+    }
+    location.href = url;
+  }
+
+  /* ---------- Trang chu tu chuyen huong theo ngon ngu ua thich ---------- */
+  function maybeRedirect() {
+    if (location.pathname !== '/' &amp;&amp; location.pathname !== '/index.html') return;
+    if (/[?&amp;](q|preview|zx)=/.test(location.search)) return;
+    location.replace(withMobile(labelUrl(pref())));
+  }
+
+  /* ---------- An h1 trung lap neu noi dung bai da co tieu de cap 1 ---------- */
+  function dedupeTitle() {
+    var t = document.querySelector('.post-full .post-title'), b = document.querySelector('.post-full .post-body');
+    if (!t || !b) return;
+    var h = b.querySelector('h1');
+    if (h &amp;&amp; h.textContent.replace(/\s+/g, ' ').trim() === t.textContent.replace(/\s+/g, ' ').trim()) h.style.display = 'none';
+  }
+
+  /* ---------- Khoi dong ---------- */
+  function init() {
+    maybeRedirect();
+    dedupeTitle();
+    updateChrome();
+    var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
+    if (bE) bE.addEventListener('click', function () { switchTo('en'); });
+    if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+//
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe></section>
+  <div class="note">
+    Lưu ý: các liên kết trong khung mô phỏng là tĩnh (không điều hướng được) — đây là bản dựng HTML
+    cố định, không phải blog thật. Ngày giờ, nhãn chip, nút EN/VI đều là JS thật của theme đang chạy.
+  </div>
+</main>
+<footer>Mô phỏng render v1 · THE SOURCE pipeline · theme-thesource.xml</footer>
+</body>
+</html>
