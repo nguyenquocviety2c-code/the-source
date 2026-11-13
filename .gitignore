@@ -58,3 +58,6 @@ server.log
 
 # Bảo mật: file OAuth secret tải lên (giá trị đã chuyển vào env sandbox)
 upload/client_secret*
+
+# Ket qua doc file phu cua agent tool (tam thoi) — khong vao repo
+tool-results/
