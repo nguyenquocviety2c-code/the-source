@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client"
 import { guardApi } from "@/lib/auth"
 import { runPhase } from "@/lib/pipeline/phases"
 import { doiUrl } from "@/lib/research/doi"
-import { normalizeSettingsForUi } from "@/lib/article-settings"
+import { normalizeSettingsForUi, effectiveWriterSettings } from "@/lib/article-settings"
 import { uuidv4 } from "@/lib/ids"
 import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
 
@@ -20,6 +20,13 @@ async function loadGate1(): Promise<CharterCard[]> {
   for (const d of pendings) {
     const p = await db.project.findUnique({ where: { id: d.entityId } })
     if (!p) continue
+    // UI-28 — cài đặt đề tài (dialog Cài đặt tại Cổng 1): trả bản chuẩn hoá để
+    // dialog prefill đúng (chưa lưu → mặc định tier + câu hỏi charter của Scout)
+    const cs = normalizeSettingsForUi(p.settings, {
+      tier: p.productType,
+      researchQuestions: (p.researchQuestions as { q: string }[]) || [],
+      contentMd: null, // đề tài chưa có bài — ý khai thác prefill rỗng, TB tự thêm
+    })
     out.push({
       projectId: p.id,
       code: p.code,
@@ -37,6 +44,14 @@ async function loadGate1(): Promise<CharterCard[]> {
       llmUsed: p.llmUsed,
       createdAt: p.createdAt.toISOString(),
       gate: { decision: d.decision, note: d.note, decidedAt: d.decidedAt?.toISOString() ?? null },
+      settings: {
+        savedAt: cs.savedAt || null,
+        lengthMin: cs.lengthMin,
+        lengthMax: cs.lengthMax,
+        questions: cs.questions,
+        angles: cs.angles,
+        notes: cs.notes,
+      },
     })
   }
   return out
@@ -70,10 +85,14 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
       sourceKind: link.source.sourceKind,
     }))
   const avgScore = reviews.length ? Math.round((reviews.reduce((s, r) => s + r.total, 0) / reviews.length) * 100) / 100 : null
-  // BB 27 — cài đặt riêng bài (dialog Cài đặt tại Cổng 2): luôn trả bản chuẩn hoá
+  // BB 27 — cài đặt riêng bài (dialog Cài đặt tại Cổng 2): luôn trả bản chuẩn hoá.
+  // UI-28 — TB đã lưu cài đặt ĐỀ TÀI ở Cổng 1 thì chúng là prefill mặc định cho bài
+  const csEff = effectiveWriterSettings(article.project?.settings)
+  const fallbackQuestions =
+    csEff.questions.length > 0 ? csEff.questions.map((q) => ({ q })) : ((article.project?.researchQuestions as { q: string }[]) || [])
   const settings = normalizeSettingsForUi(article.settings, {
     tier: article.tier || "quick",
-    researchQuestions: (article.project?.researchQuestions as { q: string }[]) || [],
+    researchQuestions: fallbackQuestions,
     contentMd: article.contentMd,
   })
   return {

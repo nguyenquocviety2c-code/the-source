@@ -39,6 +39,9 @@ export type CharterCard = {
   llmUsed: number
   createdAt: string
   gate: { decision: string; note: string | null; decidedAt: string | null } | null
+  // BB 27 · UI-28 — cài đặt đề tài (dialog Cài đặt tại Cổng 1): khung số từ,
+  // câu hỏi nghiên cứu, ý khai thác, ghi chú TB — pipeline dùng khi triển khai đề tài
+  settings: ArticleSettings
 }
 
 export type ArticleCard = {

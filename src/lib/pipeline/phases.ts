@@ -236,32 +236,49 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
     }
 
     const prefix = `research:${project.code}:a${articles.length + 1}`
+    // UI-28 · BB 27 — CÀI ĐẶT ĐỀ TÀI (dialog Cài đặt tại Cổng 1): TB chỉ đạo truy vấn
+    // nguồn theo câu hỏi, dàn ý, khung số từ, ý khai thác + ghi chú cho Writer —
+    // áp cho mỗi bài MỚI của đề tài (bài revision vẫn theo spec riêng của bài đó)
+    const projEff = effectiveWriterSettings(project.settings)
     try {
-      // 1) collect_sources — GraphRAG 2 tầng
+      // 1) collect_sources — GraphRAG 2 tầng (câu hỏi TB chỉ định thì truy vấn theo chúng)
       const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
-        const sources = await collectSources(project)
+        const projForRetrieval =
+          projEff.questions.length > 0
+            ? { ...project, researchQuestions: projEff.questions.map((q) => ({ q, type: "tb" })) }
+            : project
+        const sources = await collectSources(projForRetrieval)
         if (sources.length < 3) throw new Error(`chỉ retrieval được ${sources.length} nguồn — cần ≥ 3 (kho còn non hoặc truy vấn lệch)`)
         return { sources: sources as unknown as Record<string, unknown>[] }
       })
       if (!collected.result) throw new Error(`collect_sources skip: ${collected.skipReason}`)
       const sources = collected.result.sources as unknown as RetrievedSource[]
 
-      // 2) outline
+      // 2) outline — thesis trả lời trực tiếp câu hỏi TB chỉ định (nếu có)
       const outlined = await runner.runStep("research:outline", `${prefix}:outline`, async () => {
-        const outline = await makeOutline(project, sources)
+        const outline = await makeOutline(project, sources, { questions: projEff.questions })
         return outline as unknown as Record<string, unknown>
       })
       if (!outlined.result) throw new Error(`outline skip: ${outlined.skipReason}`)
       const outline = outlined.result as unknown as { thesis: string; sections: { heading: string; points: string[]; sourceRefs: number[] }[] }
 
-      // 3) draft_en — tạo bài, claims mapping claim ↔ nguồn
+      // 3) draft_en — tạo bài, claims mapping claim ↔ nguồn (theo spec đề tài TB đã đặt)
       const drafted = await runner.runStep("research:draft_en", `${prefix}:draft`, async () => {
-        const draft = await draftArticle(project, outline, sources)
+        const projForWriter =
+          projEff.questions.length > 0
+            ? { ...project, researchQuestions: projEff.questions.map((q) => ({ q, type: "tb" })) }
+            : { ...project, researchQuestions: project.researchQuestions }
+        const draft = await draftArticle(projForWriter, outline, sources, {
+          lengthOverride: projEff.lengthOverride,
+          questions: projEff.questions,
+          angles: projEff.angles,
+          notes: projEff.notes,
+        })
         const writerRunId = await logAgentRun({
           agentRole: "writer",
           action: "draft_en",
           projectId: project.id,
-          resultSummary: `"${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn`,
+          resultSummary: `"${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn${projEff.lengthOverride ? " · khung TB tự chỉnh" : ""}${projEff.notes ? " · theo ghi chú TB" : ""}`,
         })
         let slug = slugify(draft.title)
         if (await db.article.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36).slice(-4)}`
@@ -316,6 +333,7 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
           articleId,
           prefix,
           wordCount: drafted.result.wordCount as number,
+          lengthOverride: projEff.lengthOverride,
           viLeak: drafted.result.viLeak as boolean,
         })),
       })

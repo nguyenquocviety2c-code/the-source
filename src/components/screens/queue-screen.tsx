@@ -1,8 +1,10 @@
 "use client"
 // MÀN: Hàng chờ duyệt ⭐ (BB 9.2 · tidied BB 25.3) — 3 cổng của Tổng biên tập:
-// Cổng 1 charter đề tài (thẻ charter 6 trường) · Cổng 2 bài viết (tóm tắt hội đồng chấm mù +
-// đối chiếu claim→DOI + ĐỌC TOÀN BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết)
-// · Cổng 3 sách (Phase 2). Hành động: Duyệt / Yêu cầu sửa / Từ chối — mọi phán quyết ghi vào sổ cổng.
+// Cổng 1 charter đề tài (thẻ charter 6 trường + nút Cài đặt đề tài UI-28) ·
+// Cổng 2 bài viết (tóm tắt hội đồng chấm mù + đối chiếu claim→DOI + ĐỌC TOÀN
+// BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết) · Cổng 3 sách
+// (Phase 2). Hàng nút phán quyết: [Đọc toàn bài · Cài đặt] + Duyệt / Yêu cầu
+// sửa / Từ chối — CÙNG MỘT HÀNG (UI-28). Mọi phán quyết ghi vào sổ cổng.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
@@ -10,6 +12,7 @@ import { useToast } from "@/hooks/use-toast"
 import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
 import { Reader } from "@/components/app/reader"
 import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
+import { CharterSettingsDialog } from "@/components/app/charter-settings-dialog"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -100,6 +103,8 @@ export function QueueScreen() {
   const [readingArticle, setReadingArticle] = useState<ArticleCard | null>(null)
   // UI-27 · BB 27 — dialog Cài đặt bài (spec riêng từng bài: khung số từ, câu hỏi, ý, ghi chú)
   const [settingsArticle, setSettingsArticle] = useState<ArticleCard | null>(null)
+  // UI-28 · BB 27 — dialog Cài đặt đề tài (spec riêng từng đề tài tại Cổng 1)
+  const [settingsCharter, setSettingsCharter] = useState<CharterCard | null>(null)
   // UI-27 · BB 27 — song ngữ EN|VI trong dialog đọc toàn bài: bản VI do LLM dịch
   // (30–120s) để TB đọc duyệt; bản EN là bản gốc sẽ đăng.
   const [bilingual, setBilingual] = useState(false)
@@ -152,6 +157,13 @@ export function QueueScreen() {
   function applyArticleSettings(articleId: string, settings: ArticleSettings) {
     setGates((prev) =>
       prev ? { ...prev, gate2: prev.gate2.map((a) => (a.articleId === articleId ? { ...a, settings } : a)) } : prev,
+    )
+  }
+
+  // UI-28 — áp settings đề tài vừa lưu vào đúng thẻ Cổng 1 trong state gates
+  function applyProjectSettings(projectId: string, settings: ArticleSettings) {
+    setGates((prev) =>
+      prev ? { ...prev, gate1: prev.gate1.map((c) => (c.projectId === projectId ? { ...c, settings } : c)) } : prev,
     )
   }
 
@@ -312,6 +324,7 @@ export function QueueScreen() {
                 onApprove={(t) => void decide(t, "approve")}
                 onRequestChanges={openChanges}
                 onReject={openReject}
+                onOpenSettings={() => setSettingsCharter(c)}
               />
             ))
           ) : (
@@ -434,6 +447,13 @@ export function QueueScreen() {
         onSaved={applyArticleSettings}
       />
 
+      {/* ── Dialog Cài đặt đề tài (UI-28 · BB 27) — spec riêng từng đề tài tại Cổng 1 ── */}
+      <CharterSettingsDialog
+        charter={settingsCharter}
+        onOpenChange={(o) => (!o ? setSettingsCharter(null) : undefined)}
+        onSaved={applyProjectSettings}
+      />
+
       {/* ── Dialog "Yêu cầu sửa" (BB 25.3) — ghi chú bắt buộc ───────────────── */}
       <Dialog open={changesTarget !== null} onOpenChange={(o) => (!o ? closeChanges() : undefined)}>
         <DialogContent className="sm:max-w-md">
@@ -543,7 +563,9 @@ function EmptyGate({
   )
 }
 
-// 3 nút phán quyết dùng chung cho charter + bài — disable cả 3 khi 1 đang chạy
+// 3 nút phán quyết dùng chung cho charter + bài — disable cả 3 khi 1 đang chạy.
+// preActions: nút phụ (Cài đặt / Đọc toàn bài) đứng CÙNG HÀNG, TRƯỚC các nút
+// phán quyết — TB chuẩn bị (đọc, chỉnh spec) xong mới phán quyết (UI-28).
 function GateActions({
   target,
   busyId,
@@ -552,6 +574,7 @@ function GateActions({
   onRequestChanges,
   onReject,
   note,
+  preActions,
 }: {
   target: DecisionTarget
   busyId: string | null
@@ -560,11 +583,13 @@ function GateActions({
   onRequestChanges: (t: DecisionTarget) => void
   onReject: (t: DecisionTarget) => void
   note?: string
+  preActions?: React.ReactNode
 }) {
   const busy = busyId !== null
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
+        {preActions}
         <Button onClick={() => onApprove(target)} disabled={busy}>
           {busyId === target.entityId && busyAction === "approve" ? (
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
@@ -606,6 +631,7 @@ function CharterCardItem({
   onApprove,
   onRequestChanges,
   onReject,
+  onOpenSettings,
 }: {
   charter: CharterCard
   busyId: string | null
@@ -613,6 +639,7 @@ function CharterCardItem({
   onApprove: (t: DecisionTarget) => void
   onRequestChanges: (t: DecisionTarget) => void
   onReject: (t: DecisionTarget) => void
+  onOpenSettings: () => void
 }) {
   const llmPct = charter.llmBudget > 0 ? Math.min(100, (charter.llmUsed / charter.llmBudget) * 100) : 0
   const target: DecisionTarget = { gate: 1, entityId: charter.projectId, label: charter.code }
@@ -747,6 +774,21 @@ function CharterCardItem({
           onApprove={onApprove}
           onRequestChanges={onRequestChanges}
           onReject={onReject}
+          preActions={
+            <Button
+              variant="outline"
+              onClick={onOpenSettings}
+              className="gap-2"
+              title={charter.settings.savedAt ? "TB đã lưu cài đặt riêng cho đề tài này" : "Đặt khung số từ, câu hỏi, ý khai thác, ghi chú cho đề tài"}
+            >
+              <Settings2 className="size-4" aria-hidden />
+              Cài đặt
+              {charter.settings.savedAt && (
+                <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />
+              )}
+            </Button>
+          }
+          note="Cài đặt đề tài chỉ đạo pipeline: truy vấn nguồn theo câu hỏi, dàn ý, khung số từ, ý khai thác + ghi chú cho Writer khi viết bài mới."
         />
       </CardFooter>
     </Card>
@@ -812,24 +854,6 @@ function ArticleCardItem({
 
         {/* Đối chiếu claim → DOI — dàn hàng dọc, hết chồng chữ giữa các cột */}
         {article.claims.length > 0 && <ClaimsList claims={article.claims} />}
-
-        {/* Đọc toàn bài trước khi phán quyết + Cài đặt riêng bài (UI-27) */}
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={onReadFull} className="gap-2">
-              <BookOpen className="size-4" aria-hidden />
-              Đọc toàn bài
-              {article.wordCount != null && <span className="text-xs text-muted-foreground">({fmtNumber(article.wordCount)} từ)</span>}
-            </Button>
-            <Button variant="outline" onClick={onOpenSettings} className="gap-2">
-              <Settings2 className="size-4" aria-hidden />
-              Cài đặt
-            </Button>
-          </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc bản đầy đủ trước khi phán quyết.
-          </p>
-        </div>
       </CardContent>
 
       <Separator />
@@ -841,7 +865,26 @@ function ArticleCardItem({
           onApprove={onApprove}
           onRequestChanges={onRequestChanges}
           onReject={onReject}
-          note="Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
+          preActions={
+            <>
+              <Button variant="outline" onClick={onReadFull} className="gap-2">
+                <BookOpen className="size-4" aria-hidden />
+                Đọc toàn bài
+                {article.wordCount != null && <span className="text-xs text-muted-foreground">({fmtNumber(article.wordCount)} từ)</span>}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={onOpenSettings}
+                className="gap-2"
+                title={article.settings.savedAt ? "TB đã lưu cài đặt riêng cho bài này" : "Đặt khung số từ, câu hỏi, ý khai thác, ghi chú cho bài"}
+              >
+                <Settings2 className="size-4" aria-hidden />
+                Cài đặt
+                {article.settings.savedAt && <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />}
+              </Button>
+            </>
+          }
+          note="Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc toàn bài trước khi phán quyết. Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
         />
       </CardFooter>
     </Card>

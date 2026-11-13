@@ -38,6 +38,7 @@ model Project {
   domain           String // formal|life|social|applied
   postmortem       String?
   charterNote      String? // đề xuất của Scout + lý do chọn đề tài
+  settings         Json? // BB 27 · UI-28 — cài đặt đề tài TB lưu tại Cổng 1 (khung số từ, câu hỏi, ý, ghi chú)
   createdAt        DateTime  @default(now())
   approvedAt       DateTime?
   archivedAt       DateTime?
