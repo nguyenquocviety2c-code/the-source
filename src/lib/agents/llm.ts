@@ -23,13 +23,18 @@ export class BudgetExceededError extends Error {
 }
 
 // tăng atomic trước call (C2); null = job không gắn charter
+// FIX rà soát 11/2026: tăng bằng increment 1 câu lệnh (trước đây read-then-write
+// 2 câu → 2 call song song mất update, trần LLM đếm sai)
 export async function chargeLlm(projectId: string | null | undefined): Promise<void> {
   if (!projectId) return
-  const p = await db.project.findUnique({ where: { id: projectId } })
-  if (!p) return
-  const used = (p.llmUsed ?? 0) + 1
-  if (p.llmBudget > 0 && used > p.llmBudget) throw new BudgetExceededError(used, p.llmBudget)
-  await db.project.update({ where: { id: p.id }, data: { llmUsed: used } })
+  const updated = await db.project.update({
+    where: { id: projectId },
+    data: { llmUsed: { increment: 1 } },
+    select: { llmUsed: true, llmBudget: true },
+  })
+  if (updated.llmBudget > 0 && updated.llmUsed > updated.llmBudget) {
+    throw new BudgetExceededError(updated.llmUsed, updated.llmBudget)
+  }
 }
 
 export type LlmCall = {

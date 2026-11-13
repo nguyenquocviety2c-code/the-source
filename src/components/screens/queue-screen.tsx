@@ -29,7 +29,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -112,16 +111,23 @@ export function QueueScreen() {
   // Chống gọi trùng 1 bài (bật/tắt nhanh): đánh dấu articleId đang dịch
   const viInFlight = useRef<Set<string>>(new Set())
 
+  // FIX rà soát 11/2026: chống race out-of-order — đổi tab + phán quyết gần nhau
+  // có thể ra 2 GET /api/gates chồng nhau, phản hồi cũ về sau đè dữ liệu mới.
+  // Seq counter: chỉ phản hồi MỚI NHẤT được áp vào state.
+  const loadSeq = useRef(0)
   const loadGates = useCallback(async () => {
+    const seq = ++loadSeq.current
     setLoading(true)
     try {
       const data = await api<GatesResponse>("/api/gates")
+      if (seq !== loadSeq.current) return // phản hồi cũ hơn — bỏ
       setGates(data)
       setError(null)
     } catch (e) {
+      if (seq !== loadSeq.current) return
       setError((e as Error).message)
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [])
 
@@ -242,10 +248,13 @@ export function QueueScreen() {
     setRejectNote("")
   }
 
-  function submitReject() {
+  // FIX rà soát 11/2026: đóng dialog SAU khi thành công — trước đây đóng trước
+  // khi await, POST lỗi là mất trắng ghi chú TB đã gõ.
+  async function submitReject() {
     const t = rejectTarget
-    closeReject()
-    if (t) void decide(t, "reject", rejectNote)
+    if (!t) return
+    const ok = await decide(t, "reject", rejectNote)
+    if (ok) closeReject()
   }
 
   const counts = {
@@ -366,8 +375,10 @@ export function QueueScreen() {
 
       {/* ── Dialog đọc toàn bài (BB 25.3) — duyệt cuối phải đọc được hết ──── */}
       {/* UI-27: nút Song ngữ EN|VI — bản VI để TB đọc duyệt, bản EN là bản đăng */}
+      {/* FIX rà soát 11/2026: DialogContent thêm max-h + cuộn được — chế độ song
+          ngữ mobile xếp 2 pane dọc từng tràn viewport, đầu/đuôi bài không đọc tới */}
       <Dialog open={readingArticle !== null} onOpenChange={(o) => (!o ? setReadingArticle(null) : undefined)}>
-        <DialogContent className={bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl"}>
+        <DialogContent className={(bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl") + " max-h-[92dvh] overflow-y-auto"}>
           <DialogHeader className="text-left">
             <DialogTitle className="leading-snug">{readingArticle?.title}</DialogTitle>
             <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -398,7 +409,7 @@ export function QueueScreen() {
               {/* Pane trái — bản gốc tiếng Anh (bản đăng) */}
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Anh — bản gốc</p>
-                <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                   <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
                 </ScrollArea>
               </div>
@@ -406,7 +417,7 @@ export function QueueScreen() {
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
                 {readingVi?.status === "done" ? (
-                  <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+                  <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                     <Reader contentMd={readingVi.contentMd ?? ""} className="reader-queue" />
                   </ScrollArea>
                 ) : readingVi?.status === "error" ? (
@@ -433,7 +444,7 @@ export function QueueScreen() {
               </div>
             </div>
           ) : (
-            <ScrollArea className="max-h-[70vh] rounded-lg border bg-paper px-4 py-3">
+            <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
               <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
             </ScrollArea>
           )}
@@ -460,7 +471,9 @@ export function QueueScreen() {
           <DialogHeader>
             <DialogTitle>Yêu cầu sửa — {changesTarget?.label}</DialogTitle>
             <DialogDescription>
-              Ghi chú sẽ kèm phán quyết REQUEST_CHANGES — pipeline/Scout đọc và xử lý ở lượt chạy sau.
+              {changesTarget?.gate === 1
+                ? "Ghi chú được kèm vào charterNote — charter GIỮ LẠI tại Cổng 1, TB phán quyết lại khi đã chỉnh (fix rà soát 11/2026)."
+                : "Ghi chú được ghép vào cài đặt bài — pipeline viết lại chính bài này (giữ cài đặt TB) ở lượt research sau."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

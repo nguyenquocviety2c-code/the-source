@@ -8,6 +8,7 @@ import { draftArticle, translateArticle } from "../agents/writer"
 import { factCheckArticle } from "../agents/factcheck"
 import { editorialReview } from "../agents/reviewers"
 import { publishToMedium, publishToBlogger } from "../publish/adapters"
+import { config } from "../config"
 import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
@@ -86,9 +87,13 @@ async function finishArticleChain(
     return fc as unknown as Record<string, unknown>
   })
   if (!checked.result) throw new Error(`factcheck skip: ${checked.skipReason}`)
-  const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean }
+  const fc = checked.result as unknown as { failed: number; warned: number; clean: boolean; noCitations?: boolean }
   if (fc.failed > 0) {
-    return { articleId, note: `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa` }
+    // FIX rà soát 11/2026: tách lời-gian rõ cho lỗi 0 trích dẫn — chuẩn "mọi claim có [n]"
+    const reason = fc.noCitations
+      ? "fact_check: bài KHÔNG có trích dẫn [n] nào — vi phạm quy tắc trích dẫn tuyệt đối, chuyển revision viết lại"
+      : `fact_check: ${fc.failed} fail — bài chuyển revision, chờ Researcher sửa`
+    return { articleId, note: reason }
   }
 
   // 5) editorial_review — 3 reviewer chấm mù
@@ -453,14 +458,34 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
 
   // 2) Đến hạn → đăng (dry-run mặc định)
   const now = new Date()
-  const due = await db.publishSchedule.findMany({
+  const duePlanned = await db.publishSchedule.findMany({
     where: { status: "planned", plannedAt: { lte: now } },
     orderBy: { plannedAt: "asc" },
     take: 10,
   })
+  // FIX rà soát 11/2026 — BÙ ĐĂNG THẬT: khi TB TẮT dry-run (chế độ live), các
+  // schedule từng dry-run (status "published" + note DRY-RUN — chưa từng gọi
+  // API thật) và các schedule kẹt "Chưa kết nối" được đăng lại THẬT ở lượt này.
+  // Sau khi đăng thật, note thay bằng chi tiết thật → không lặp lại (idempotent).
+  const dueRelay = config.publishDryRun
+    ? []
+    : await db.publishSchedule.findMany({
+        where: {
+          OR: [
+            { status: "published", note: { startsWith: "DRY-RUN" } },
+            { status: "blocked", note: { startsWith: "Chưa kết nối" } },
+          ],
+        },
+        orderBy: { plannedAt: "asc" },
+        take: 10,
+      })
+  const due = [...duePlanned, ...dueRelay]
   for (const item of due) {
     try {
-      const out = await runner.runStep(`publish:${item.platform}:${item.id}`, `publish:${item.id}:send`, async () => {
+      // relay (đăng bù) dùng step key riêng :live — không bị idempotent skip
+      // vì step dry-run cũ đã done với key :send
+      const stepKey = item.status === "planned" ? `publish:${item.id}:send` : `publish:${item.id}:live`
+      const out = await runner.runStep(`publish:${item.platform}:${item.id}`, stepKey, async () => {
         const outcome = item.platform === "medium" ? await publishToMedium(item.articleId) : await publishToBlogger(item.articleId)
         if (outcome.ok) {
           await db.publishSchedule.update({

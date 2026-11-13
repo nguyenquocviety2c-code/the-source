@@ -11,7 +11,9 @@ export async function GET(req: NextRequest) {
   const guard = await guardApi()
   if (guard) return guard
   const q = req.nextUrl.searchParams.get("q") || ""
-  const k = Math.min(10, parseInt(req.nextUrl.searchParams.get("k") || "6", 10))
+  // FIX rà soát 11/2026: parseInt rác → NaN truyền vào LIMIT pgvector gây throw
+  const kRaw = parseInt(req.nextUrl.searchParams.get("k") || "6", 10)
+  const k = Math.min(10, Math.max(1, Number.isFinite(kRaw) ? kRaw : 6))
   if (!q.trim()) return Response.json({ error: "Thiếu q" }, { status: 400 })
   try {
     const results = await vectorTopK(q, k)

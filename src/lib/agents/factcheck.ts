@@ -20,6 +20,8 @@ export type FactCheckResult = {
   failed: number
   warned: number
   clean: boolean
+  /** FIX rà soát: bài 0 trích dẫn = vi phạm quy tắc trích dẫn tuyệt đối — không cho qua */
+  noCitations?: boolean
 }
 
 export async function factCheckArticle(articleId: string): Promise<FactCheckResult> {
@@ -28,6 +30,12 @@ export async function factCheckArticle(articleId: string): Promise<FactCheckResu
     include: { source: true },
     orderBy: { citationNo: "asc" },
   })
+  // FIX rà soát 11/2026: 0 trích dẫn trước đây được tính là clean (failed=0) → bài trống
+  // trích dẫn lọt qua tới hội đồng chấm. Chuẩn "mọi claim có [n]" — bài không
+  // có trích dẫn nào là lỗi trầm trọng, trả failed để pipeline chuyển revision.
+  if (links.length === 0) {
+    return { checks: [], failed: 1, warned: 0, clean: false, noCitations: true }
+  }
   const checks: ClaimCheck[] = []
   for (const link of links) {
     const src = link.source
@@ -38,11 +46,18 @@ export async function factCheckArticle(articleId: string): Promise<FactCheckResu
       doiAlive = alive.status === "ok" ? "ok" : alive.status === "dead" ? "dead" : "unknown"
       if (alive.status === "ok") {
         const retr = await checkRetracted(src.doi)
-        retracted = retr.retracted
-        if (retracted !== src.retracted) {
-          await db.source.update({ where: { id: src.id }, data: { retracted, retractionCheckedAt: new Date() } })
+        // FIX rà soát 11/2026: Crossref không phản hồi (source="unavailable") →
+        // GIỮ nguyên cờ retracted cũ + không đè retractionCheckedAt (để lượt recheck
+        // sớm thử lại) — trước đây mạng lỗi xoá trắng cờ rút hồi đã biết.
+        if (retr.source === "unavailable") {
+          retracted = src.retracted
         } else {
-          await db.source.update({ where: { id: src.id }, data: { retractionCheckedAt: new Date() } })
+          retracted = retr.retracted
+          if (retracted !== src.retracted) {
+            await db.source.update({ where: { id: src.id }, data: { retracted, retractionCheckedAt: new Date() } })
+          } else {
+            await db.source.update({ where: { id: src.id }, data: { retractionCheckedAt: new Date() } })
+          }
         }
       }
     }

@@ -21,22 +21,21 @@ function isOverviewResponse(data: unknown): data is OverviewResponse {
   )
 }
 
+// FIX rà soát 11/2026: bỏ 2 state chết (overviewLoading, phaseToast — không
+// component nào đọc) — trước đây poll 60s set chúng 2 lần khiến TOÀN BỘ
+// component đăng ký useAppStore() re-render vô ích 4 lần/phút.
 type AppState = {
   tab: TabId
   setTab: (t: TabId) => void
   overview: OverviewResponse | null
-  overviewLoading: boolean
   refreshOverview: () => Promise<boolean>
-  phaseToast: string | null // thông báo khi chạy pha pipeline
 }
 
 export const useAppStore = create<AppState>((set) => ({
   tab: "dashboard",
   setTab: (t) => set({ tab: t }),
   overview: null,
-  overviewLoading: false,
   refreshOverview: async () => {
-    set({ overviewLoading: true })
     try {
       const res = await fetch("/api/overview", { cache: "no-store" })
       if (!res.ok) return false
@@ -49,9 +48,6 @@ export const useAppStore = create<AppState>((set) => ({
     } catch {
       // giữ nguyên data cũ khi lỗi mạng nhẹ
       return false
-    } finally {
-      set({ overviewLoading: false })
     }
   },
-  phaseToast: null,
 }))

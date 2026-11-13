@@ -704,12 +704,18 @@ export function SettingsScreen() {
     setLoading(true)
     api<SettingsResponse>("/api/settings")
       .then((r) => {
-        if (!cancelled) {
-          setData(r)
-          setError(null)
-          setRubricWeights(Object.fromEntries(r.rubric.map((c) => [c.key, c.weight])))
-          setStyleMd(r.styleGuide?.contentMd ?? "")
-        }
+        if (cancelled) return
+        setData(r)
+        setError(null)
+        // FIX rà soát 11/2026: mọi hành động trong thẻ Blogger (lưu client id,
+        // đổi blog, tắt dry-run…) đều bump reloadKey → trước đây re-seed vô điều
+        // kiện này XÓA MẤT rubric/style guide TB đang sửa dở. Giờ chỉ re-seed
+        // khi không có chỉnh sửa chưa lưu (so với bản server trước đó).
+        const prevRubric = data?.rubric
+        const rubricDirty = !!prevRubric && prevRubric.some((c) => (rubricWeights?.[c.key] ?? 0) !== c.weight)
+        if (!rubricDirty) setRubricWeights(Object.fromEntries(r.rubric.map((c) => [c.key, c.weight])))
+        const styleDirty = !!data?.styleGuide && styleMd !== data.styleGuide.contentMd
+        if (!styleDirty) setStyleMd(r.styleGuide?.contentMd ?? "")
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message)
@@ -720,6 +726,7 @@ export function SettingsScreen() {
     return () => {
       cancelled = true
     }
+    // data/rubricWeights/styleMd đọc từ closure lúc effect chạy — cố ý: chỉ re-run khi reloadKey đổi
   }, [reloadKey])
 
   const rubricTotal = useMemo(

@@ -200,7 +200,24 @@ export async function POST(req: NextRequest) {
         effects.push(`Charter ${project.code} từ chối`)
       } else {
         await db.project.update({ where: { id: project.id }, data: { charterNote: `${project.charterNote ?? ""}\n\nTB yêu cầu sửa: ${body.note ?? ""}`.trim() } })
-        effects.push(`Charter ${project.code} gác lại — ghi chú TB đã kèm (Scout sẽ nắm theo)`)
+        // FIX rà soát 11/2026 — RE-QUEUE: trước đây decision chuyển request_changes
+        // làm charter BIẾN MẤT khỏi Cổng 1 vĩnh viễn (loadGate1 chỉ list pending,
+        // Scout không tái tạo decision cho code đã có) → đề tài kẹt không đường
+        // phán quyết lại. Giữ charter trong hàng chờ kèm ghi chú TB đã kèm trong
+        // charterNote — TB xem lại và Duyệt/Từ chối khi đã sẵn sàng.
+        const pendingRow = await db.gateDecision.findFirst({ where: { gate: 1, entityId, decision: "pending" }, orderBy: { createdAt: "desc" } })
+        if (!pendingRow) {
+          await db.gateDecision.create({
+            data: {
+              id: uuidv4(),
+              gate: 1,
+              entityId,
+              decision: "pending",
+              note: `[Yêu cầu sửa ${now.toLocaleString("vi-VN")}]: ${(body.note ?? "").slice(0, 300)}`,
+            },
+          })
+        }
+        effects.push(`Charter ${project.code} gác lại nhưng VẪN Ở Cổng 1 — ghi chú TB đã kèm trong charterNote, TB phán quyết lại khi đã chỉnh`)
       }
     } else if (gate === 2) {
       const article = await db.article.findUnique({ where: { id: entityId } })

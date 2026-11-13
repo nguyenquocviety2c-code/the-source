@@ -84,12 +84,16 @@ export async function draftArticle(project: {
     ],
   })
 
-  const splitIdx = raw.indexOf("===CLAIMS===")
-  const contentMd = (splitIdx >= 0 ? raw.slice(0, splitIdx) : raw).trim()
+  // FIX rà soát 11/2026: cắt chuỗi quanh marker ===CLAIMS=== bằng regex khoan dung
+  // (===CLAIMS===, === CLAIMS ===, ===== CLAIMS =====…) — trước đây indexOf cố định
+  // + slice(splitIdx + 11) lệch 1 ký tự "=" và đổ toàn bộ response thành content
+  // khi GLM viết marker có khoảng trắng → claims=[] → bài không trích dẫn nào.
+  const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
+  const contentMd = (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim()
   let claims: DraftResult["claims"] = []
-  if (splitIdx >= 0) {
+  if (markerMatch?.index != null) {
     try {
-      const jsonPart = raw.slice(splitIdx + 11).trim()
+      const jsonPart = raw.slice(markerMatch.index + markerMatch[0].length).trim()
       const parsed = JSON.parse(jsonPart.match(/[\[{][\s\S]*[\]}]/)?.[0] || "{}") as { claims?: DraftResult["claims"] }
       claims = parsed.claims ?? []
     } catch {

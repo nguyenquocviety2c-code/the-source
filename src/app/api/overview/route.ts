@@ -79,7 +79,7 @@ export async function GET() {
       liveOk: false,
       blogAccess: "unknown",
     }))
-    const [gate1, gate2, gate3, activeJobs, recentJobsRaw, recentSources, sourcesTotal, newLast7d, gstats, articles, metrics, llmProjects, activity, google] =
+    const [gate1, gate2, gate3, activeJobs, recentJobsRaw, recentSources, sourcesTotal, newLast7d, gstats, articlesByStatus, articlesTotal, metrics, llmProjects, activity, google] =
       await Promise.all([
         db.gateDecision.count({ where: { gate: 1, decision: "pending" } }),
         db.gateDecision.count({ where: { gate: 2, decision: "pending" } }),
@@ -100,7 +100,9 @@ export async function GET() {
         db.source.count(),
         db.source.count({ where: { ingestedAt: { gte: since7d } } }),
         graphStats(),
-        db.article.findMany({ select: { status: true } }),
+        // TỐI ƯU rà soát 11/2026: groupBy + count thay vì load TOÀN BỘ bài chỉ để đếm
+        db.article.groupBy({ by: ["status"], _count: { _all: true } }),
+        db.article.count(),
         db.articleMetric.findMany({
           where: { metricDate: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) } },
           orderBy: { metricDate: "asc" },
@@ -111,7 +113,7 @@ export async function GET() {
       ])
 
     const byStatus: Record<string, number> = {}
-    for (const a of articles) byStatus[a.status] = (byStatus[a.status] || 0) + 1
+    for (const g of articlesByStatus) byStatus[g.status] = g._count._all
 
     const views7d = metrics.filter((m) => m.metricDate >= since7d).reduce((s, m) => s + m.views, 0)
     const reads7d = metrics.filter((m) => m.metricDate >= since7d).reduce((s, m) => s + m.reads, 0)
@@ -139,7 +141,7 @@ export async function GET() {
         })),
       },
       graph: gstats,
-      articles: { total: articles.length, byStatus },
+      articles: { total: articlesTotal, byStatus },
       metrics: { views7d, reads7d, engagements7d, series },
       llm: {
         used: llmProjects.reduce((s, p) => s + p.llmUsed, 0),

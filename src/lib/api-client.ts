@@ -1,4 +1,6 @@
 // Fetch wrapper — API luôn trả {error} khi lỗi
+// FIX rà soát 11/2026: parse an toàn — phản hồi không phải JSON (trang lỗi HTML
+// 502/504 của gateway) không còn ném SyntaxError mù mờ mà trả lỗi HTTP rõ ràng.
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -6,7 +8,15 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   })
   const text = await res.text()
-  const data = text ? JSON.parse(text) : {}
+  let data: unknown = {}
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      if (!res.ok) throw new Error(`Lỗi HTTP ${res.status} — phản hồi không hợp lệ`)
+      throw new Error("Phản hồi máy chủ không phải JSON hợp lệ")
+    }
+  }
   if (!res.ok) {
     throw new Error((data as { error?: string }).error || `Lỗi HTTP ${res.status}`)
   }

@@ -2,6 +2,8 @@
 //  Medium (REST chính thức, bài gốc EN) · Blogger (Google API v3, bản dịch VN + canonical trỏ Medium)
 //  DRY-RUN LÀ MẶC ĐỊNH: render file vào outbox local + ghi vết — KHÔNG gọi API thật.
 //  Live khi TB bật PUBLISH_DRY_RUN=0 sau khi kết nối Google OAuth qua wizard Cài đặt (BB 23.4).
+// FIX rà soát 11/2026: Blogger API v3 nhận HTML — chuyển Markdown → HTML bằng marked
+//  trước khi đăng (trước đây đăng markdown thô, bài live hiện ký tự # ## [n] thô).
 import { db } from "../db"
 import { config } from "../config"
 import { DOMAIN_LABELS } from "@/lib/labels"
@@ -13,6 +15,7 @@ import {
   googleRefreshToken,
   bloggerBlogId,
 } from "../blogger/oauth"
+import { marked } from "marked"
 import fs from "fs/promises"
 import path from "path"
 
@@ -28,6 +31,12 @@ export type PublishOutcome = {
 }
 
 const OUTBOX = path.join(process.cwd(), "db", "publish_out")
+
+// Markdown → HTML cho Blogger (API v3 nhận HTML, không nhận markdown).
+// marked đồng bộ, không sanitizer cần thiết: nội dung do pipeline sinh + TB duyệt.
+function mdToHtml(md: string): string {
+  return marked.parse(md, { async: false, gfm: true, breaks: false })
+}
 
 // Medium REST: POST https://api.medium.com/v1/posts (Authorization: Bearer <integration token>)
 async function mediumLive(input: { title: string; contentMd: string; canonicalUrl?: string }): Promise<{ ok: boolean; remoteId?: string; detail: string }> {
@@ -142,7 +151,8 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
   // Nhãn bài theo domain dự án + thương hiệu (Blogger labels)
   const domainLabel = article.project?.domain ? DOMAIN_LABELS[article.project.domain] : undefined
   const labels = ["The Source", "Machine Learning × Xã hội", ...(domainLabel ? [domainLabel] : [])]
-  const r = await bloggerLive({ title: article.title, html: article.contentMd ?? "", canonicalUrl: mediumCanonical ?? undefined, labels })
+  const html = mdToHtml(article.contentMd ?? "")
+  const r = await bloggerLive({ title: article.title, html, canonicalUrl: mediumCanonical ?? undefined, labels })
   await logAgentRun({
     agentRole: "publisher",
     action: "publish_blogger_live",

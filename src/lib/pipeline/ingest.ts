@@ -290,6 +290,12 @@ export async function recheckStaleSources(runner: StepRunner, limit = 10): Promi
       const monthKey = new Date().toISOString().slice(0, 7)
       await runner.runStep(`recheck:${s.doi}`, `recheck:${s.doi}:${monthKey}`, async () => {
         const r = await checkRetracted(s.doi!)
+        // FIX rà soát 11/2026: Crossref lỗi mạng (source="unavailable") → GIỮ nguyên
+        // cờ retracted cũ + không đè retractionCheckedAt (trước đây mạng lỗi xoá cờ
+        // rút hồi đã biết và làm chậm lượt recheck tiếp theo 6 tháng).
+        if (r.source === "unavailable") {
+          return { doi: s.doi, retracted: s.retracted, note: "Crossref không phản hồi — giữ cờ cũ, thử lại lượt sau" }
+        }
         await db.source.update({
           where: { id: s.id },
           data: { retracted: r.retracted, retractionCheckedAt: new Date() },
