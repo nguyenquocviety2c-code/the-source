@@ -3,8 +3,10 @@
 // Cổng 1 charter đề tài (thẻ charter 6 trường + nút Cài đặt đề tài UI-28) ·
 // Cổng 2 bài viết (tóm tắt hội đồng chấm mù + đối chiếu claim→DOI + ĐỌC TOÀN
 // BÀI trước phán quyết — TB không cần thấy R1/R2/R3 chi tiết) · Cổng 3 sách
-// (Phase 2). Hàng nút phán quyết: [Đọc toàn bài · Cài đặt] + Duyệt / Yêu cầu
-// sửa / Từ chối — CÙNG MỘT HÀNG (UI-28). Mọi phán quyết ghi vào sổ cổng.
+// (Phase 2). Hàng nút phán quyết: [Đọc toàn bài · Cài đặt · NGHIÊN CỨU BỔ SUNG
+// (BB 29 · UI-ENRICH — agent kiểm tra số từ/chiều sâu/hấp dẫn/thiếu sót/ảnh rồi
+// tự sửa bài, chạy nền qua dialog)] + Duyệt / Yêu cầu sửa / Từ chối — CÙNG MỘT
+// HÀNG (UI-28). Mọi phán quyết ghi vào sổ cổng.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
@@ -13,6 +15,7 @@ import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/co
 import { Reader } from "@/components/app/reader"
 import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
 import { CharterSettingsDialog } from "@/components/app/charter-settings-dialog"
+import { EnrichDialog } from "@/components/app/enrich-dialog"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -45,6 +48,7 @@ import {
   Info,
   Languages,
   LoaderCircle,
+  Microscope,
   Settings2,
   ShieldCheck,
   SquarePen,
@@ -104,6 +108,9 @@ export function QueueScreen() {
   const [settingsArticle, setSettingsArticle] = useState<ArticleCard | null>(null)
   // UI-28 · BB 27 — dialog Cài đặt đề tài (spec riêng từng đề tài tại Cổng 1)
   const [settingsCharter, setSettingsCharter] = useState<CharterCard | null>(null)
+  // BB 29 · UI-ENRICH — dialog Nghiên cứu bổ sung (agent ENRICHER chạy nền:
+  // kiểm tra số từ/chiều sâu/hấp dẫn/thiếu sót/ảnh → tự viết lại + sinh ảnh + chấm lại)
+  const [enrichArticle, setEnrichArticle] = useState<ArticleCard | null>(null)
   // UI-27 · BB 27 — song ngữ EN|VI trong dialog đọc toàn bài: bản VI do LLM dịch
   // (30–120s) để TB đọc duyệt; bản EN là bản gốc sẽ đăng.
   const [bilingual, setBilingual] = useState(false)
@@ -171,6 +178,19 @@ export function QueueScreen() {
     setGates((prev) =>
       prev ? { ...prev, gate1: prev.gate1.map((c) => (c.projectId === projectId ? { ...c, settings } : c)) } : prev,
     )
+  }
+
+  // BB 29 · UI-ENRICH — lượt enrich xong: làm mới thẻ + xoá cache bản dịch VI
+  // (nội dung bài đã đổi — bản dịch cũ hết hiệu lực, TB bấm Song ngữ sẽ dịch lại)
+  function handleEnrichFinished(articleId: string) {
+    setViEntries((prev) => {
+      if (!(articleId in prev)) return prev
+      const next = { ...prev }
+      delete next[articleId]
+      return next
+    })
+    void loadGates()
+    void refreshOverview()
   }
 
   async function decide(target: DecisionTarget, decision: Decision, note?: string): Promise<boolean> {
@@ -355,6 +375,7 @@ export function QueueScreen() {
                 onReject={openReject}
                 onReadFull={() => setReadingArticle(a)}
                 onOpenSettings={() => setSettingsArticle(a)}
+                onEnrich={() => setEnrichArticle(a)}
               />
             ))
           ) : (
@@ -463,6 +484,13 @@ export function QueueScreen() {
         charter={settingsCharter}
         onOpenChange={(o) => (!o ? setSettingsCharter(null) : undefined)}
         onSaved={applyProjectSettings}
+      />
+
+      {/* ── Dialog Nghiên cứu bổ sung (BB 29 · UI-ENRICH) — agent ENRICHER chạy nền ── */}
+      <EnrichDialog
+        article={enrichArticle}
+        onOpenChange={(o) => (!o ? setEnrichArticle(null) : undefined)}
+        onFinished={handleEnrichFinished}
       />
 
       {/* ── Dialog "Yêu cầu sửa" (BB 25.3) — ghi chú bắt buộc ───────────────── */}
@@ -821,6 +849,7 @@ function ArticleCardItem({
   onReject,
   onReadFull,
   onOpenSettings,
+  onEnrich,
 }: {
   article: ArticleCard
   busyId: string | null
@@ -830,6 +859,7 @@ function ArticleCardItem({
   onReject: (t: DecisionTarget) => void
   onReadFull: () => void
   onOpenSettings: () => void
+  onEnrich: () => void
 }) {
   const target: DecisionTarget = { gate: 2, entityId: article.articleId, label: article.title }
   return (
@@ -895,9 +925,19 @@ function ArticleCardItem({
                 Cài đặt
                 {article.settings.savedAt && <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />}
               </Button>
+              {/* BB 29 · UI-ENRICH — agent kiểm tra & tự hoàn thiện bài (chạy nền) */}
+              <Button
+                variant="outline"
+                onClick={onEnrich}
+                className="gap-2"
+                title="Agent kiểm tra: số từ đúng thiết lập chưa, đủ chiều sâu chưa, đủ hấp dẫn chưa, cần bổ sung nội dung gì, đã có ảnh chưa — rồi tự chỉnh sửa bài"
+              >
+                <Microscope className="size-4" aria-hidden />
+                Nghiên cứu bổ sung
+              </Button>
             </>
           }
-          note="Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc toàn bài trước khi phán quyết. Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
+          note="Cổng 2 là duyệt cuối trước khi đăng thật — hãy đọc toàn bài trước khi phán quyết. Cần hoàn thiện thêm: bấm Nghiên cứu bổ sung để agent kiểm tra & tự sửa bài ngay. Duyệt bài → pha PUBLISH tự chạy: dịch VN → đăng Blogger (đã kết nối) + lên kế hoạch Medium."
         />
       </CardFooter>
     </Card>

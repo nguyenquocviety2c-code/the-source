@@ -4,7 +4,7 @@
 // BB 27: nhận spec riêng của TB (khung số từ, câu hỏi, góc khai thác, ghi chú) khi viết lại bài revision;
 //        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
-import { llm, logAgentRun } from "./llm"
+import { llm, logAgentRun, parseJsonLoose } from "./llm"
 import { reembedImagesForVi } from "./illustrator"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
 import type { Outline, RetrievedSource } from "./researcher"
@@ -89,13 +89,15 @@ export async function draftArticle(project: {
   // (===CLAIMS===, === CLAIMS ===, ===== CLAIMS =====…) — trước đây indexOf cố định
   // + slice(splitIdx + 11) lệch 1 ký tự "=" và đổ toàn bộ response thành content
   // khi GLM viết marker có khoảng trắng → claims=[] → bài không trích dẫn nào.
+  // FIX BB 29: parse claims qua parseJsonLoose (sửa \n thô trong chuỗi + code fence
+  // + auto-close JSON cắt cụt) — JSON.parse strict hay fail khi GLM pretty-print.
   const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
   const contentMd = (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim()
   let claims: DraftResult["claims"] = []
   if (markerMatch?.index != null) {
     try {
       const jsonPart = raw.slice(markerMatch.index + markerMatch[0].length).trim()
-      const parsed = JSON.parse(jsonPart.match(/[\[{][\s\S]*[\]}]/)?.[0] || "{}") as { claims?: DraftResult["claims"] }
+      const parsed = parseJsonLoose<{ claims?: DraftResult["claims"] }>(jsonPart)
       claims = parsed.claims ?? []
     } catch {
       claims = []

@@ -1,11 +1,10 @@
 "use client"
 // MÀN: Đội agent (BB 25.3) — TB muốn thấy danh sách các team agent + luồng công việc
 // thực tế của chúng. Toàn bộ nội dung lấy từ code pipeline THẬT (src/lib/agents + phases):
-//  - 9 agent live: Ingest · Scout · Researcher · Writer · Translator · Fact-checker
-//    · Hội đồng chấm mù · Publisher · Consolidator
+//  - 10 agent live: Ingest · Scout · Researcher · Writer · Enricher (BB 29 · nút
+//    Nghiên cứu bổ sung tại Cổng 2) · Translator · Fact-checker · Hội đồng chấm
+//    mù · Publisher · Consolidator
 //  - TB (con người) giữ 3 cổng duyệt — AI 80% · TB 20%
-//  - TRẢ LỜI CÂU HỎI TB: agent ảnh (định số lượng + thiết kế ảnh) hiện CHƯA CÓ —
-//    bảng MediaAsset + R2 CDN đã sẵn sàng, chờ tích hợp sinh ảnh AI (roadmap).
 //  - Hoạt động gần đây: agent_runs thật từ /api/overview (store chung).
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,6 +16,7 @@ import {
   Database,
   FlaskConical,
   Languages,
+  Microscope,
   MoonStar,
   PenLine,
   Send,
@@ -72,6 +72,13 @@ const AGENTS: AgentSpec[] = [
     team: "Sản xuất",
     phase: "DRAFT",
     desc: "Viết bản EN theo style guide; khung 1.600–2.200 từ (quick) / 2.400–3.200 (deep) — chuẩn Medium ~7 phút đọc; gắn claim [n] cho từng trích dẫn.",
+  },
+  {
+    icon: Microscope,
+    name: "Enricher",
+    team: "Sản xuất",
+    phase: "ENRICH (thủ công)",
+    desc: "Nghiên cứu bổ sung theo lệnh TB tại Cổng 2: kiểm tra số từ đúng thiết lập · chiều sâu · tính hấp dẫn · nội dung thiếu · ảnh minh hoạ → thu nguồn mới → tự viết lại bài → sinh ảnh → hội đồng chấm lại (BB 29).",
   },
   {
     icon: ShieldCheck,
@@ -154,7 +161,7 @@ const WORKFLOW: { time: string; icon: LucideIcon; title: string; detail: string;
     time: "",
     icon: UserRound,
     title: "Cổng 2 — TB duyệt bài cuối",
-    detail: "Con người đọc TOÀN BÀI + đối chiếu claim→DOI rồi phán quyết",
+    detail: "Con người đọc TOÀN BÀI + đối chiếu claim→DOI rồi phán quyết — có thể bấm Nghiên cứu bổ sung để agent kiểm tra & tự hoàn thiện bài trước",
     human: true,
   },
   {
@@ -184,6 +191,7 @@ const ROLE_LABEL: Record<string, string> = {
   scout: "Scout",
   researcher: "Researcher",
   writer: "Writer",
+  enricher: "Enricher",
   translator: "Translator",
   fact_checker: "Fact-checker",
   r1: "Hội đồng chấm mù",
@@ -201,7 +209,7 @@ export function AgentsScreen() {
   return (
     <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4">
       <p className="text-xs text-muted-foreground">
-        AI 80% · TB 20% — 9 agent thật chạy pipeline, 3 cổng duyệt thuộc con người. Số liệu dưới đây là trạng thái
+        AI 80% · TB 20% — 10 agent thật chạy pipeline, 3 cổng duyệt thuộc con người. Số liệu dưới đây là trạng thái
         thật của hệ thống, không có dữ liệu demo.
       </p>
 
