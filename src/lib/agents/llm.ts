@@ -47,13 +47,28 @@ export type LlmCall = {
 export async function llm({ messages, projectId, jsonMode }: LlmCall): Promise<string> {
   await chargeLlm(projectId ?? null)
   const zai = await brain()
-  const completion = await zai.chat.completions.create({
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    thinking: { type: "disabled" },
-  })
-  const content = completion.choices[0]?.message?.content
-  if (!content || content.trim().length === 0) throw new Error("GLM trả lời rỗng")
-  return content
+  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff lũy tiến 20s/40s/60s,
+  // tối đa 4 lần thử. Chuyển dịch chunk (BB 34.1) làm tăng nhịp gọi — cần chịu nghẽn
+  // thay vì chết cả luồng (cửa sổ rate limit quan sát được ~1-2 phút).
+  let lastErr: unknown = null
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const completion = await zai.chat.completions.create({
+        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        thinking: { type: "disabled" },
+      })
+      const content = completion.choices[0]?.message?.content
+      if (!content || content.trim().length === 0) throw new Error("GLM trả lời rỗng")
+      return content
+    } catch (e) {
+      const msg = (e as Error).message || ""
+      const transient = msg.includes("429") || msg.includes("Too many requests") || msg.toLowerCase().includes("timeout")
+      lastErr = e
+      if (!transient || attempt === 4) throw e
+      await new Promise((r) => setTimeout(r, 20000 * attempt))
+    }
+  }
+  throw lastErr
 }
 
 // Yêu cầu JSON, bọc parse an toàn (SDK không có response_format → prompt + parse khoan dung)

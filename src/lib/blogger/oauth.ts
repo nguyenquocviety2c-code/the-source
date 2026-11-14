@@ -362,6 +362,24 @@ export async function getBloggerPost(opts: {
   return (await res.json()) as { id?: string; url?: string; title?: string; content?: string; labels?: string[]; published?: string }
 }
 
+// Xoá bài live (BB 34.1): DELETE .../posts/{postId} — Blogger API v3 chuyển bài vào
+// thùng rác (trash). Dùng khi đăng lại bài có tiêu đề mới (tiêu đề sai dịch thuật →
+// URL mới sạch) thay vì chỉ vá nội dung.
+export async function deleteBloggerPost(opts: {
+  accessToken: string
+  blogId: string
+  postId: string
+}): Promise<void> {
+  const res = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${opts.blogId}/posts/${opts.postId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${opts.accessToken}` },
+  })
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 250)
+    throw new Error(`Blogger delete post HTTP ${res.status}: ${body}`)
+  }
+}
+
 // Sửa bài live: PATCH .../posts/{postId} — chỉ đổi các trường gửi kèm (title/content/labels).
 // BB 29 — dùng khi bài đối tác ngôn ngữ kia đăng SAU: vá thêm thanh chuyển ngôn ngữ
 // trỏ về bài mới mà không đụng ngày đăng / nhãn còn lại của bài cũ.

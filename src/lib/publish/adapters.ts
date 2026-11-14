@@ -339,7 +339,8 @@ export async function syncLiveBloggerPost(articleId: string): Promise<PublishOut
     articleBodyHtml(article)
   try {
     const accessToken = await refreshAccessToken()
-    await updateBloggerPost({ accessToken, blogId: bloggerBlogId()!, postId: sched.remoteId, content: html })
+    // BB 34.1 — vá cả TIÊU ĐỀ (tiêu đề dịch lại đúng thuật ngữ — URL Blogger giữ nguyên)
+    await updateBloggerPost({ accessToken, blogId: bloggerBlogId()!, postId: sched.remoteId, title: article.title, content: html })
     await logAgentRun({
       agentRole: "publisher",
       action: "sync_blogger_live",

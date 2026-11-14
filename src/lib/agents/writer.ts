@@ -5,7 +5,6 @@
 //        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
 import { llm, logAgentRun, parseJsonLoose } from "./llm"
-import { reembedImagesForVi } from "./illustrator"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
 import { pubYear } from "../utils"
 import type { Outline, RetrievedSource } from "./researcher"
@@ -130,41 +129,196 @@ export async function draftArticle(project: {
 }
 
 // TRANSLATOR — bản dịch VN cho Blogger, canonical trỏ Medium (BB 3.9, 10)
+// BB 34.1 — CHỐNG CỤT BÀI: dịch 1 LẦU CẢ BÀI (~25k ký tự) đụng trần output token của
+// GLM → 6/6 bản VI live bị đứt giữa chừng giữa câu (phát hiện 15/11 trên bài Creative
+// Paradox — TB báo "vấn đề dịch thuật"; kiểm tra ra toàn bộ đều cụt + sai thuật ngữ
+// "AI sinh thách", "mạo chừ", "tác quyền"…). Giải pháp: chia bài theo ranh giới mục
+// (## heading, mục dài cắt tiếp theo đoạn văn), mỗi chunk ≤ ~3.2k ký tự — mỗi lượt
+// gọi GLM nhỏ, không bao giờ đụng trần. Tiêu đề dịch riêng (tittle quyết URL Blogger).
+
+// Thuật ngữ GLM từng dịch sai — vừa vào prompt (chống sai ở nguồn) vừa vá hậu kiểm
+// (fixViTranslation — lớp phòng thủ cuối cùng cho mọi bản dịch trong tương lai).
+export const VI_TERM_RULES: [RegExp, string][] = [
+  [/\bAI sinh thách\b/g, "AI sinh tạo"],
+  [/\bsinh thách\b/g, "sinh tạo"],
+  [/\bmạo chừ\b/gi, "nghịch lý"],
+  [/sự mạo sáng tạo/g, "nghịch lý sáng tạo"],
+  [/\btác quyền\b/g, "quyền tác giả"],
+  [/khuôn khung lý thuyết/g, "khung lý thuyết"],
+  [/khuôn khổ lý thuyết/g, "khung lý thuyết"],
+  [/khuôn lý thuyết/g, "khung lý thuyết"],
+  [/thiên tài độc thân/g, "thiên tài đơn độc"],
+  [/tín dụng sáng tạo/g, "ghi công sáng tạo"],
+  [/hai máy học kép/gi, "học máy kép"],
+  [/bộ điều nhận thức/g, "bộ điều khiển nhận thức"],
+  [/cơ chế biến mù/g, "cơ chế biến dị ngẫu nhiên"],
+  [/chọn lọc giữ lại/g, "duy trì có chọn lọc"],
+]
+
+// Vá hậu kiểm bản dịch VI theo bản đồ thuật ngữ (idempotent, chỉ chạy trên output VI)
+export function fixViTranslation(md: string): { contentMd: string; fixed: number } {
+  let out = md
+  let fixed = 0
+  for (const [re, to] of VI_TERM_RULES) {
+    out = out.replace(re, () => {
+      fixed++
+      return to
+    })
+  }
+  return { contentMd: out, fixed }
+}
+
+// Chia thân bài thành chunks theo ranh giới mục; mục dài quá thì cắt tiếp theo
+// đoạn văn (\n\n). Chunk ĐẦU của mục mang heading, các chunk sau KHÔNG lặp lại
+// heading (chống heading nhân đôi khi ghép). Bảng markdown nằm trọn trong 1
+// "đoạn" nên không bao giờ bị cắt giữa hàng.
+function splitBodyIntoChunks(md: string, maxChars = 3200): string[] {
+  const chunks: string[] = []
+  for (const section of md.split(/(?=^##\s)/m)) {
+    if (!section.trim()) continue
+    if (section.length <= maxChars) {
+      chunks.push(section)
+      continue
+    }
+    const headingMatch = section.match(/^##\s+[^\n]*\n?/)
+    const heading = headingMatch ? headingMatch[0] : ""
+    const rest = heading ? section.slice(heading.length) : section
+    let cur = heading // chunk đầu của mục luôn mang heading
+    let started = false // cur đã có nội dung (ngoài heading) chưa
+    for (const para of rest.split(/\n\n+/)) {
+      if (!para.trim()) continue
+      if (!started) {
+        cur = cur + (heading ? "\n\n" : "") + para
+        started = true
+      } else if (cur.length + para.length + 2 > maxChars) {
+        chunks.push(cur)
+        cur = para // chunk sau KHÔNG lặp heading — chống heading nhân đôi
+      } else {
+        cur += "\n\n" + para
+      }
+    }
+    if (cur.trim()) chunks.push(cur)
+  }
+  return chunks
+}
+
+const VI_GLOSSARY =
+  "THUẬT NGỮ CHUẨN (BẮT BUỘC): generative AI = AI sinh tạo · paradox = nghịch lý · agentic AI = AI tác nhân · " +
+  "authorship = quyền tác giả · credit (ghi nhận đóng góp) = ghi công · framework = khung · lone genius = thiên tài đơn độc · " +
+  "double machine learning = học máy kép · blind variation = biến dị ngẫu nhiên · selective retention = duy trì có chọn lọc · " +
+  "audit = kiểm toán · sensitivity analysis = phân tích độ nhạy cảm. TUYỆT ĐỐI không bịa từ Hán Việt không tồn tại (như 'mạo chừ', 'sinh thách')."
+
+const VI_IMG_CAPTION_RE = /^\*(Illustration:|Minh ho[ạa]|Minh hoa|Hình minh ho[ạa])/i
+
+// BB 34.1 — TÁI ĐỊNH VỊ ẢNH deterministic cho bản VI: LLM dịch có thể làm rơi,
+// làm trùng hoặc dời vị trí dòng ảnh. reembedImagesForVi cũ chỉ chèn ảnh THIẾU
+// theo vị trí tỷ lệ (ảnh 1/1 → chèn CUỐI bài — sai vị trí cover) và không xử lý
+// ảnh TRÙNG. Hàm này: (1) xoá mọi dòng ảnh + caption liền kề khỏi bản VI,
+// (2) chèn lại đúng N ảnh (theo thứ tự bản EN) vào vị trí block tỷ lệ đúng —
+// ảnh thứ 0 (cover) luôn chèn ngay đầu thân bài.
+export function repositionViImages(enMd: string, viMd: string): { contentMd: string; images: number } {
+  const enImgLines = enMd
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => /^!\[[^\]]*\]\(\/images\/articles\/[^)\s]+\)\s*$/.test(l))
+  if (enImgLines.length === 0) return { contentMd: viMd, images: 0 }
+  // (1) dọn sạch: bỏ mọi dòng ảnh + caption liền kề (bất kể vị trí/số lần xuất hiện)
+  const lines = viMd.split("\n")
+  const kept: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (/^!\[[^\]]*\]\(\/images\/articles\/[^)\s]+\)\s*$/.test(lines[i].trim())) {
+      const next = lines[i + 1]
+      if (next && VI_IMG_CAPTION_RE.test(next.trim())) i++
+      continue
+    }
+    if (VI_IMG_CAPTION_RE.test(lines[i].trim())) continue // caption mồ côi (ảnh đã bị bỏ)
+    kept.push(lines[i])
+  }
+  // (2) chèn lại đúng thứ tự EN: ảnh k/N → sau block round(k/N × (M−1)); k=0 → block 0
+  const blocks = kept.join("\n").split(/\n{2,}/).filter((b) => b.trim().length > 0)
+  const caption = "*Minh hoạ: AI tạo cho The Source*"
+  for (let k = 0; k < enImgLines.length; k++) {
+    const at = k === 0 ? 0 : Math.min(blocks.length, Math.round((k / enImgLines.length) * (blocks.length - 1)))
+    blocks.splice(at, 0, `${enImgLines[k]}\n${caption}`)
+  }
+  return { contentMd: blocks.join("\n\n"), images: enImgLines.length }
+}
+
+const VI_CHUNK_PROMPT =
+  "Bạn là TRANSLATOR của The Source (ấn phẩm nghiên cứu ML × Khoa học xã hội). Dịch ĐOẠN bài nghiên cứu EN → tiếng Việt tự nhiên, mạch lạc, đúng thuật ngữ chuyên ngành (kèm chữ gốc trong ngoặc lần đầu nếu cần). QUY TẮC BẮT BUỘC:\n" +
+  "1. GIỮ NGUYÊN số hiệu trích dẫn [n], mọi link, mọi dòng markdown (# heading, bảng, danh sách, **bold**, *italic*).\n" +
+  "2. GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
+  "3. " + VI_GLOSSARY + "\n" +
+  "4. Mục 'References' đổi tiêu đề thành 'Nguồn tham khảo' nhưng GIỮ NGUYÊN từng mục nguồn tiếng Anh (không dịch tên bài báo/tác giả); các mục 'AI Disclosure' → 'Tuyên bố AI', 'Research Appendix' → 'Phụ lục nghiên cứu' (dịch nội dung bên trong).\n" +
+  "5. Đây là 1 đoạn GIỮA bài — dịch LIÊN TỤC, TRỌN VẸN: không tóm tắt, không lược bớt câu nào, không thêm lời mở/ kết. Output CHỈ chứa bản dịch của đoạn, không bọc markdown code fence."
+
 export async function translateArticle(input: {
   projectId: string
   title: string
   contentMd: string
   canonicalUrl: string | null
 }): Promise<{ title: string; contentMd: string }> {
-  const raw = await llm({
+  // 0) tách dòng tiêu đề # … khỏi thân bài (tiêu đề dịch riêng — quyết định URL Blogger)
+  const bodyMd = input.contentMd.replace(/^#\s+.+\n?/, "")
+  // 1) TIÊU ĐỀ — gọi riêng, yêu cầu VIẾT HOA TOÀN BỘ theo quy ước tiêu đề VI của The Source
+  const titleRaw = await llm({
     projectId: input.projectId,
     messages: [
       {
         role: "assistant",
         content:
-          "Bạn là TRANSLATOR của The Source. Dịch bài nghiên cứu EN → tiếng Việt tự nhiên, giữ thuật ngữ chuyên ngành kèm chữ gốc trong ngoặc khi cần, GIỮ NGUYÊN số hiệu trích dẫn [n], giữ link DOI. Giữ markdown. " +
-          // UI-ILL · BB 28: ảnh minh hoạ đã nhúng trong bản EN — dịch không được làm rơi
-          "GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí trong bài. " +
-          "Bắt đầu output bằng dòng: [title] TIÊU ĐỀ VIỆT /title] rồi đến thân bài.",
+          "Bạn là TRANSLATOR của The Source. Dịch tiêu đề bài nghiên cứu sau sang tiếng Việt tự nhiên, CHÍNH XÁC THUẬT NGỮ, VIẾT HOA TOÀN BỘ (quy ước tiêu đề VI của ấn phẩm). " +
+          VI_GLOSSARY +
+          " Chỉ trả về DUY NHẤT tiêu đề đã dịch, không giải thích, không dấu ngoặc kép.",
       },
-      {
-        role: "user",
-        content: `Tiêu đề gốc: ${input.title}\n\n${input.contentMd}`,
-      },
+      { role: "user", content: input.title },
     ],
   })
-  let title = input.title
-  let body = raw
-  const m = raw.match(/\[title\]([\s\S]*?)\/title\]/)
-  if (m) {
-    title = m[1].trim()
-    body = raw.slice(m.index! + m[0].length).trim()
+  const title = titleRaw.trim().replace(/^["“']|["”']$/g, "")
+  // 2) THÂN BÀI — dịch từng chunk (chống đụng trần output token — BB 34.1)
+  const chunks = splitBodyIntoChunks(bodyMd)
+  const parts: string[] = []
+  for (const chunk of chunks) {
+    const out = await llm({
+      projectId: input.projectId,
+      messages: [
+        { role: "assistant", content: VI_CHUNK_PROMPT },
+        { role: "user", content: chunk },
+      ],
+    })
+    let t = out.trim()
+    // GLM hay bọc code fence dù đã cấm — lột sạch
+    t = t.replace(/^```(?:markdown|md|text)?\s*\n?/i, "").replace(/\n?```\s*$/, "")
+    parts.push(t)
   }
-  // UI-ILL · BB 28 — safety-net: LLM vẫn làm rơi dòng ảnh nào đó thì chèn lại
-  // chính xác theo vị trí tỷ lệ (không tin tưởng tuyệt đối output LLM)
-  const re = reembedImagesForVi(input.contentMd, body)
+  let body = parts.join("\n\n")
+  // 3) vá thuật ngữ hậu kiểm (lớp phòng thủ cuối cùng)
+  body = fixViTranslation(body).contentMd
+  // 4) BB 34.1 — tái định vị ảnh deterministic: dọn mọi dòng ảnh/trùng/caption
+  //    mồ côi rồi chèn lại đúng N ảnh đúng vị trí (cover luôn đầu thân bài)
+  const re = repositionViImages(input.contentMd, body)
   body = re.contentMd
+  // 5) QA cơ khí: đủ số mục heading như bản EN + bản dịch không ngắn bất thường —
+  //    thiếu là ném lỗi chứ KHÔNG đăng bản cụt (bài học 6/6 bản VI cụt ngày 14/11)
+  const enHeadings = (bodyMd.match(/^##\s/gm) || []).length
+  const viHeadings = (body.match(/^##\s/gm) || []).length
+  if (enHeadings > 0 && viHeadings !== enHeadings) {
+    const enList = (bodyMd.match(/^##\s+.+$/gm) || []).map((h) => h.replace(/^##\s+/, "").slice(0, 40))
+    const viList = (body.match(/^##\s+.+$/gm) || []).map((h) => h.replace(/^##\s+/, "").slice(0, 40))
+    throw new Error(
+      `Translator thiếu mục: EN có ${enHeadings} heading nhưng bản dịch chỉ ${viHeadings}. EN: ${enList.join(" | ")} — VI: ${viList.join(" | ")}`,
+    )
+  }
+  if (body.length < bodyMd.length * 0.5) {
+    throw new Error(`Bản dịch ngắn bất thường: VI ${body.length} ký tự < 50% EN ${bodyMd.length} — nghi bị cụt`)
+  }
   // Blogger canonical: <link rel="canonical"> trỏ URL Medium trong phần đầu bài dịch (BB 23.2)
   const canonical = input.canonicalUrl ? `<!-- canonical: ${input.canonicalUrl} -->\n<link rel="canonical" href="${input.canonicalUrl}"/>\n` : ""
-  return { title, contentMd: canonical + body }
+  await logAgentRun({
+    agentRole: "translator",
+    action: "translate_en_vi",
+    projectId: input.projectId,
+    resultSummary: `Dịch xong "${input.title.slice(0, 70)}" — ${chunks.length} chunk, VI ${body.length} ký tự vs EN ${bodyMd.length}, đủ ${viHeadings}/${enHeadings} mục`,
+  })
+  return { title, contentMd: canonical + "# " + title + "\n\n" + body }
 }
