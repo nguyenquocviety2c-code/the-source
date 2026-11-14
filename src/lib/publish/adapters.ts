@@ -310,3 +310,50 @@ export async function isLiveReady(): Promise<{ medium: boolean; blogger: boolean
     blogger: hasOAuthClient() && !!googleRefreshToken() && !!bloggerBlogId() && !config.publishDryRun,
   }
 }
+
+// ── BB 34 — SYNC LIVE: vá nội dung bài ĐÃ đăng Blogger ────────────────────
+// Hoàn cảnh: GLM thỉnh thoảng trượt ngôn ngữ (vd chữ Hán lọt vào bài EN/VI) —
+// phát hiện SAU khi bài đã live. Hàm dựng lại HTML y hệt lúc đăng (canonical
+// nếu có + langbar + body từ contentMd hiện tại trong DB) rồi update đè post
+// Blogger theo remoteId đã lưu trong PublishSchedule.
+export async function syncLiveBloggerPost(articleId: string): Promise<PublishOutcome> {
+  const article = await db.article.findUnique({
+    where: { id: articleId },
+    include: { project: true },
+  })
+  if (!article) throw new Error("Không tìm thấy bài")
+  const platform: "blogger" = "blogger"
+  const sched = await db.publishSchedule.findFirst({
+    where: { articleId, platform: "blogger", remoteId: { not: null } },
+    orderBy: { publishedAt: "desc" },
+  })
+  if (!sched?.remoteId) {
+    return { platform, dryRun: false, ok: false, detail: "Bài chưa từng đăng live (không có remoteId) — dùng publishToBlogger" }
+  }
+  const rootArticleId = article.lang === "vi" ? article.parentArticleId! : article.id
+  const mediumCanonical = await liveMediumCanonical(rootArticleId)
+  const counterpart = await bloggerCounterpart(article)
+  const html =
+    (mediumCanonical && article.lang === "en" ? `<link rel="canonical" href="${mediumCanonical}"/>\n\n` : "") +
+    langbarHtml(article.lang, counterpart?.url ?? null) +
+    articleBodyHtml(article)
+  try {
+    const accessToken = await refreshAccessToken()
+    await updateBloggerPost({ accessToken, blogId: bloggerBlogId()!, postId: sched.remoteId, content: html })
+    await logAgentRun({
+      agentRole: "publisher",
+      action: "sync_blogger_live",
+      projectId: article.projectId,
+      resultSummary: `Đã vá bài live Blogger (${article.lang === "en" ? "EN" : "VI"}): ${article.title.slice(0, 80)}`,
+    })
+    return {
+      platform,
+      dryRun: false,
+      ok: true,
+      remoteId: sched.remoteId,
+      detail: `Đã vá bài live Blogger (${article.lang === "en" ? "EN" : "VI"}): ${article.title.slice(0, 80)}`,
+    }
+  } catch (e) {
+    return { platform, dryRun: false, ok: false, detail: `Blogger lỗi khi vá: ${(e as Error).message.slice(0, 200)}` }
+  }
+}
