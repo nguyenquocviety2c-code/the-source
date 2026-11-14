@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, apiPost } from "@/lib/api-client"
 import { useAppStore } from "@/lib/store"
+import { useEnrichMonitor } from "@/lib/enrich-monitor"
 import { useToast } from "@/hooks/use-toast"
 import { DomainBadge, LangBadge, ScoreBadge, StatusBadge, TierBadge } from "@/components/app/badges"
 import { CATEGORY_LABELS, type CategoryKey } from "@/lib/labels"
@@ -32,6 +33,11 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -43,6 +49,8 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Circle,
   ClipboardCheck,
   ExternalLink,
@@ -143,6 +151,19 @@ export function QueueScreen() {
   useEffect(() => {
     void loadGates()
   }, [loadGates, activeTab])
+
+  // BB 33 — pill tiến độ enrich chạy nền bấm "Xem" → mở lại dialog đúng bài.
+  // Chờ gates có dữ liệu (bài phải nằm trong danh sách Cổng 2) rồi mới mở.
+  const enrichOpenRequest = useEnrichMonitor((s) => s.openRequest)
+  const enrichClearOpenRequest = useEnrichMonitor((s) => s.clearOpenRequest)
+  useEffect(() => {
+    if (!enrichOpenRequest || !gates) return
+    // enrich chỉ chạy cho bài chờ duyệt tại Cổng 2 (pending_gate2)
+    const card = gates.gate2.find((a) => a.articleId === enrichOpenRequest.articleId)
+    if (!card) return
+    setEnrichArticle(card)
+    enrichClearOpenRequest()
+  }, [enrichOpenRequest, gates, enrichClearOpenRequest])
 
   // Gọi LLM dịch bài sang VI (có thể mất 30–120s) — trạng thái lưu vào viEntries
   // để pane phải hiện spinner / lỗi + nút Thử lại; xong thì cache theo articleId.
@@ -1005,59 +1026,83 @@ function ReviewSummaryStrip({ article }: { article: ArticleCard }) {
 // Claim → DOI: mỗi claim 1 khối dọc — hết cảnh chữ cột này đè cột kia (BB 25.3)
 // FIX BB 29: 1 nguồn có thể đỡ NHIỀU claim (rewrite xuất nhiều claim cùng [n]) →
 // key ghép citationNo + index, hết cảnh báo React duplicate key.
+// BB 32 (làm lại 15/11 — mất trong reset): THU GỌN mặc định, TB chủ động bấm mới
+// mở — thẻ Cổng 2 gọn gàng, danh sách dài không chiếm chỗ.
 function ClaimsList({ claims }: { claims: ClaimCard[] }) {
+  const [open, setOpen] = useState(false)
+  const retractedCount = claims.filter((c) => c.retracted).length
   return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Đối chiếu claim → nguồn ({claims.length})
-      </h3>
-      <ul className="space-y-2">
-        {claims.map((c, i) => (
-          <li
-            key={`${c.citationNo}-${i}`}
-            className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}
-          >
-            <div className="flex items-start gap-2.5">
-              <Badge variant="outline" className="shrink-0 bg-card tabular-nums text-muted-foreground">
-                [{c.citationNo}]
-              </Badge>
-              <p className="min-w-0 flex-1 text-sm leading-relaxed">{c.claimText ?? "—"}</p>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-9 text-xs text-muted-foreground">
-              <span className="min-w-0 max-w-full basis-full truncate font-medium text-foreground/80 sm:basis-auto sm:max-w-72" title={c.sourceTitle}>
-                {c.sourceTitle}
-              </span>
-              {c.venue && (
-                <span className="shrink-0">
-                  {c.venue}
-                  {c.pubYear != null ? ` · ${c.pubYear}` : ""}
-                </span>
-              )}
-              {c.trustScore != null && <span className="shrink-0 tabular-nums">độ tin cậy {c.trustScore}</span>}
-              {c.retracted && (
-                <Badge variant="destructive" className="shrink-0">
-                  RÚT HỒI
+    <Collapsible open={open} onOpenChange={setOpen} className="space-y-2">
+      <CollapsibleTrigger
+        className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-paper px-3 py-2 text-left transition-colors hover:bg-accent/60"
+        aria-label={`${open ? "Thu gọn" : "Mở"} danh sách đối chiếu claim → nguồn (${claims.length} claim)`}
+      >
+        {open ? (
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        ) : (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        )}
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Đối chiếu claim → nguồn ({claims.length})
+        </span>
+        {retractedCount > 0 && (
+          <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">
+            {retractedCount} rút hồi
+          </Badge>
+        )}
+        <span className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground">
+          {open ? "thu gọn" : "bấm để xem chi tiết"}
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="space-y-2">
+          {claims.map((c, i) => (
+            <li
+              key={`${c.citationNo}-${i}`}
+              className={cn("rounded-lg border bg-paper p-3", c.retracted && "border-destructive/50 bg-destructive/5")}
+            >
+              <div className="flex items-start gap-2.5">
+                <Badge variant="outline" className="shrink-0 bg-card tabular-nums text-muted-foreground">
+                  [{c.citationNo}]
                 </Badge>
-              )}
-              {c.doiUrl ? (
-                <a
-                  href={c.doiUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 font-medium text-primary transition-opacity hover:opacity-80 hover:underline"
-                  aria-label={`Mở DOI của trích dẫn ${c.citationNo}`}
-                >
-                  <ExternalLink className="size-3" aria-hidden />
-                  doi.org
-                </a>
-              ) : (
-                <span className="shrink-0">—</span>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+                <p className="min-w-0 flex-1 text-sm leading-relaxed">{c.claimText ?? "—"}</p>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-9 text-xs text-muted-foreground">
+                <span className="min-w-0 max-w-full basis-full truncate font-medium text-foreground/80 sm:basis-auto sm:max-w-72" title={c.sourceTitle}>
+                  {c.sourceTitle}
+                </span>
+                {c.venue && (
+                  <span className="shrink-0">
+                    {c.venue}
+                    {c.pubYear != null ? ` · ${c.pubYear}` : ""}
+                  </span>
+                )}
+                {c.trustScore != null && <span className="shrink-0 tabular-nums">độ tin cậy {c.trustScore}</span>}
+                {c.retracted && (
+                  <Badge variant="destructive" className="shrink-0">
+                    RÚT HỒI
+                  </Badge>
+                )}
+                {c.doiUrl ? (
+                  <a
+                    href={c.doiUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 font-medium text-primary transition-opacity hover:opacity-80 hover:underline"
+                    aria-label={`Mở DOI của trích dẫn ${c.citationNo}`}
+                  >
+                    <ExternalLink className="size-3" aria-hidden />
+                    doi.org
+                  </a>
+                ) : (
+                  <span className="shrink-0">—</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

@@ -11,6 +11,7 @@ import { ProjectsScreen } from "@/components/screens/projects-screen"
 import { ScheduleScreen } from "@/components/screens/schedule-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
 import { AgentsScreen } from "@/components/screens/agents-screen"
+import { EnrichBackgroundMonitor } from "@/components/app/enrich-monitor"
 import { Button } from "@/components/ui/button"
 import {
   LayoutDashboard,
@@ -282,6 +283,9 @@ export default function Home() {
               <div className="shrink-0 sm:text-right">AI 80% · TB 20% · Trích dẫn kiểm DOI · Disclosure AI mỗi bài</div>
             </div>
           </footer>
+          {/* BB 33 — pill tiến độ “Nghiên cứu bổ sung” chạy nền: nổi góc phải,
+              sống qua mọi tab, F5 tự bám lại; bấm Xem → quay về tab Hàng chờ */}
+          <EnrichBackgroundMonitor onOpenQueue={() => setTab("queue")} />
         </div>
     </div>
   )

@@ -6,9 +6,12 @@
 //                  LLM: chiều sâu + sức hút + nội dung thiếu)
 //   2. COLLECT   — thu thập nguồn BỔ SUNG từ GraphRAG 2 tầng (nguồn mới nhập từ
 //                  lần viết trước, trust ≥ 0.5, chưa từng được trích trong bài)
-//   3. REWRITE   — viết lại bài HOÀN THIỆN: giữ cấu trúc + trích dẫn cũ đúng số
-//                  hiệu, bổ sung phân tích/nội dung thiếu bằng nguồn mới đánh số
-//                  tiếp — KHÔNG viết từ đầu, KHÔNG bịa nguồn
+//   3. REWRITE   — viết lại bài HOÀN THIỆN: giữ cấu trúc + trích dẫn cũ HỢP LỆ đúng
+//                  số hiệu, LOẠI trích dẫn cũ DOI chết/rút hồi (BB 33 — factcheck
+//                  cơ khí TRƯỚC khi viết: nguồn chết không đưa vào danh sách,
+//                  claim từng dựa vào nó phải thay bằng nguồn mới), bổ sung phân
+//                  tích/nội dung thiếu bằng nguồn mới đánh số tiếp — KHÔNG viết từ
+//                  đầu, KHÔNG bịa nguồn
 //   4. ILLUSTRATE— sinh ảnh minh hoạ nếu bài chưa có ảnh (best-effort, BB 28)
 //   5. VERIFY    — fact-check cơ khí + hội đồng chấm mù chấm LẠI bản mới
 //                    (xoá điểm cũ — thẻ Cổng 2 luôn hiển thị đúng bản đang duyệt)
@@ -24,7 +27,7 @@ import { db } from "../db"
 import type { Article, Project } from "@prisma/client"
 import { makeRunner, type StepRunner } from "../pipeline/machine"
 import { collectSources, type RetrievedSource } from "./researcher"
-import { factCheckArticle } from "./factcheck"
+import { factCheckArticle, type FactCheckResult } from "./factcheck"
 import { illustrateArticle } from "./illustrator"
 import { editorialReview } from "./reviewers"
 import { llm, llmJson, logAgentRun, parseJsonLoose } from "./llm"
@@ -32,6 +35,7 @@ import { checkLength, hasVietnamese, LENGTH_TOLERANCE, tierGuideText } from "../
 import { effectiveWriterSettings, sectionAngles } from "../article-settings"
 import { embedOne, serializeEmbed } from "../embed"
 import { pubYear } from "../utils"
+import { lexicalRetrieveSources } from "../lexical"
 import { countWords } from "./writer"
 import { uuidv4 } from "../ids"
 import type { EnrichAuditDTO, EnrichEditDTO, EnrichReportDTO } from "../types"
@@ -88,7 +92,26 @@ export async function runEnrich(jobId: string, articleId: string): Promise<void>
     const audited = await runner.runStep("enrich:audit", key("audit"), () => auditArticle(article, project, eff))
     if (!audited.result) throw new Error(`audit skip: ${audited.skipReason}`)
     const audit = audited.result as unknown as EnrichAuditDTO
+
+    // BB 33 — KIỂM CƠ KHÍ TRÍCH DẪN TRƯỚC cổng needsRewrite: mất ánh xạ claim↔nguồn,
+    // DOI chết, claim gán nhầm nguồn (cosine yếu) là lỗi BẮT BUỘC phải viết lại kể
+    // cả khi bài đẹp mọi tiêu chí khác (đó là căn nguyên 4/5 bài rớt hội đồng).
+    let preFc: FactCheckResult | null = null
+    let citationProblems = 0
+    try {
+      preFc = await factCheckArticle(articleId)
+      citationProblems = preFc.noCitations ? 1 : preFc.failed + preFc.warned
+    } catch {
+      preFc = null // mạng lỗi — coi như không có dữ liệu, giữ hành vi cũ
+    }
+    if (citationProblems > 0 && !audit.needsRewrite) {
+      audit.needsRewrite = true
+      audit.reasons = [...audit.reasons, `trích dẫn có ${citationProblems} vấn đề cơ khí (mất ánh xạ / DOI chết / claim gán nhầm nguồn)`]
+    }
     const plan = buildPlan(audit)
+    if (citationProblems > 0) {
+      plan.push(`Đối chiếu lại trích dẫn: ${citationProblems} vấn đề cơ khí — gán lại claim cho đúng nguồn, loại nguồn chết`)
+    }
 
     let edit: EnrichEditDTO | null = null
     let illustration: EnrichReportDTO["illustration"] = null
@@ -111,10 +134,13 @@ export async function runEnrich(jobId: string, articleId: string): Promise<void>
 
       await runner.setProgress(`enrich ${project.code}: viết lại bài…`)
       const rewritten = await runner.runStep("enrich:rewrite", key("rewrite"), () =>
-        rewriteArticle(article, fresh, audit, eff, project),
+        rewriteArticle(article, fresh, audit, eff, project, preFc),
       )
       if (!rewritten.result) throw new Error(`rewrite skip: ${rewritten.skipReason}`)
       edit = rewritten.result as unknown as EnrichEditDTO
+      if (edit.claimsSalvaged) {
+        warnings.push("GLM quên khối claims JSON — đã dựng lại đối chiếu CƠ KHÍ từ marker [n] trong bài (mỗi số hiệu 1 dòng).")
+      }
       if (edit.aborted) {
         aborted = edit.aborted
       } else if (edit.rewritten) {
@@ -153,16 +179,21 @@ export async function runEnrich(jobId: string, articleId: string): Promise<void>
     }
 
     // 5) VERIFY — fact-check cơ khí + hội đồng chấm mù chấm LẠI bản mới
+    // BB 33 — truyền KẾT QUẢ CƠ KHÍ cho hội đồng: reviewer thấy đúng trạng thái sống/
+    // chết DOI (doi.org) thay vì đoán từ trí nhớ — hết cảnh R1 gán "DOI không tồn
+    // tại" cho nguồn 2025–2026 ngoài knowledge cutoff của model.
+    let fcFull: FactCheckResult | null = null
     if (!aborted && edit?.rewritten) {
       await runner.setProgress(`enrich ${project.code}: kiểm chứng trích dẫn…`)
       const fc = await softStep(runner, "enrich:factcheck", key("factcheck"), async () => {
         const r = await factCheckArticle(articleId)
-        return { failed: r.failed, warned: r.warned, clean: r.clean } as Record<string, unknown>
+        return { failed: r.failed, warned: r.warned, clean: r.clean, checks: r.checks } as Record<string, unknown>
       })
       if (fc && typeof fc.error === "string") {
         warnings.push(`Kiểm chứng trích dẫn lỗi: ${fc.error}`)
       } else if (fc) {
         factcheck = fc as unknown as NonNullable<EnrichReportDTO["factcheck"]>
+        fcFull = fc as unknown as FactCheckResult
         if (factcheck.failed > 0) {
           warnings.push(`Kiểm chứng còn ${factcheck.failed} trích dẫn LỖI — xem đối chiếu claim→DOI trên thẻ bài trước khi duyệt.`)
         }
@@ -170,7 +201,7 @@ export async function runEnrich(jobId: string, articleId: string): Promise<void>
 
       await runner.setProgress(`enrich ${project.code}: hội đồng chấm lại…`)
       const rv = await softStep(runner, "enrich:review", key("review"), async () => {
-        const r = await editorialReview(articleId)
+        const r = await editorialReview(articleId, fcFull ?? undefined)
         return {
           avg: r.avg,
           pass: r.pass,
@@ -373,10 +404,43 @@ async function collectFreshSources(
 ): Promise<Record<string, unknown>> {
   const questions =
     eff.questions.length > 0 ? eff.questions.map((q) => ({ q, type: "tb" })) : (project.researchQuestions as { q: string }[])
-  const all = await collectSources({ ...project, researchQuestions: questions })
-  const links = await db.articleSource.findMany({ where: { articleId }, select: { sourceId: true } })
+  const links = await db.articleSource.findMany({ where: { articleId }, select: { sourceId: true, source: { select: { title: true } } } })
   const existing = new Set(links.map((l) => l.sourceId))
-  const fresh = all.filter((s) => !existing.has(s.sourceId)).slice(0, 6)
+
+  // BB 33 — TẦNG TỪ VỰNG: GraphRAG vector đang chạy trên embed local-hash
+  // (chưa có NIM) → cosine gần như nhiễu, câu "banking labor" không lục ra
+  // nguồn "labor market dynamics". Bổ sung truy vấn từ vựng (BM25-lite) dùng
+  // góc khai thác EN + tiêu đề bài (đều tiếng Anh, khớp kho EN) rồi GỘP +
+  // sắp lại theo điểm lexical — rewrite nhận danh mục nguồn đúng đề tài.
+  const article = await db.article.findUnique({ where: { id: articleId }, select: { title: true, summary: true } })
+  const lexQueries = [
+    ...(article?.title ?? ""),
+    ...eff.angles, // góc khai thác TB đặt — tiếng Anh
+    ...(article?.summary ?? ""),
+  ].filter((q) => q.trim().length > 0)
+  const lex = await lexicalRetrieveSources(lexQueries, 8, { excludeIds: existing })
+
+  const graph = await collectSources({ ...project, researchQuestions: questions })
+
+  // gộp: nguồn lexical đứng trước (đúng đề tài), phần graph còn lại giữ sau
+  const merged = new Map<string, RetrievedSource>()
+  for (const h of lex) {
+    merged.set(h.sourceId, {
+      sourceId: h.sourceId,
+      nodeId: "", // nguồn lục thẳng từ bảng Source — không qua node đồ thị
+      title: h.title,
+      doi: h.doi,
+      venue: h.venue,
+      pubDate: h.pubDate,
+      abstract: h.abstract,
+      trust: h.trust,
+      score: h.score,
+    })
+  }
+  for (const s of graph) {
+    if (!merged.has(s.sourceId)) merged.set(s.sourceId, s)
+  }
+  const fresh = [...merged.values()].filter((s) => !existing.has(s.sourceId)).slice(0, 6)
   return { sources: fresh as unknown as Record<string, unknown>[] }
 }
 
@@ -397,14 +461,27 @@ type RewriteClaim = { citationNo: number; claimText: string; roleInArg?: string 
 
 function normalizeClaimList(list: unknown): RewriteClaim[] {
   if (!Array.isArray(list)) return []
-  return list
-    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
-    .filter((c) => typeof c.citationNo === "number" && typeof c.claimText === "string" && (c.claimText as string).trim().length > 0)
-    .map((c) => ({
-      citationNo: c.citationNo as number,
-      claimText: (c.claimText as string).slice(0, 500),
-      roleInArg: typeof c.roleInArg === "string" ? (c.roleInArg as string).slice(0, 200) : undefined,
-    }))
+  const out: RewriteClaim[] = []
+  for (const c of list) {
+    if (!c || typeof c !== "object") continue
+    const o = c as Record<string, unknown>
+    // BB 33 — GLM thỉnh thoảng trả citationNo dạng CHUỖI ("3") → trước đây bị
+    // lọc mất trắng → nguyên lượt rewrite đổ vỡ "không xuất JSON claims".
+    const no =
+      typeof o.citationNo === "number"
+        ? o.citationNo
+        : typeof o.citationNo === "string" && /^\d+$/.test(o.citationNo.trim())
+          ? Number(o.citationNo.trim())
+          : null
+    const text = typeof o.claimText === "string" ? o.claimText : ""
+    if (no == null || text.trim().length === 0) continue
+    out.push({
+      citationNo: no,
+      claimText: text.slice(0, 500),
+      roleInArg: typeof o.roleInArg === "string" ? o.roleInArg.slice(0, 200) : undefined,
+    })
+  }
+  return out
 }
 
 function tryParseClaimsBlock(block: string): RewriteClaim[] {
@@ -459,6 +536,7 @@ async function rewriteArticle(
   audit: EnrichAuditDTO,
   eff: ReturnType<typeof effectiveWriterSettings>,
   project: Project,
+  preFc?: FactCheckResult | null,
 ): Promise<Record<string, unknown>> {
   // Bài còn đang ở Cổng 2 không? (TB có thể đã phán quyết trong lúc agent chạy)
   const cur = await db.article.findUnique({ where: { id: article.id }, select: { status: true } })
@@ -473,6 +551,7 @@ async function rewriteArticle(
       lengthVerdict: audit.lengthVerdict,
       newCitations: 0,
       claimsMapped: 0,
+      droppedCitations: 0,
       sectionsAdded: [],
       titleChanged: false,
       viLeak: false,
@@ -481,16 +560,57 @@ async function rewriteArticle(
     return out as unknown as Record<string, unknown>
   }
 
-  // Ghép danh sách nguồn: CŨ giữ đúng số hiệu [n] · MỚI đánh số tiếp từ max+1
+  // Ghép danh sách nguồn: CŨ hợp lệ giữ đúng số hiệu [n] · MỚI đánh số tiếp từ max+1
+  // BB 33 — FACTCHECK CƠ KHÍ TRƯỚC KHI VIẾT: trích dẫn cũ DOI chết / nguồn rút hồi
+  // bị LOẠI khỏi danh sách (điểm liệt theo chuẩn hội đồng). LLM được chỉ rõ phải
+  // thay claim từng dựa vào nguồn chết bằng nguồn mới tương đồng — hết cảnh lượt
+  // enrich nào cũng "giữ nguyên trích dẫn cũ" nên DOI bịa sống mãi mãi.
   const links = await db.articleSource.findMany({
     where: { articleId: article.id },
     include: { source: true },
     orderBy: { citationNo: "asc" },
   })
+  let droppedCitations = 0
+  const badFindings: string[] = []
+  let deadNos = new Set<number>()
+  let pre: FactCheckResult | null = preFc ?? null
+  try {
+    if (!pre) pre = await factCheckArticle(article.id)
+    const dead = pre.checks.filter((c) => c.status === "fail")
+    const weak = pre.checks.filter((c) => c.status === "warn")
+    deadNos = new Set(dead.map((c) => c.citationNo))
+    if (pre.noCitations) {
+      // BB 33 — bài MẤT ánh xạ trích dẫn (0 claim↔nguồn: lượt enrich cũ dở dang
+      // dừng giữa deleteMany→create) → đánh số lại toàn bộ từ danh mục nguồn mới
+      badFindings.push(
+        "ÁNH XẠ TRÍCH DẪN BỊ MẤT HOÀN TOÀN (cơ sở dữ liệu: 0 claim khớp nguồn — lượt chạy cũ dở dang). " +
+          "Đánh số lại TOÀN BỘ trích dẫn của bài theo danh mục nguồn dưới đây (bắt đầu [1]); mọi claim trong bài PHẢI khớp một nguồn thật trong danh mục — KHÔNG giữ số hiệu cũ, KHÔNG bịa số hiệu không có trong danh mục.",
+      )
+    }
+    if (dead.length > 0) {
+      badFindings.push(
+        `CÁC NGUỒN CŨ BỊ LOẠI (kiểm cơ khí doi.org: DOI chết / nguồn rút hồi — điểm liệt, KHÔNG được trích tiếp):\n${dead
+          .map((c) => `- [${c.citationNo}] ${c.sourceTitle.slice(0, 90)}${c.note ? ` — ${c.note}` : ""}`)
+          .join("\n")}\n→ Mọi claim từng dựa vào các số hiệu này PHẢI thay bằng nguồn mới tương đồng trong danh mục (đã đánh số sẵn) hoặc BỎ HẲN claim nếu không có nguồn thật. KHÔNG dùng lại số hiệu đã loại; References không chứa nguồn đã loại.`,
+      )
+      droppedCitations = dead.length
+    }
+    if (weak.length > 0) {
+      badFindings.push(
+        `TRÍCH DẪN CẦN ĐỐI CHIẾU LẠI (cơ khí cảnh báo — DOI không kiểm được hoặc claim↔nguồn khớp yếu):\n${weak
+          .map((c) => `- [${c.citationNo}] ${c.sourceTitle.slice(0, 90)}${c.note ? ` — ${c.note}` : ""}`)
+          .join("\n")}\n→ Khi viết lại, siết lại claim cho khớp đúng nội dung nguồn hoặc đổi sang nguồn khác phù hợp hơn.`,
+      )
+    }
+  } catch {
+    // kiểm cơ khí lỗi mạng → giữ nguyên hành vi cũ (không loại gì) — an toàn
+  }
+  // (đã lấy preFc từ runEnrich — không chạy lại factcheck ở đây)
+  const keptLinks = links.filter((l) => !deadNos.has(l.citationNo))
   const maxNo = links.reduce((m, l) => Math.max(m, l.citationNo), 0)
   const sourceMap = new Map<number, string>() // citationNo → sourceId
   const lines: string[] = []
-  for (const l of links) {
+  for (const l of keptLinks) {
     sourceMap.set(l.citationNo, l.sourceId)
     lines.push(sourceLine(l.citationNo, l.source))
   }
@@ -515,8 +635,8 @@ async function rewriteArticle(
   if (eff.notes.trim()) tbSpec.push(`Ghi chú của Tổng biên tập (ưu tiên cao nhất):\n${eff.notes.trim()}`)
   const tbSpecBlock = tbSpec.length > 0 ? `\n\n=== CHỈ ĐỊNH CỦA TỔNG BIÊN TẬP (bắt buộc tuân theo) ===\n${tbSpec.join("\n\n")}` : ""
 
-  // Nhận xét kiểm định cần khắc phục
-  const findings: string[] = []
+  // Nhận xét kiểm định cần khắc phục (BB 33: nguồn chết đứng ĐẦU — quan trọng nhất)
+  const findings: string[] = [...badFindings]
   if (audit.reasons.length > 0) findings.push(`VẤN ĐỀ CẦN SỬA: ${audit.reasons.join("; ")}`)
   if (audit.depthIssues.length > 0) findings.push(`Đào sâu thêm: ${audit.depthIssues.join("; ")}`)
   if (audit.engagementIssues.length > 0) findings.push(`Tăng sức hút: ${audit.engagementIssues.join("; ")}`)
@@ -530,7 +650,7 @@ async function rewriteArticle(
       content:
         "Bạn là ENRICHER-WRITER của The Source (nghiên cứu ML × Xã hội). Bài dưới đây đã qua hội đồng chấm nhưng Tổng biên tập yêu cầu NGHIÊN CỨU BỔ SUNG trước khi duyệt. " +
         "NHIỆM VỤ: hoàn thiện bài HIỆN CÓ thành bản tốt hơn — KHÔNG viết từ đầu, KHÔNG đổi hướng chủ đề. QUY TẮC TUYỆT ĐỐI:\n" +
-        "1. GIỮ những gì tốt: cấu trúc section hợp lý, lập luận đúng, trích dẫn [n] CŨ với ĐÚNG số hiệu ban đầu.\n" +
+        "1. GIỮ những gì tốt: cấu trúc section hợp lý, lập luận đúng, trích dẫn [n] CŨ với ĐÚNG số hiệu ban đầu. DANH MỤCH NGUỒN chỉ chứa nguồn ĐƯỢC PHÉP dùng — nếu nhận xét kiểm định LIỆT KÊ nguồn bị LOẠI thì KHÔNG BAO GIỜ trích lại số hiệu đó, và References không chứa nguồn đã loại.\n" +
         "2. SỬA theo nhận xét kiểm định: đào sâu phân tích cơ chế (không liệt kê suông), tăng sức hút (hook thật, câu văn sống, không sáo rỗng/slop), bổ sung ĐẦY ĐỦ nội dung thiếu đã liệt kê.\n" +
         "3. NGUỒN: chỉ dùng nguồn trong danh sách (cũ + mới). Mọi claim mới phải gắn số [n] của nguồn tương ứng — nguồn mới ĐÃ ĐÁNH SỐ sẵn, KHÔNG tự bịa nguồn hay số hiệu.\n" +
         `4. KHUNG SỐ TỰ: ${tierGuideText(article.tier || "quick", eff.lengthOverride)} — tính bằng từ tiếng Anh của thân bài.\n` +
@@ -552,6 +672,7 @@ async function rewriteArticle(
 
   let raw = await llm({ projectId: project.id, messages: rewriteMessages })
   let parsed = extractArticleAndClaims(raw)
+  let claimsSalvaged = false
   if (parsed.claims.length === 0) {
     // GLM thỉnh thoảng quên/bỏ hỏng khối claims (đã gặp ở R2 — lỗi pretty-print) →
     // báo buộc lại đúng 1 LẦN DUY NHẤT trước khi từ bỏ (bài cũ vẫn an toàn)
@@ -568,6 +689,31 @@ async function rewriteArticle(
       ],
     })
     parsed = extractArticleAndClaims(raw)
+  }
+  // BB 33 — CỨU VỢT (bỏ hẳn lỗi "không xuất JSON claims" hay tái phát): bài viết
+  // thường ĐẦY ĐỦ, chỉ khối claims JSON bị quên/hỏng — trước đây bỏ cả lượt khiến
+  // TB phải bấm đi bấm lại nhiều lần (Creative từng fail 3 lượt liền ngày 14/11).
+  // Giờ: dựng lại đối chiếu CƠ KHÍ từ marker [n] trong chính thân bài — mỗi số
+  // hiệu 1 dòng, claimText = câu chứa marker; số hiệu không có trong danh mục
+  // nguồn (đã loại/sai) bị lọc bỏ y như ClaimsList hoạt động.
+  if (parsed.claims.length === 0 && parsed.contentMd.length > 500) {
+    const salvage: RewriteClaim[] = []
+    const seenNos = new Set<number>()
+    for (const m of parsed.contentMd.matchAll(/\[([0-9]{1,3})\]/g)) {
+      const n = Number(m[1])
+      if (!sourceMap.has(n) || seenNos.has(n)) continue
+      seenNos.add(n)
+      const before = parsed.contentMd.slice(Math.max(0, (m.index ?? 0) - 400), m.index ?? 0)
+      const sentence = (before.split(/(?<=[.!?])\s+/).pop() ?? "").trim()
+      salvage.push({
+        citationNo: n,
+        claimText: `${sentence} [${n}]`.trim().slice(0, 500),
+      })
+    }
+    if (salvage.length > 0) {
+      parsed = { contentMd: parsed.contentMd, claims: salvage }
+      claimsSalvaged = true
+    }
   }
   const contentMd = parsed.contentMd
   const claims = parsed.claims
@@ -635,6 +781,8 @@ async function rewriteArticle(
     lengthVerdict: lengthCheck.verdict,
     newCitations: claims.filter((c) => c.citationNo > maxBefore).length,
     claimsMapped: mapped.length,
+    droppedCitations,
+    claimsSalvaged,
     sectionsAdded,
     titleChanged,
     viLeak,
@@ -649,7 +797,8 @@ function enrichSummary(r: EnrichReportDTO, code: string): string {
   const bits: string[] = [`enrich ${code}: "${r.audit.wordCount.toLocaleString("vi-VN")} từ" `]
   if (r.edit?.rewritten) {
     bits.push(
-      `viết lại ${r.edit.wordBefore.toLocaleString("vi-VN")}→${r.edit.wordAfter.toLocaleString("vi-VN")} từ, +${r.edit.newCitations} trích dẫn mới`,
+      `viết lại ${r.edit.wordBefore.toLocaleString("vi-VN")}→${r.edit.wordAfter.toLocaleString("vi-VN")} từ, +${r.edit.newCitations} trích dẫn mới` +
+        (r.edit.droppedCitations ? `, loại ${r.edit.droppedCitations} trích dẫn chết` : ""),
     )
   } else if (r.aborted) {
     bits.push(`dừng: ${r.aborted.slice(0, 80)}`)

@@ -8,6 +8,7 @@ import { loadRubric, computeTotal, isPass, totalWeight, type RubricCriterion, ty
 import { checkLength, hasVietnamese, type LengthOverride } from "../standards"
 import { effectiveWriterSettings } from "../article-settings"
 import { llmJson, logAgentRun } from "./llm"
+import { factCheckArticle, type FactCheckResult } from "./factcheck"
 import { uuidv4 } from "../ids"
 
 export type ReviewResult = {
@@ -40,6 +41,7 @@ async function runOneReviewer(
   reviewer: "R1" | "R2" | "R3",
   article: { contentMd: string; wordCount: number; productType: string; lengthOverride?: LengthOverride | null },
   rubric: RubricCriterion[],
+  mechNote: string,
 ): Promise<ReviewResult> {
   const rubricJson = JSON.stringify(rubric.map((r) => ({ key: r.key, title: r.title, weight: r.weight, desc: r.desc })))
   const rubricTotal = totalWeight(rubric)
@@ -60,11 +62,12 @@ async function runOneReviewer(
           `${ROLE_CHARTERS[reviewer].duty}\n\nBạn chấm MÙ theo rubric ${rubricTotal} điểm (≥8 mới qua). Mỗi tiêu chí chấm trong [0..trọng số], tổng trực tiếp. ` +
           `ĐIỂM LIỆT (fatal): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder, đoạn/heading tiếng Việt lẫn trong bài EN — khi đó trả mảng fatal không rỗng và toàn bài 0. ` +
           `Chú ý tiêu chí c8 (Văn phong & sức hút): câu văn sáo rỗng, slop, liệt kê khô khan không phân tích → trừ nặng; c3 (Độ sâu phân tích & điểm nhấn): chỉ liệt kê sự kiện, không giải thích cơ chế vì sao → trừ nặng. ` +
+          `QUAN TRỌNG VỀ DOI: phần "KIỂM CHỨNG CƠ KHÍ" (doi.org + Crossref, chạy trực tiếp) là CHUẨN TUYỆT ĐỐI về trạng thái sống/chết của DOI — KHÔNG tự đoán "DOI không tồn tại" từ trí nhớ (model không thể biết nguồn mới công bố). Chỉ trừ c1 vì DOI khi cơ khí báo chết/rút hồi, hoặc khi nguồn CÕN SỐNG nhưng nội dung không liên quan/claims vượt quá bằng chứng nguồn. ` +
           `Trả JSON: {"scores": {"c1":x,...,"fatal":[]}, "notes": "nhận xét ngắn, nêu rõ điểm trừ"} — JSON nén 1 dòng, không dùng code fence, không xuống dòng trong chuỗi. CHỈ thấy bài dưới đây — chấm khách quan, nghiêm khắc.`,
       },
       {
         role: "user",
-        content: `RUBRIC (trọng số):\n${rubricJson}\n\n${lengthNote}\n\n=== BÀI ===\n${article.contentMd}`,
+        content: `RUBRIC (trọng số):\n${rubricJson}\n\n${lengthNote}\n\n${mechNote}\n\n=== BÀI ===\n${article.contentMd}`,
       },
     ],
   })
@@ -75,12 +78,59 @@ async function runOneReviewer(
   return { reviewer, scores, total, verdict, notes }
 }
 
-export async function editorialReview(articleId: string): Promise<{ reviews: ReviewResult[]; avg: number; pass: boolean }> {
+// BB 33 — ghi chú CƠ KHÍ về trích dẫn (doi.org/Crossref + cosine claim↔nguồn) đưa
+// vào prompt MỌI reviewer: đúng chuẩn "máy đo dữ kiện, người đo nội dung" — reviewer
+// hết cảnh gán "DOI không tồn tại" cho nguồn 2025–2026 ngoài knowledge cutoff.
+function buildMechanicalNote(fc: FactCheckResult | null): string {
+  if (!fc || fc.checks.length === 0) return "KIỂM CHỨNG CƠ KHÍ: (không có dữ liệu)"
+  const dead = fc.checks.filter((c) => c.status === "fail")
+  const weak = fc.checks.filter((c) => c.status === "warn")
+  const alive = fc.checks.filter((c) => c.status === "pass")
+  const parts = [
+    `KIỂM CHỨNG CƠ KHÍ (${fc.checks.length} trích dẫn — doi.org/Crossref kiểm trực tiếp, CHUẨN TUYỆT ĐỐI):`,
+    `- ${alive.length} trích dẫn SỐNG & khớp nguồn — KHÔNG được coi là bịa/không tồn tại dù bạn chưa từng thấy nguồn (có thể mới công bố).`,
+  ]
+  if (dead.length > 0) {
+    parts.push(
+      `- ${dead.length} trích dẫn LỖI THẬT (điểm liệt): ${dead
+        .map((c) => `[${c.citationNo}] ${c.note ?? "DOI chết/rút hồi"}`)
+        .join("; ")}`,
+    )
+  }
+  if (weak.length > 0) {
+    parts.push(
+      `- ${weak.length} trích dẫn CẢNH BÁO (cần soi nội dung): ${weak
+        .map((c) => `[${c.citationNo}] ${c.note ?? "đối chiếu yếu"}`)
+        .join("; ")}`,
+    )
+  }
+  if (dead.length === 0 && weak.length === 0) {
+    parts.push("- Không có lỗi cơ khí nào — mọi DOI sống, mọi claim khớp nguồn về mặt đối chiếu.")
+  }
+  return parts.join("\n")
+}
+
+export async function editorialReview(
+  articleId: string,
+  /** kết quả factcheck cơ khí sẵn có (tránh chạy lại); thiếu → tự chạy lấy (BB 33) */
+  precomputed?: FactCheckResult,
+): Promise<{ reviews: ReviewResult[]; avg: number; pass: boolean }> {
   const article = await db.article.findUnique({ where: { id: articleId } })
   if (!article || !article.contentMd) throw new Error("Không có nội dung bài để chấm")
   const rubric = await loadRubric()
   // BB 27 — khung số từ TB tự chỉnh cho riêng bài (dialog Cài đặt) → reviewer đối chiếu đúng khung đó
   const eff = effectiveWriterSettings(article.settings)
+
+  // BB 33 — cơ khí đo DOI/cosine 1 LẦN, chia cho cả 3 reviewer (chống đoán mò)
+  let fc: FactCheckResult | null = precomputed ?? null
+  if (!fc) {
+    try {
+      fc = await factCheckArticle(articleId)
+    } catch {
+      fc = null // lỗi mạng — reviewer chấm không có ghi chú cơ khí (như cũ)
+    }
+  }
+  const mechNote = buildMechanicalNote(fc)
 
   const results: ReviewResult[] = []
   for (const r of ["R1", "R2", "R3"] as const) {
@@ -90,6 +140,7 @@ export async function editorialReview(articleId: string): Promise<{ reviews: Rev
           r,
           { contentMd: article.contentMd, wordCount: article.wordCount ?? 0, productType: article.tier || "quick", lengthOverride: eff.lengthOverride },
           rubric,
+          mechNote,
         ),
       )
     } catch (e) {

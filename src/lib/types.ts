@@ -380,6 +380,12 @@ export type EnrichEditDTO = {
   lengthVerdict: "ok" | "short" | "long"
   newCitations: number
   claimsMapped: number
+  /** BB 33 — số trích dẫn cũ bị LOẠI khỏi bài (DOI chết / nguồn rút hồi) —
+   *  được thay bằng nguồn bổ sung hoặc bỏ hẳn claim không có nguồn thật */
+  droppedCitations?: number
+  /** BB 33 — GLM quên khối claims JSON → đối chiếu được dựng lại cơ khí từ
+   *  marker [n] trong thân bài (mỗi số hiệu 1 dòng) thay vì bỏ cả lượt */
+  claimsSalvaged?: boolean
   sectionsAdded: string[]
   titleChanged: boolean
   viLeak: boolean

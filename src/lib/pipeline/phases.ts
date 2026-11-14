@@ -97,9 +97,11 @@ async function finishArticleChain(
     return { articleId, note: reason }
   }
 
-  // 5) editorial_review — 3 reviewer chấm mù
+  // 5) editorial_review — 3 reviewer chấm mù (BB 33: kèm factcheck cơ khí vừa chạy
+  //     ở bước 4 — reviewer thấy đúng trạng thái sống/chết DOI, khỏi đoán từ trí nhớ)
+  const fcForReview = checked.result as unknown as import("../agents/factcheck").FactCheckResult
   const reviewed = await runner.runStep("research:editorial_review", `${prefix}:review`, async () => {
-    const r = await editorialReview(articleId)
+    const r = await editorialReview(articleId, fcForReview)
     return { avg: r.avg, pass: r.pass, reviews: r.reviews as unknown as Record<string, unknown>[] }
   })
   if (!reviewed.result) throw new Error(`review skip: ${reviewed.skipReason}`)
