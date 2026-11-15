@@ -123,7 +123,7 @@ async function collectSourcesV1(
     }
   }
   const list = [...seen.values()].sort((a, b) => b.trust + b.score - (a.trust + a.score))
-  const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1: quick ≤10 / deep ≤14 nguồn lõi
+  const cap = tierOf(project.productType ?? "quick") === "quick" ? 10 : 14 // BB 26.1: quick ≤10 / deep+series ≤14 nguồn lõi
   return list.slice(0, cap)
 }
 
@@ -398,7 +398,7 @@ async function collectSourcesV2(
 
   // xếp hạng cuối: điểm rerank (nếu có) > RRF; nguồn cộng đồng (không rerank) ở sau
   cands.sort((a, b) => (b.rerank ?? -1) - (a.rerank ?? -1) || b.rrf - a.rrf)
-  const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1
+  const cap = tierOf(project.productType ?? "quick") === "quick" ? 10 : 14 // BB 26.1: quick ≤10 / deep+series ≤14
   const finalList = cands.slice(0, cap).map((c) => ({ ...c, score: Math.round(((c.rerank ?? c.rrf) + Number.EPSILON) * 1000) / 1000 }))
 
   // ghi vết CRAG + router vào AgentRun (RB 5.1 yêu cầu phi chức năng — phân tích sau)
@@ -435,9 +435,9 @@ export async function makeOutline(project: {
   const sourceList = sources.map((s, i) => `[${i + 1}] ${s.title} (${s.venue || "?"}, ${pubYear(s.pubDate)})${s.doi ? ` doi:${s.doi}` : ""}\n    abstract: ${(s.abstract || "").slice(0, 320)}`).join("\n")
   const tier = tierOf(project.productType)
   const sectionsGuide =
-    tier === "deep"
-      ? "6–8 sections, mỗi section 300–450 từ"
-      : "4–6 sections, mỗi section 250–400 từ"
+    tier === "quick"
+      ? "4–6 sections, mỗi section 250–400 từ"
+      : "6–8 sections, mỗi section 300–450 từ"
   // BB 27 — câu hỏi do TB chỉ định (dialog Cài đặt) thì dùng đúng chúng, không dùng charter
   const questions = opts?.questions && opts.questions.length > 0 ? opts.questions : (project.researchQuestions as { q: string }[]) || []
   const out = await llmJson<Outline>({

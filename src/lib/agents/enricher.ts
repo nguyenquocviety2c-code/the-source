@@ -274,7 +274,7 @@ async function auditArticle(
   const wordCount = countWords(contentMd)
   const lengthCheck = checkLength(wordCount, tier, eff.lengthOverride)
   const imageCount = (contentMd.match(IMG_LINE_RE) || []).length
-  const imageQuota = tier === "deep" ? 3 : 1 // BB 28: quick 1 cover · deep cover + 2 section
+  const imageQuota = tier === "quick" ? 1 : 3 // BB 28: quick 1 cover · deep/series cover + 2 section
   const links = await db.articleSource.findMany({ where: { articleId: article.id }, select: { citationNo: true } })
   const citationCount = new Set(links.map((l) => l.citationNo)).size
 

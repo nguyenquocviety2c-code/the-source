@@ -37,7 +37,7 @@ export const IMAGE_LINE_RE = /^!\[[^\]]*\]\(\/images\/articles\/[^)\s]+\)\s*$/m
 
 // Số ảnh theo tier: quick 1 cover · deep cover + 2 section (BB 28)
 function quotaOf(tier: string): { cover: number; sections: number } {
-  return tier === "deep" ? { cover: 1, sections: 2 } : { cover: 1, sections: 0 }
+  return tier === "quick" ? { cover: 1, sections: 0 } : { cover: 1, sections: 2 }
 }
 
 function headingsOf(contentMd: string): { text: string; line: number }[] {

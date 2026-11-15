@@ -138,7 +138,16 @@ export async function detectCommunities(minCommunitySize = 3): Promise<Community
       const topLabels = [...realTop, ...stubTop].filter(Boolean).slice(0, 5)
       const label = (topLabels[0] ?? `Cộng đồng ${scopeKey}`).slice(0, 120)
       const summary = topLabels.join(" · ").slice(0, 500)
-      const embed = serializeEmbed(await embedOne(summary || label, "passage"))
+      // NIM content-safety chặn một số chủ đề nghiên cứu xã hội nhạy cảm (vd police
+      // data, de-policing) với HTTP 422 "content safety screening" — FIX đêm 16/11:
+      // KHÔNG chặn pipeline consolidate vì 1–2 cộng đồng như vậy; cộng đồng vẫn giữ
+      // nhãn/summary, chỉ thiếu vector (globalTopCommunities đã bỏ qua embed null).
+      let embed: string | null = null
+      try {
+        embed = serializeEmbed(await embedOne(summary || label, "passage"))
+      } catch (e) {
+        console.warn(`leiden: bỏ vector cộng đồng ${communityKey} — ${(e as Error).message}`)
+      }
       await db.graphNode.updateMany({
         where: { id: { in: members.map((m) => m.id) } },
         data: { community: communityKey },

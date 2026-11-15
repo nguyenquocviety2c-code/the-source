@@ -235,7 +235,8 @@ export function SpecSettingsDialog({
             )}
             <p className="text-xs text-muted-foreground">
               Mặc định theo tier: quick {viNum(LENGTH_SPECS.quick.min)}–{viNum(LENGTH_SPECS.quick.max)} từ · deep{" "}
-              {viNum(LENGTH_SPECS.deep.min)}–{viNum(LENGTH_SPECS.deep.max)} từ — nhập số khác để ghi đè cho riêng{" "}
+              {viNum(LENGTH_SPECS.deep.min)}–{viNum(LENGTH_SPECS.deep.max)} từ · series{" "}
+              {viNum(LENGTH_SPECS.series.min)}–{viNum(LENGTH_SPECS.series.max)} từ — nhập số khác để ghi đè cho riêng{" "}
               {kind === "article" ? "bài này" : "đề tài này"}.
             </p>
           </section>

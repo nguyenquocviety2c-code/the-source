@@ -6,9 +6,12 @@
 //  - Bài 1.800–3.000 từ thu hút ~15× backlink; top-performing 5 lĩnh vực: 1.800–3.200 từ.
 //  → quick 800–1.200 từ CŨ quá ngắn: không đủ chiều sâu phân tích (nhận xét TB 26.0).
 //  → quick MỚI 1.600–2.200 từ (~7 phút đọc) · deep MỚI 2.400–3.200 từ (~10–13 phút).
+// SERIES RAG (15/11/2026): khuôn mỗi bài 1 hệ chính + 2–3 vệ tinh × 3 lớp
+// (nguyên lý → thực tế THE SOURCE → khi nào chọn) cần chiều sâu gần deep —
+// tier "series" 2.200–3.200 từ, ≥10 nguồn, ảnh bìa + 2 ảnh section.
 // KHÔNG hardcode con số này ở chỗ khác — mọi nơi (agent prompts, rubric, UI) import từ đây.
 
-export type Tier = "quick" | "deep"
+export type Tier = "quick" | "deep" | "series"
 
 // Override khung độ dài RIÊNG TỪNG BÀI (BB 27 — TB chỉnh tại Cổng 2, dialog Cài đặt)
 export type LengthOverride = { min: number; max: number }
@@ -43,6 +46,13 @@ export const LENGTH_SPECS: Record<Tier, LengthSpec> = {
     readMinutes: "~10–13 phút đọc",
     sections: "6–8 sections",
   },
+  series: {
+    min: 2200,
+    max: 3200,
+    minSources: 10,
+    readMinutes: "~10–13 phút đọc",
+    sections: "6–8 sections",
+  },
 }
 
 // sai số cho phép so với khung (chấm vào rubric c8 chứ không auto-reject —
@@ -50,7 +60,10 @@ export const LENGTH_SPECS: Record<Tier, LengthSpec> = {
 export const LENGTH_TOLERANCE = 0.1
 
 export function tierOf(productType: string): Tier {
-  return productType === "deep" ? "deep" : "quick"
+  // series = kênh bài viết series RAGS (chiều sâu gần deep); book_chapter (Phase 2)
+  // tạm về quick cho đến khi Book Binder hình thành chuẩn riêng
+  if (productType === "deep" || productType === "series") return productType
+  return "quick"
 }
 
 export function lengthSpecOf(productType: string, override?: LengthOverride | null): LengthSpec {

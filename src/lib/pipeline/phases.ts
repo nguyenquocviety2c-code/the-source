@@ -15,7 +15,7 @@ import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
-import { checkLength, hasVietnamese, LENGTH_TOLERANCE, type LengthOverride } from "../standards"
+import { checkLength, hasVietnamese, LENGTH_TOLERANCE, tierOf, type LengthOverride } from "../standards"
 import { effectiveWriterSettings } from "../article-settings"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
@@ -318,7 +318,7 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
             title: draft.title,
             slug,
             summary: draft.subtitle || (draft.contentMd.match(/^([^#].{40,240})/m)?.[1] ?? "").slice(0, 240),
-            tier: project.productType === "deep" ? "deep" : "quick",
+            tier: tierOf(project.productType),
             lang: "en",
             writtenById: writerRunId,
             status: "draft",
