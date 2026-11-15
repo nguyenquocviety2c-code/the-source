@@ -103,6 +103,30 @@ export async function draftArticle(project: {
       claims = []
     }
   }
+  // FIX 15/11/2026 (RAGS-00): GLM hay trả claims JSON hỏng/cắt cụt → claims=[]
+  // trong khi bản thân bài vẫn đầy đủ marker [n] — pipeline mất toàn bộ link
+  // trích dẫn, fact_check báo oan "bài không có trích dẫn". Khôi phục CƠ KHÍ từ
+  // chính marker trong bài: mỗi [n] hợp lệ sinh 1 link, claimText = câu chứa
+  // marker — xác định, miễn phí, không cần gọi LLM lại.
+  if (claims.length === 0) {
+    const seen = new Set<number>()
+    const MARK_RE = /\[(\d{1,2})\]/g
+    let m: RegExpExecArray | null
+    while ((m = MARK_RE.exec(contentMd)) !== null) {
+      const n = Number(m[1])
+      if (n < 1 || n > sources.length || seen.has(n)) continue
+      seen.add(n)
+      const sentStart = Math.max(0, contentMd.lastIndexOf(".", m.index) + 1)
+      const rel = contentMd.slice(m.index).search(/[.!?](\s|$)/)
+      const sentEnd = rel === -1 ? m.index + 220 : m.index + rel + 1
+      const sentence = contentMd.slice(sentStart, sentEnd).replace(/\s+/g, " ").trim()
+      claims.push({
+        citationNo: n,
+        claimText: (sentence || `Claim trích nguồn [${n}]`).slice(0, 500),
+        roleInArg: "",
+      })
+    }
+  }
 
   const titleMatch = contentMd.match(/^#\s+(.+)$/m)
   const subtitleMatch = contentMd.match(/^##\s+(.+)$/m)
