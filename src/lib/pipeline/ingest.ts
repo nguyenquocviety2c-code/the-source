@@ -26,9 +26,14 @@ export function trustHeuristic(w: IngestedWork, today = new Date()): number {
   return Math.round(Math.min(1, t) * 100) / 100
 }
 
-function embedText(w: IngestedWork): string {
-  const year = w.pubDate ? ` ${w.pubDate.getUTCFullYear()}` : ""
-  return `${w.title}${w.venue ? ` — ${w.venue}${year}` : year}\n${(w.abstract || "").slice(0, 1500)}` // = title + venue/năm + abstract[:1500] (BB 21.1)
+// RB 4.3 (P0) — contextual prefix trước embed: [domain · venue · năm] giúp embedding
+// phân biệt cùng đề tài ở khác lĩnh vực (ràng buộc 4 domain của THE SOURCE).
+// Toàn kho được re-embed một lần sau khi triển khai (scripts/reembed-v2.ts) — không
+// để hai thế hệ vector lẫn lộn trong cùng index HNSW (bài học review F4).
+function embedText(w: IngestedWork, domain: string): string {
+  const year = w.pubDate ? w.pubDate.getUTCFullYear() : ""
+  const parts = [domain, w.venue, year].filter(Boolean).join(" · ")
+  return `[${parts}] ${w.title}\n${(w.abstract || "").slice(0, 1500)}`
 }
 
 async function findSourceByRef(w: IngestedWork) {
@@ -209,7 +214,7 @@ export async function runIngestion(runner: StepRunner, opts?: { cap?: number }):
             domain: q.domain,
             label: w.title,
             refId,
-            embedText: embedText(w),
+            embedText: embedText(w, q.domain),
             props: { sourceId, doi: w.doi, venue: w.venue, trust: trustHeuristic(w) },
           })
           nodes++

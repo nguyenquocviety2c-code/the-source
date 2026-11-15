@@ -30,6 +30,14 @@ export const config = {
     return (envVar("PUBLISH_DRY_RUN") || "1") !== "0"
   },
 
+  // ── RB 9.6 (P0 11/2026) — feature flag retrieval v2: rollback không cần git.
+  // "v1" = đường LightRAG cũ (vector top-k + fallback community);
+  // "v2" = RRF fuse (dense + lexical) → rerank LLM gộp 1 call → trust filter.
+  // Đọc file-first như publishDryRun để sống sót qua chu kỳ reset worker dev.
+  get retrievalMode(): "v1" | "v2" {
+    return envVar("RETRIEVAL_MODE") === "v2" ? "v2" : "v1"
+  },
+
   // ── TB session
   get tbPassword(): string {
     return process.env.TB_PASSWORD || "thesource2026"

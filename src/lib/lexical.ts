@@ -37,21 +37,49 @@ export type LexicalHit = {
  * BM25-lite: điểm khớp từ vựng giữa truy vấn và title+abstract của nguồn.
  * Chấp nhận parameter tiếng Anh (kho nguồn là tiếng Anh). Trả về k nguồn
  * trust ≥ minTrust, chưa bị rút hồi, điểm giảm dần.
+ *
+ * RB 4.1 (P0) — chống tràn cap (bài học review F3): quét theo ingestedAt GIẢM DẦN
+ * (nguồn mới nhất — quan trọng nhất với báo chí — luôn nằm trong cửa sổ quét) +
+ * nâng cap quét lên scanCap (mặc định 8000) + lọc được theo domain (qua GraphNode)
+ * để hạ khối lượng quét ~4× theo ràng buộc 4 lĩnh vực. P2 sẽ chuyển hẳn sang
+ * Postgres FTS (tsvector + GIN) và bỏ quét JS.
  */
 export async function lexicalRetrieveSources(
   queries: string[],
   k: number,
-  opts?: { minTrust?: number; excludeIds?: Set<string> },
+  opts?: { minTrust?: number; excludeIds?: Set<string>; domain?: string; scanCap?: number },
 ): Promise<LexicalHit[]> {
   const minTrust = opts?.minTrust ?? 0.5
   const exclude = opts?.excludeIds ?? new Set<string>()
+  const scanCap = Math.max(1, opts?.scanCap ?? 8000)
   const qTokens = new Set(queries.flatMap((q) => tokenize(q)))
   if (qTokens.size === 0) return []
 
+  // lọc domain: nạp sourceId của node paper thuộc domain (nếu caller truyền vào)
+  let domainIds: Set<string> | null = null
+  if (opts?.domain) {
+    const nodes = await db.graphNode.findMany({
+      where: { domain: opts.domain, kind: "paper" },
+      select: { props: true },
+      take: 50000,
+    })
+    domainIds = new Set(
+      nodes
+        .map((n) => (n.props as Record<string, unknown> | null)?.sourceId)
+        .filter((v): v is string => typeof v === "string"),
+    )
+    if (domainIds.size === 0) return [] // domain chưa có nguồn — trả rỗng luôn
+  }
+
   const rows = await db.source.findMany({
-    where: { retracted: false, trustScore: { gte: minTrust } },
+    where: {
+      retracted: false,
+      trustScore: { gte: minTrust },
+      ...(domainIds ? { id: { in: [...domainIds] } } : {}),
+    },
     select: { id: true, title: true, doi: true, venue: true, pubDate: true, abstract: true, trustScore: true },
-    take: 4000,
+    orderBy: { ingestedAt: "desc" }, // nguồn mới nhất ưu tiên quét (RB 4.1)
+    take: scanCap,
   })
 
   const hits: LexicalHit[] = []

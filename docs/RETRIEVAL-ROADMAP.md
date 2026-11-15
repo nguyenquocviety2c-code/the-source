@@ -9,6 +9,14 @@
 > vector (F4), bổ sung KG path mode vào P1 (F5), giới hạn shadow TIER 0–1 + kho lưu log (F6),
 > LLM-as-judge qrels (F7), nguồn câu hỏi golden từ dữ liệu thật (F8), tách hit-rate/cascade (F9),
 > ngưỡng chọn sau baseline (F10), feature flag rollback (F11), budget theo productType (F12).
+>
+> **v3 (triển khai P0 15/11/2026):** P0 đã code xong — flag `RETRIEVAL_MODE` trong `config.ts`,
+> prefix embed trong `pipeline/ingest.ts`, lexical chống tràn trong `lexical.ts`, đường v2
+> (RRF + rerank gộp) trong `agents/researcher.ts`, script `scripts/reembed-v2.ts`.
+> Phát hiện thêm khi triển khai (F13): **v1 không dùng láng giềng 1-hop thật** — `expandHops`
+> chạy nhưng kết quả chỉ để nạp node rows, danh sách nguồn cuối vẫn chỉ từ vector top-k
+> (láng giềng hop không bao giờ vào seen). Sửa đúng chỗ = KG path mode P1 (RB 5.2).
+> Nguồn dữ liệu mới: **Kaggle PAT** (env `KAGGLE_PAT`) — đã xác minh hoạt động; xem RB 12.
 
 ## 1. Hiện trạng: THE SOURCE đã là Hybrid GraphRAG
 
@@ -224,18 +232,33 @@ Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ th�
 | 9.6 P0 làm hỏng chất lượng bài đêm | Feature flag `RETRIEVAL_MODE=v1\|v2` (env) — vẽ lại về v1 không cần rollback code; đổi flag xong job đêm sau tự dùng chế độ cũ (idempotent) |
 | 9.7 Lexical tràn cap 4.000 nguồn khi kho lớn | Lọc domain + năm trước khi quét (P0), chuyển Postgres FTS tsvector (P2) — RB 4.1 |
 | 9.8 Judge chấm qrels lệch so con người | Spot-check TB 10%; sai lệch > 20% thì đóng băng rubric mới trước khi dùng số (RB 8.2) |
+| 9.9 NIM content filter từ chối oan (F14, phát hiện 15/11) | 5 node bị 422 "content safety" (vd cụm "Text as Data") → đã xoá embed, cờ `embedV2=2`; node vẫn tìm được qua lexical + RRF + đồ thị. Nếu số lượng tăng: cân nhắc embed fallback bằng title biến hình (thay dấu cách) |
 
 ## 10. Lộ trình & tiêu chí hoàn thành
 
 | Giai đoạn | Việc | Tiêu chí hoàn thành |
 |---|---|---|
-| P0 | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Golden set: hit-rate mode đầu ↑, relevance@6 không giảm; rerank đúng 1 call/project; rollback flag thử được |
-| P1 | CRAG-lite + KG path mode (RB 5.2) | Số câu hỏi thiếu nguồn giảm so ngưỡng chốt từ baseline P0; budget researcher ≤ 8 không vượt; câu nhân quả có nguồn từ cạnh đồ thị |
+| **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; còn: baseline golden set (RB 8) trước khi chốt ngưỡng P1 |
+| P1 | CRAG-lite + KG path mode (RB 5.2) — **kèm sửa F13: láng giềng hop thật** | Số câu hỏi thiếu nguồn giảm so ngưỡng chốt từ baseline P0; budget researcher ≤ 8 không vượt; câu nhân quả có nguồn từ cạnh đồ thị |
 | P2 | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Câu hỏi dự báo có câu trả lời từ digest; ≤ 5 call/đêm ổn định 7 ngày liên tiếp |
 | P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
 
 P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam kết triển khai.
 **Mọi ngưỡng số ở P1/P2 chốt sau khi có baseline từ P0 chạy trên golden set (RB 8.4).**
+
+### 10.1 Nhật ký vận hành P0
+
+1. Đặt `RETRIEVAL_MODE=v2` trong `.env`/`.env.local` khi muốn bật (mặc định `v1` — rollback = xoá biến).
+2. Chạy `bun scripts/reembed-v2.ts` — idempotent theo cờ `props.embedV2`, lỗi mạng tự bù lượt sau.
+3. Node mới từ ngày triển khai tự dùng định dạng prefix mới trong ingest (`embedText(w, q.domain)`).
+
+**Nhật ký 15/11/2026 (đã chạy):**
+- Re-embed toàn kho: 1103/1112 node thành công (NIM 2048-dim); 9 node bị NIM content filter
+  422 từ chối oan — 5 node lệch chiều cũ đã xoá embed + cờ `embedV2=2`, 4 node giữ embed NIM cũ (đúng 2048, định dạng cũ).
+- pgvector dựng lại (`vec` halfvec(2048) + HNSW, backfill 1119 vector) — cột vec đã từng mất sau reset sandbox, nhớ chạy lại sau mỗi lần `bun run db:push`.
+- `RETRIEVAL_MODE=v2` đã bật.
+- E2E project `E2E-V2-2026-11`: bài "When Algorithms Judge…" 2341 từ, 7 nguồn trích đều đúng đề tài
+  (trust 0.9–1.0), llmUsed 6/40 (rerank đúng 1 call — đạt RB 4.4). Bài đang chờ Cổng 2 (TB duyệt/xoá).
 
 ## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
 
@@ -246,3 +269,17 @@ P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam k
 3. **Deep-research agent nhiều vòng** — pipeline đã có factcheck + 3 cổng duyệt chặn sau;
    CRAG-lite đủ cho nhu cầu biên tập.
 4. **ColPali trước P1** — chưa có fulltext; cần đánh giá chi phí hạ tầng vision encoder trước.
+
+## 12. Nguồn dữ liệu Kaggle (thêm 15/11/2026)
+
+TB cấp riêng một Kaggle PAT (env `KAGGLE_PAT`, đã lưu `.env` + `.env.local`, đã xác minh API
+`/api/v1/datasets/list` hoạt động). Hai vai trò:
+
+1. **Tra cứu dữ liệu theo yêu cầu** — agent có thể tìm dataset liên quan đề tài (ví dụ: bài viết
+   cần số liệu thực nghiệm). Chưa có provider ingest — chỉ tra cứu thủ công qua API khi cần.
+2. **Dự phòng GPU tương lai** — nếu spike P3 (ColPali) hay thử nghiệm(series) cần GPU, notebook
+   Kaggle là lựa chọn không tốn thêm hạ tầng.
+
+Nếu sau này nâng Kaggle thành provider ingest chính thức: thêm `sourceKind="dataset"`, tính lại
+`trustHeuristic` (Kaggle không có DOI — dedupe bằng slug + version), và ghi nhận trong bảng
+IngestionQuery. Chưa làm ở P0 — tránh tràn phạm vi.

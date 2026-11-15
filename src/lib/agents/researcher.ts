@@ -2,11 +2,17 @@
 //  vector top-k (RPC/cosine) → mở rộng 1 hop đồ thị → dàn ý trích dẫn (outline)
 // Dữ liệu đọc từ GraphRAG ngay trong DB — KHÔNG bịa nguồn.
 // BB 26.1: nguồn lõi quick ≤10 / deep ≤14 (đủ cho khung quick 1.600–2.200 / deep 2.400–3.200 từ).
+//
+// P0 (RB 4, 11/2026) — đường v2 bật qua RETRIEVAL_MODE=v2 (RB 9.6):
+//  dense + lexical → RRF fuse (đúng chuẩn k=60, fuse ở tầm SOURCE) → rerank LLM gộp
+//  1 call/project → filter trust → fallback community khi < 3 nguồn.
 import { db } from "../db"
 import { vectorTopK, expandHops, globalTopCommunities, communityPaperNodes } from "../graph"
 import { logAgentRun, llmJson } from "./llm"
 import { tierOf } from "../standards"
 import { pubYear } from "../utils"
+import { config } from "../config"
+import { lexicalRetrieveSources } from "../lexical"
 
 export type RetrievedSource = {
   sourceId: string
@@ -23,6 +29,20 @@ export type RetrievedSource = {
 }
 
 export async function collectSources(
+  project: {
+    id: string
+    code: string
+    researchQuestions: unknown
+    productType?: string
+    domain?: string // P0 v2 — lọc lexical theo lĩnh vực (RB 4.1)
+  },
+): Promise<RetrievedSource[]> {
+  // RB 9.6 — feature flag: v1 = đường cũ nguyên vẹn; v2 = RRF + rerank (P0)
+  if (config.retrievalMode === "v2") return collectSourcesV2(project)
+  return collectSourcesV1(project)
+}
+
+async function collectSourcesV1(
   project: {
     id: string
     code: string
@@ -98,6 +118,170 @@ export async function collectSources(
   const list = [...seen.values()].sort((a, b) => b.trust + b.score - (a.trust + a.score))
   const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1: quick ≤10 / deep ≤14 nguồn lõi
   return list.slice(0, cap)
+}
+
+// ── P0 (RB 4) — REtrieval v2: RRF + rerank gộp ─────────────────────────────
+
+// RB 4.1 — RRF (Reciprocal Rank Fusion), k=60 theo chuẩn. Fuse ở tầm SOURCE:
+// mọi danh sách đã ánh xạ node → sourceId trước khi vào đây (bài học review F2).
+// rank dùng mốc 1-based cho khớp công thức 1/(k + rank).
+function rrfFuse(lists: string[][], k = 60): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const list of lists) {
+    list.forEach((id, i) => out.set(id, (out.get(id) ?? 0) + 1 / (k + i + 1)))
+  }
+  return out
+}
+
+type V2Candidate = RetrievedSource & { rrf: number; rerank?: number }
+
+// RB 4.2A — rerank LLM listwise GỘP: 1 call cho cả project, xếp hạng toàn bộ
+// câu hỏi × ứng viên. Xáo trộn trước khi gán id c1..cN để khử thiên lệch vị trí
+// (RB 9.1). Lỗi LLM / vượt budget → giữ nguyên thứ tự RRF (thoái hoá êm, không chết pha).
+async function rerankCandidates(
+  questions: { q: string }[],
+  cands: V2Candidate[],
+  projectId: string,
+): Promise<void> {
+  if (cands.length <= 3) return // quá ít ứng viên — không tốn call
+  // RB 7 — chừa ≥ 2 call cho outline/draft: cạn budget thì bỏ rerank
+  const proj = await db.project.findUnique({
+    where: { id: projectId },
+    select: { llmUsed: true, llmBudget: true },
+  })
+  const remaining = (proj?.llmBudget ?? 0) - (proj?.llmUsed ?? 0)
+  if (proj && remaining <= 2) return
+
+  const pool = cands.slice(0, 20) // RB 4.2: rerank top ~20 sau RRF
+  const shuffled = [...pool]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  const cidOf = new Map<string, string>() // sourceId → cid
+  const lines = shuffled.map((c, i) => {
+    const cid = `c${i + 1}`
+    cidOf.set(c.sourceId, cid)
+    return `${cid} | ${c.title} (${c.venue || "?"}, ${pubYear(c.pubDate)}) | ${(c.abstract || "").slice(0, 200)}`
+  })
+  try {
+    const out = await llmJson<{ ranked?: { id: string; score: number }[] }>({
+      projectId,
+      jsonMode: true,
+      messages: [
+        {
+          role: "assistant",
+          content:
+            "Bạn là bộ XẾP HẠNG NGUỒN của The Source. Nhiệm vụ: chấm điểm mức liên quan (0..1) của từng ứng viên " +
+            "nguồn nghiên cứu so với TẬP câu hỏi nghiên cứu. Chấm theo: đúng chủ đề câu hỏi > cùng lĩnh vực gần đúng > " +
+            "chỉ chung chung > không liên quan. Thứ tự ứng viên đã bị XÁO TRỘN — tuyệt đối không suy diễn từ vị trí. " +
+            'Trả JSON: {"ranked": [{"id": "c1", "score": 0.9}, ...]} — đủ MỌI ứng viên, id đúng như đưa vào.',
+        },
+        {
+          role: "user",
+          content:
+            `Câu hỏi nghiên cứu: ${JSON.stringify(questions.map((q) => q.q))}\n\n` +
+            `Ứng viên nguồn (thứ tự xáo trộn):\n${lines.join("\n")}`,
+        },
+      ],
+    })
+    const byCid = new Map(
+      (out.ranked ?? []).map((r) => [r.id, Math.max(0, Math.min(1, Number(r.score) || 0))]),
+    )
+    for (const c of pool) {
+      const s = byCid.get(cidOf.get(c.sourceId)!)
+      if (s !== undefined) c.rerank = s
+    }
+  } catch {
+    // BudgetExceededError / lỗi LLM → giữ thứ tự RRF (graceful degradation)
+  }
+}
+
+async function collectSourcesV2(project: {
+  id: string
+  code: string
+  researchQuestions: unknown
+  productType?: string
+  domain?: string
+}): Promise<RetrievedSource[]> {
+  const questions = (project.researchQuestions as { q: string }[]) || []
+  const domain = project.domain ?? null
+  const bestRrf = new Map<string, number>() // sourceId → điểm RRF tốt nhất qua các câu hỏi
+  const nodeIdBySource = new Map<string, string>()
+
+  for (const rq of questions) {
+    // (a) dense — vector top-k, ánh xạ node → props.sourceId (bỏ stub ngay từ đây)
+    const top = await vectorTopK(rq.q, 6, { kind: "paper" })
+    const denseIds: string[] = []
+    for (const t of top) {
+      const sid = t.props?.sourceId
+      if (typeof sid !== "string") continue // stub node không có nguồn thật
+      denseIds.push(sid)
+      if (!nodeIdBySource.has(sid)) nodeIdBySource.set(sid, t.id)
+    }
+    // (b) lexical — k=20 (danh sách dài hơn dense k=6 để RRF có ý nghĩa hợp nhất)
+    const lex = await lexicalRetrieveSources([rq.q], 20, domain ? { domain } : undefined)
+    // (c) RRF fuse 2 danh sách (đã cùng loại thực thể Source) → gộp điểm tốt nhất
+    for (const [sid, s] of rrfFuse([denseIds, lex.map((h) => h.sourceId)])) {
+      if (s > (bestRrf.get(sid) ?? 0)) bestRrf.set(sid, s)
+    }
+  }
+
+  // filter trust ≥ 0.5 + chưa rút hồi bằng 1 truy vấn batch
+  const rows = bestRrf.size
+    ? await db.source.findMany({
+        where: { id: { in: [...bestRrf.keys()] }, retracted: false, trustScore: { gte: 0.5 } },
+      })
+    : []
+  const cands: V2Candidate[] = rows.map((r) => ({
+    sourceId: r.id,
+    nodeId: nodeIdBySource.get(r.id) ?? "",
+    title: r.title,
+    doi: r.doi,
+    venue: r.venue,
+    pubDate: r.pubDate,
+    abstract: r.abstract,
+    trust: r.trustScore ?? 0.5,
+    score: 0, // điền sau khi xếp hạng cuối
+    rrf: bestRrf.get(r.id) ?? 0,
+  }))
+
+  // (d) rerank gộp 1 call/project
+  await rerankCandidates(questions, cands, project.id)
+
+  // (e) fallback community khi kho cục bộ non — giữ nguyên ngữ nghĩa v1 (BB 22.1)
+  if (cands.length < 3) {
+    for (const rq of questions) {
+      const comms = await globalTopCommunities(rq.q, 2)
+      for (const c of comms) {
+        if (c.score <= 0.02 || cands.length >= 6) break
+        const papers = await communityPaperNodes(c.key, 5)
+        for (const p of papers) {
+          if (cands.some((x) => x.sourceId === p.sourceId)) continue
+          const src = await db.source.findUnique({ where: { id: p.sourceId } })
+          if (!src || src.retracted) continue
+          if ((src.trustScore ?? 0) < 0.5) continue
+          cands.push({
+            sourceId: src.id,
+            nodeId: p.nodeId,
+            title: src.title,
+            doi: src.doi,
+            venue: src.venue,
+            pubDate: src.pubDate,
+            abstract: src.abstract,
+            trust: src.trustScore ?? 0.5,
+            score: 0,
+            rrf: c.score * 0.8, // điểm cộng đồng — hạ nhẹ so với khớp trực tiếp
+          })
+        }
+      }
+    }
+  }
+
+  // xếp hạng cuối: điểm rerank (nếu có) > RRF; nguồn cộng đồng (không rerank) ở sau
+  cands.sort((a, b) => (b.rerank ?? -1) - (a.rerank ?? -1) || b.rrf - a.rrf)
+  const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1
+  return cands.slice(0, cap).map((c) => ({ ...c, score: Math.round(((c.rerank ?? c.rrf) + Number.EPSILON) * 1000) / 1000 }))
 }
 
 export type Outline = {
