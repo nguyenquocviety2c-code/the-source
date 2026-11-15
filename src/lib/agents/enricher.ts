@@ -656,7 +656,7 @@ async function rewriteArticle(
         `4. KHUNG SỐ TỰ: ${tierGuideText(article.tier || "quick", eff.lengthOverride)} — tính bằng từ tiếng Anh của thân bài.\n` +
         "5. ẢNH: GIỮ NGUYÊN chính xác từng dòng ảnh ![alt](/images/articles/...) nếu bài có — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
         "6. NGÔN NGỮ: 100% TIẾNG ANH — mọi heading, disclaimer, phụ lục đều tiếng Anh.\n" +
-        "7. Cuối bài GIỮ ĐỦ: '## References' (cập nhật cả nguồn mới), '## AI disclosure' (tiếng Anh), '## Research Appendix' (5–10 chú giải nguồn + danh mục dataset/metric + 3–5 câu hỏi mở kiểm chứng được).\n" +
+        "7. Cuối bài GIỮ ĐỦ: '## References' (cập nhật cả nguồn mới), '## AI disclosure' (tiếng Anh), '## Research Appendix' (5–10 chú giải nguồn + danh mục dataset/metric). KHÔNG đưa câu hỏi mở vào bài — module Ý tưởng tự tổng hợp. Nếu bài cũ có mục câu hỏi mở thì XOÁ khỏi bản viết lại.\n" +
         "Xuất: toàn bài Markdown đầy đủ (markdown thuần, không HTML), rồi dòng ===CLAIMS=== rồi JSON NÉN 1 DÒNG: " +
         '{"claims":[{"citationNo":n,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} cho MỌI trích dẫn xuất hiện trong bài. ' +
         "KHÔNG được bỏ qua khối ===CLAIMS=== — dữ liệu bắt buộc; chuỗi trong JSON không chứa xuống dòng thô, không code fence quanh JSON.",

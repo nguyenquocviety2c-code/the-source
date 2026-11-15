@@ -8,6 +8,7 @@ import { DashboardScreen } from "@/components/screens/dashboard-screen"
 import { QueueScreen } from "@/components/screens/queue-screen"
 import { LibraryScreen } from "@/components/screens/library-screen"
 import { ProjectsScreen } from "@/components/screens/projects-screen"
+import { IdeasScreen } from "@/components/screens/ideas-screen"
 import { ScheduleScreen } from "@/components/screens/schedule-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
 import { AgentsScreen } from "@/components/screens/agents-screen"
@@ -18,6 +19,7 @@ import {
   ClipboardCheck,
   Library,
   FolderKanban,
+  Lightbulb,
   CalendarClock,
   Settings,
   Moon,
@@ -34,6 +36,7 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
   { id: "queue", label: "Hàng chờ duyệt", icon: ClipboardCheck, star: true },
   { id: "library", label: "Thư viện", icon: Library, star: true },
   { id: "projects", label: "Dự án", icon: FolderKanban },
+  { id: "ideas", label: "Ý tưởng", icon: Lightbulb, star: true },
   { id: "schedule", label: "Lịch đăng", icon: CalendarClock },
   { id: "agents", label: "Đội agent", icon: Bot },
   { id: "settings", label: "Cài đặt", icon: Settings },
@@ -268,6 +271,7 @@ export default function Home() {
             {tab === "queue" && <QueueScreen />}
             {tab === "library" && <LibraryScreen />}
             {tab === "projects" && <ProjectsScreen />}
+            {tab === "ideas" && <IdeasScreen />}
             {tab === "schedule" && <ScheduleScreen />}
             {tab === "agents" && <AgentsScreen />}
             {tab === "settings" && <SettingsScreen />}

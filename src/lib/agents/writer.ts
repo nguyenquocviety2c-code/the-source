@@ -67,13 +67,13 @@ export async function draftArticle(project: {
         role: "assistant",
         content:
           "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
-          "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục, câu hỏi mở đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
+          "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
           "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
           `Khung độ dài ${tierGuide}. ` +
           "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
           "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
           "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó mục '## AI disclosure' (tiếng Anh) ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. " +
-          "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh), danh mục dataset/metric, và 3–5 câu hỏi mở kiểm chứng được (tiếng Anh). " +
+          "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh) và danh mục dataset/metric. KHÔNG đưa câu hỏi mở/câu hỏi nghiên cứu tiếp theo vào bài — module Ý tưởng của hệ thống tự tổng hợp riêng. " +
           "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), sau dòng ===CLAIMS=== xuất JSON: " +
           '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
       },

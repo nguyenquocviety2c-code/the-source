@@ -5,6 +5,7 @@ import { runIngestion, recheckStaleSources } from "./ingest"
 import { proposeCharters, insertCharters } from "../agents/scout"
 import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
 import { draftArticle, translateArticle } from "../agents/writer"
+import { extractIdeasFromArticle } from "../agents/ideas"
 import { factCheckArticle } from "../agents/factcheck"
 import { illustrateArticle, reembedImagesForVi } from "../agents/illustrator"
 import { editorialReview } from "../agents/reviewers"
@@ -236,6 +237,15 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
           }
         })
         if (!drafted.result) throw new Error(`rewrite skip: ${drafted.skipReason}`)
+        // MODULE Ý TƯỞNG — trích câu hỏi mở từ bản viết lại (best-effort, không chặn bài)
+        try {
+          await runner.runStep("research:extract_ideas", `${prefix}:ideas`, async () => {
+            const created = await extractIdeasFromArticle(revisionArt.id)
+            return { ideas: created }
+          })
+        } catch {
+          /* Ý tưởng thất bại không được làm hỏng chuỗi bài */
+        }
         results.push({
           project: project.code,
           mode: "revision-rewrite",
@@ -345,6 +355,16 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
       })
       if (!drafted.result) throw new Error(`draft skip: ${drafted.skipReason}`)
       const articleId = drafted.result.articleId as string
+
+      // MODULE Ý TƯỞNG — câu hỏi mở sống ở module, không còn cuối bài (TB 16/11)
+      try {
+        await runner.runStep("research:extract_ideas", `${prefix}:ideas`, async () => {
+          const created = await extractIdeasFromArticle(articleId)
+          return { ideas: created }
+        })
+      } catch {
+        /* trích ý tưởng thất bại không được làm hỏng chuỗi bài */
+      }
 
       // 3b→6) khung độ dài + thuần EN → fact_check → review → gate2_package (chuỗi chung BB 27)
       results.push({

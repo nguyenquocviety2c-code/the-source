@@ -34,3 +34,7 @@ export async function apiPatch<T>(url: string, body: unknown): Promise<T> {
 export async function apiPut<T>(url: string, body: unknown): Promise<T> {
   return api<T>(url, { method: "PUT", body: JSON.stringify(body) })
 }
+
+export async function apiDelete<T>(url: string): Promise<T> {
+  return api<T>(url, { method: "DELETE" })
+}

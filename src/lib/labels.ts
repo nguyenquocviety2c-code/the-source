@@ -64,3 +64,20 @@ export const STATUS_LABELS: Record<string, string> = {
   reject: "Từ chối",
   request_changes: "Yêu cầu sửa",
 }
+
+// ── MODULE Ý TƯỞNG (16/11/2026) — ngân hàng câu hỏi mở cho nghiên cứu tiếp theo
+export const IDEA_STATUSES = ["new", "exploring", "converted", "dismissed"] as const
+export type IdeaStatus = (typeof IDEA_STATUSES)[number]
+
+export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
+  new: "Mới",
+  exploring: "Đang khai thác",
+  converted: "Đã thành đề tài",
+  dismissed: "Đã gác lại",
+}
+
+export const IDEA_ORIGIN_LABELS: Record<string, string> = {
+  article: "Từ bài viết",
+  tb: "TB thêm",
+  series: "Kế hoạch series",
+}
