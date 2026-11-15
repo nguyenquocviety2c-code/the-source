@@ -1,0 +1,248 @@
+# Retrieval Roadmap — Router–Hybrid GraphRAG + Agentic Verifier (11/2026)
+
+> Blueprint kiến trúc truy xuất cho THE SOURCE, đánh số mục dạng **RB.n** (để phân biệt với BB gốc).
+> Tiền đề: kế thừa toàn bộ hiện trạng ở `docs/GRAPHRAG-UPGRADE.md` (pgvector HNSW, Leiden 204 cộng đồng,
+> modularity 0.914, 9.714 node phân lớp, chế độ local/global của Researcher).
+>
+> **v2 (sau review IR/MLOps 11/2026):** sửa 12 phát hiện — gộp call rerank (F1), quy ước fuse ở
+> tầm source (F2), nâng cấp lexical tràn cap 4.000 (F3), re-embed toàn kho thay vì 2 thế hệ
+> vector (F4), bổ sung KG path mode vào P1 (F5), giới hạn shadow TIER 0–1 + kho lưu log (F6),
+> LLM-as-judge qrels (F7), nguồn câu hỏi golden từ dữ liệu thật (F8), tách hit-rate/cascade (F9),
+> ngưỡng chọn sau baseline (F10), feature flag rollback (F11), budget theo productType (F12).
+
+## 1. Hiện trạng: THE SOURCE đã là Hybrid GraphRAG
+
+| Lớp | Hiện có trong code | Tương đương |
+|---|---|---|
+| Dense vector | `vectorTopK` — pgvector ANN, fallback cosine TS | Naive/Advanced RAG |
+| KG cục bộ | `vectorTopK(k=6) → expandHops(1)` — BB 22.1 | LightRAG local |
+| Toàn cục | `globalTopCommunities → communityPaperNodes` | GraphRAG global |
+| Lexical | `lexicalRetrieveSources` (enricher) | BM25 hybrid |
+| Router | Fallback kết quả: local < 3 nguồn → global | Router 1 tầng |
+
+Bốn ràng buộc chi phối mọi quyết định (xem lại khi muốn thêm lớp mới):
+
+1. **Budget LLM mỗi project** (`llmBudget` mặc định 40) — loại mọi kiến trúc gọi LLM ở index-time.
+2. **Pipeline batch (cron)** — độ trễ chấp nhận được, ưu tiên chi phí.
+3. **Corpus mức abstract** (~223 nguồn/ngày, chưa fulltext).
+4. **Loại câu hỏi biết trước** trong charter: `mô tả | nhân quả | dự báo`.
+
+## 2. Đánh giá 8 hệ RAG theo ràng buộc THE SOURCE
+
+| Hệ | Điểm | Kết luận |
+|---|---|---|
+| LightRAG local + GraphRAG global | 9/10 | Giữ làm lõi (đã xây 70%) |
+| Advanced RAG (rerank, query rewrite) | 8/10 | Thiếu — P0 |
+| Agentic / CRAG-lite | 8/10 | P1 |
+| Contextual Retrieval (Anthropic) | 7/10 | P0 (node text ngắn) |
+| RAPTOR | 6/10 | Chỉ làm bản 2 tầng — P2 |
+| Microsoft GraphRAG index đầy đủ | 3/10 | LLM-extract/1 doc ≫ budget — KHÔNG xây |
+| LazyGraphRAG | 3/10 | Giá trị = hoãn chi phí index; ta đã hoãn sẵn — KHÔNG xây |
+| ColPali (multimodal) | 2/10 | Chưa có fulltext — spike ở P3 |
+
+## 3. Kiến trúc đích
+
+```
+Câu hỏi nghiên cứu (charter, có type)
+        │
+   [TIER 0 · Router mềm theo loại câu hỏi]
+   mô tả ──────► local mode      (LightRAG: vector + 1-hop)
+   nhân quả ───► KG path mode    (cạnh cites/uses_method, 2-hop có hướng — xây ở P1, RB 5.2)
+   dự báo ─────► global mode     (community → domain digest)
+   ── mọi mode đều fallback xuống mode kế tiếp nếu < 3 nguồn trust ≥ 0.5 (cascade)
+      (mode KHÔNG tồn tại thì bỏ qua — không chặn cascade)
+        │
+   [TIER 1 · Ensemble + Fuse]
+   dense + lexical ──► RRF fusion ──► RERANKER ──► filter trust ≥ 0.5, loại retracted
+        │
+   [TIER 2 · Global hierarchy — mini-RAPTOR]
+   cộng đồng Leiden ──► tóm tắt tầng domain ──► tóm tắt tầng global (RB 6)
+        │
+   [TIER 3 · CRAG-lite loop]
+   grader chấm bộ nguồn (1 call) ─► đủ → trả về
+                                   └► thiếu → viết lại query → retry tối đa 2 vòng
+                                      — chỉ khi budget researcher còn (RB 7)
+```
+
+Nguyên tắc: **router mềm dạng cascade** (mỗi mode thử rồi mới rơi xuống mode kế tiếp), không route
+cứng một lần — câu hỏi "nhân quả" vẫn được hưởng local nếu KG path không trả đủ nguồn.
+
+## 4. P0 — Reranker + RRF + Contextual prefix (1–2 ngày, chỉ 1 call LLM/project)
+
+### 4.1 RRF fusion (Reciprocal Rank Fusion)
+
+Hiện tại `researcher` ghép kết quả theo thứ tự gặp (Map `seen`, giữ score đầu tiên). Thay bằng RRF:
+
+```
+score(d) = Σ_over_lists  1 / (60 + rank_i(d))
+```
+
+- **Quy ước quan trọng (fuse ở tầm SOURCE):** `vectorTopK` trả về GraphNode, `lexicalRetrieveSources`
+  trả về Source — hai loại thực thể khác nhau. Ánh xạ node → `props.sourceId` TRƯỚC khi fuse;
+  node stub không có sourceId bị loại ở bước này. Thực thể của danh sách RRF là Source.
+- Đầu vào: `vectorTopK` (node) và `lexicalRetrieveSources` (mở rộng dùng cho researcher,
+  hiện chỉ enricher dùng) — **lexical lấy k=20** để RRF có ý nghĩa (danh sách dài hơn
+  danh sách dense k=6 mới tạo được hợp nhất có ích).
+- Tham số k=60 theo chuẩn; không cần tinh chỉnh ở quy mô này.
+- Sau RRF mới đến reranker và filter trust.
+- **Điều kiện tiên quyết lexical:** hàm hiện quét `take: 4000` nguồn trong JS — kho 1.086 nguồn
+  (+~223/ngày) sẽ tràn cap sau ~18 ngày, chặn đúng nguồn MỚI NHẤT (quan trọng nhất với báo chí).
+  P0 phải kèm một trong: (a) lọc theo domain + năm trước khi quét và nâng cap, hoặc (b) chuyển
+  sang Postgres FTS (tsvector + GIN index). Chọn (a) cho nhanh, đặt lịch chuyển (b) ở P2.
+
+### 4.2 Reranker
+
+Rerank top ~20 nguồn sau RRF trước khi cắt về số lượng gửi Writer. Ưu tiên theo thứ tự:
+
+| Phương án | Chi phí | Ghi chú |
+|---|---|---|
+| A. LLM listwise gộp (1 call/project) | **1 call/project** — xếp hạng TOÀN BỘ câu hỏi × ứng viên trong 1 prompt | Tính vào `llmUsed` — dùng phương án này trước |
+| B. NIM rerank API (cross-encoder) | Theo giá NIM | Chuyển sang khi khối lượng tăng |
+
+Quyết định: **A trước** — khớp cơ chế theo dõi budget sẵn có, không thêm hạ tầng.
+Chống thiên lệch vị trí: **xáo trộn thứ tự ứng viên** trước khi gửi, yêu cầu JSON ra theo id.
+
+### 4.3 Contextual prefix trước embed + re-embed toàn kho MỘT LẦN
+
+Node text hiện rất ngắn (label + abstract cắt). Chèn tiền tố ngữ cảnh trước khi embed:
+
+```
+[domain · venue · năm] label — abstract
+```
+
+**Quyết định: re-embed toàn kho một lần**, KHÔNG giữ node cũ nguyên vector. Lý do: hai "thế hệ
+vector" trong cùng index HNSW gây lệch ranking hệ thống (phân phối embedding dịch theo text);
+chi phí re-embed ~10.000 node × ~1k token ≈ 10M token embed — thấp hơn LLM sinh văn bản 2–3
+bậc độ lớn, chấp nhận được. Quy trình: theo đúng `docs/GRAPHRAG-UPGRADE.md` mục 3 (đổi env →
+chạy `scripts/pgvector-upgrade.ts` backfill → xoá `embed` cũ để pipeline embed lại theo định dạng mới).
+
+### 4.4 Việc nhận (acceptance)
+
+- Golden set (RB 8) chạy trước/sau trên cùng snapshot: hit-rate mode đầu tiên tăng, relevance@k không giảm.
+- Rerank tiêu thụ đúng **1 call/project** (gộp toàn bộ câu hỏi — RB 4.2 phương án A).
+- Toàn bộ P0 bật/tắt được bằng `RETRIEVAL_MODE=v1|v2` (RB 9.6) — rollback không cần git.
+
+## 5. P1 — CRAG-lite loop + KG path mode trong Researcher
+
+### 5.1 CRAG-lite loop
+
+Mở rộng `retrieveForProject`: sau khi gộp nguồn theo cascade hiện tại:
+
+1. Grader (1 LLM call, gộp chấm TOÀN BỘ câu hỏi): ĐỦ / THIẾU + thiếu gì theo từng câu.
+2. Nếu THIẾU: viết lại query (bổ sung khía cạnh thiếu) → chạy lại 1 vòng retrieve; lặp
+   tối đa 2 vòng rồi dứt điểm (dù vẫn thiếu thì ghi nhận vào JobStep).
+3. Cap cứng theo budget: researcher được cấp **tối đa 8 call/project** cho cả grader + rewrite
+   (BB: budget 40 chia cho scout/researcher/writer/reviewers/factcheck — RB 7).
+
+Yêu cầu phi chức năng: mọi vòng lặp ghi vào `JobStep` để phân tích sau (số vòng, lý do THIẾU).
+
+### 5.2 KG path mode (câu hỏi nhân quả)
+
+Tier 0 đã hứa mode này — đây là hạng mục xây thật ở P1:
+
+1. Seed: `vectorTopK(q, 4, { kind: "paper" })` — lấy paper xuất phát.
+2. Duyệt cạnh **có hướng** từ node paper: `cites` (ra), `uses_method` (ra) — độ sâu 2 hop,
+   giới hạn bậc mỗi node ≤ 10 để chống nổ đồ thị.
+3. Thu gom node paper chạm được → ánh xạ sourceId → filter trust ≥ 0.5 như các mode khác.
+4. Nếu < 3 nguồn: cascade xuống local mode (RB 3).
+
+Không cần LLM call — thuần duyệt đồ thị. Truy vấn Prisma trên `GraphEdge` theo index `dstId`
+và PK `(srcId, dstId, rel)` sẵn có.
+
+## 6. P2 — Digest 2 tầng (mini-RAPTOR trên cộng đồng)
+
+Trong pha CONSOLIDATE (23:00), sau bước `consolidate:communities`:
+
+- **Tầng 1 (đã có):** tóm tắt từng cộng đồng Leiden.
+- **Tầng 2 (mới):** mỗi domain gom top cộng đồng → 1 tóm tắt domain (4 call/đêm).
+- Tầng 3 tuỳ chọn: 1 tóm tắt global cho namespace `global`.
+
+Giới hạn đầu vào: mỗi digest nhận tối đa 20 cộng đồng × topLabels + 200 ký tự tóm tắt/cộng đồng —
+chống vỡ token khi kho lớn. Mode `dự báo` của router truy vấn digest domain trước, community sau.
+
+## 7. Phân bổ budget chuẩn (bảng tham chiếu khi khởi tạo project)
+
+Mặc định cho **productType=deep**. Với `quick`: giảm Writer xuống 6, Reviewers xuống 8
+(tổng ~32) — không dùng đủ là bình thường, cap chỉ là trần:
+
+| Pha | Cap call/project (deep) | Ghi chú |
+|---|---|---|
+| Scout | 6 | chọn đề tài, đề xuất charter |
+| Researcher (rerank 1 + grader/rewrite ≤7) | 8 | gồm rerank gộp (RB 4.2) + CRAG-lite (RB 5.1) |
+| Writer | 12 | viết bài |
+| Reviewers + factcheck | 12 | 3 cổng duyệt |
+| Dự phòng | 2 | enrich/translate |
+
+Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ thống CONSOLIDATE, nhưng
+**vẫn ghi đếm call riêng vào JobStep** để không phình lặng lẽ (mục tiêu ≤ 5 call/đêm).
+
+## 8. Khối đánh giá (golden set) — chất liệu cho series
+
+### 8.1 Soạn câu hỏi
+
+- **20 câu hỏi/domain** (80 câu), cố định câu chữ, gắn nhãn type `mô tả|nhân quả|dự báo`.
+- **Nguồn moi câu hỏi từ dữ liệu thật** (chống thiên lệch soạn tay): (a) researchQuestions của
+  các project đã chạy, (b) log lần fallback `seen.size < 3`, (c) lần factcheck bác claim vì
+  nguồn yếu. Chỉ viết tay để bù phần thiếu hụt — ghi nguồn gốc từng câu vào metadata.
+
+### 8.2 Ground truth (qrels) — bắt buộc trước khi so sánh
+
+- **LLM-as-judge** chấm từng cặp (câu hỏi, nguồn) theo rubric cố định 3 mức: liên-quan-chặt /
+  liên-quan-một-phần / không-liên-quan. Judge prompt đóng băng, chỉ số model ghi vào metadata.
+- TB spot-check 10% (8 câu) để hiệu chuẩn judge — sai lệch > 20% thì chỉnh rubric trước khi tin.
+- Từ qrels tính **relevance@6** (tỷ lệ nguồn ≥ mức liên-quan-một-phần) — chỉ số CHÍNH, đo độc lập Writer.
+
+### 8.3 Chỉ số đo
+
+1. **Relevance@6** — từ qrels (8.2). Chỉ số chính.
+2. **Hit-rate mode đầu tiên** — tỷ lệ câu hỏi đạt ≥ 3 nguồn trust ≥ 0.5 ngay ở mode đầu tiên theo
+   type; **tỷ lệ cascade** báo cáo riêng làm chỉ số chẩn đoán (cascade là thiết kế, không phải lỗi).
+3. **Chi phí LLM/câu hỏi** — từ `llmUsed`.
+4. **Precision-qua-Writer (proxy phụ)** — tỷ lệ nguồn retrieve được Writer/factcheck thực dùng;
+   chỉ so sánh trong cùng cấu hình Writer.
+
+Đo trên **một snapshot kho cố định** (export khi tạo golden set) — chống nhiễu do kho tăng ~223 nguồn/ngày.
+
+### 8.4 Shadow mode — CHỈ áp cho TIER 0–1
+
+- Job thật vẫn chạy pipeline cũ; pipeline mới chạy song song **chỉ ở tầng retrieval thuần**
+  (router + RRF + lexical — không LLM call) rồi ghi kết quả.
+- TIER 3 (CRAG-lite) có LLM call → KHÔNG chạy shadow, chỉ đánh giá trên golden set offline theo đợt.
+- **Kho lưu log:** bảng `RetrievalEval` (jobId, question, mode, rankedSourceIds, scores, createdAt)
+  — retention 30 ngày; hoặc tạm ghi vào `JobStep.note` JSON nếu chưa muốn thêm bảng.
+- Mọi ngưỡng chấp nhận (RB 10) được chốt SAU khi có baseline P0 chạy trên golden set.
+
+## 9. Rủi ro & cách xử lý
+
+| Rủi ro | Cách xử lý |
+|---|---|
+| 9.1 Reranker listwise thiên lệch vị trí (vị trí đầu ưu tiên) | Xáo trộn thứ tự trước khi gửi, khử thiên lệch theo prompt |
+| 9.2 Hai thế hệ vector lệch ranking hệ thống | **Đã tránh ở thiết kế**: re-embed toàn kho một lần (RB 4.3) — không để chế độ hỗn hợp |
+| 9.3 Corpus tăng làm kết quả A/B giữa các ngày không so được | Golden set chạy trên snapshot cố định (RB 8.3) |
+| 9.4 Digest đêm vỡ token khi kho lớn | Cap đầu vào 20 cộng đồng × 200 ký tự (RB 6) |
+| 9.5 Cascade khiến 1 câu hỏi quét nhiều mode → chậm | Batch là pipeline cron — chấp nhận; vẫn theo dõi thời lượng JobStep |
+| 9.6 P0 làm hỏng chất lượng bài đêm | Feature flag `RETRIEVAL_MODE=v1\|v2` (env) — vẽ lại về v1 không cần rollback code; đổi flag xong job đêm sau tự dùng chế độ cũ (idempotent) |
+| 9.7 Lexical tràn cap 4.000 nguồn khi kho lớn | Lọc domain + năm trước khi quét (P0), chuyển Postgres FTS tsvector (P2) — RB 4.1 |
+| 9.8 Judge chấm qrels lệch so con người | Spot-check TB 10%; sai lệch > 20% thì đóng băng rubric mới trước khi dùng số (RB 8.2) |
+
+## 10. Lộ trình & tiêu chí hoàn thành
+
+| Giai đoạn | Việc | Tiêu chí hoàn thành |
+|---|---|---|
+| P0 | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Golden set: hit-rate mode đầu ↑, relevance@6 không giảm; rerank đúng 1 call/project; rollback flag thử được |
+| P1 | CRAG-lite + KG path mode (RB 5.2) | Số câu hỏi thiếu nguồn giảm so ngưỡng chốt từ baseline P0; budget researcher ≤ 8 không vượt; câu nhân quả có nguồn từ cạnh đồ thị |
+| P2 | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Câu hỏi dự báo có câu trả lời từ digest; ≤ 5 call/đêm ổn định 7 ngày liên tiếp |
+| P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
+
+P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam kết triển khai.
+**Mọi ngưỡng số ở P1/P2 chốt sau khi có baseline từ P0 chạy trên golden set (RB 8.4).**
+
+## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
+
+1. **Microsoft GraphRAG index đầy đủ** — LLM-extract từng document phá budget 40; edges của ta đã
+   lấy từ metadata (cites, uses_method) idempotent theo `refId`.
+2. **LazyGraphRAG** — giá trị cốt lõi là hoãn chi phí LLM index sang query-time; ta đã hoãn sẵn
+   bằng metadata-edges + community đêm. Thêm nó là trùng lặp.
+3. **Deep-research agent nhiều vòng** — pipeline đã có factcheck + 3 cổng duyệt chặn sau;
+   CRAG-lite đủ cho nhu cầu biên tập.
+4. **ColPali trước P1** — chưa có fulltext; cần đánh giá chi phí hạ tầng vision encoder trước.
