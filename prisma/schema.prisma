@@ -298,6 +298,24 @@ model IngestionQuery {
   watermark Json? // con trỏ lấy tăng dần → ingest idempotent
 }
 
+// ─── DOMAIN DIGEST (P2 · RB 6 — mini-RAPTOR tầng 2/3 trên cộng đồng Leiden) ──
+// Mỗi đêm CONSOLIDATE: mỗi domain gom top ~20 cộng đồng → 1 tóm tắt domain
+// (tier 2, 4 call/đêm) + 1 tóm tắt toàn cục (tier 3, domain="global", 1 call) —
+// tổng ≤ 5 call/đêm, KHÔNG tính budget project (RB 6). Mode `dự báo` của router
+// truy vấn digest domain trước, community sau (RB 3).
+model DomainDigest {
+  id             String   @id @default(uuid())
+  domain         String // formal|life|social|applied | "global" (tier 3)
+  tier           Int // 2 = domain digest | 3 = global digest
+  summary        String // tóm tắt LLM — bức tranh lớn + hướng đi của domain
+  topCommunities Json // string[] — communityKey tham gia digest (lấy nguồn khi truy vấn)
+  communityCount Int // số cộng đồng thực tế góp mặt (≤ 20 sau cap RB 6)
+  embed          String? // JSON mảng float — vector digest (mode dự báo)
+  computedAt     DateTime @default(now())
+
+  @@unique([domain, tier])
+}
+
 // ─── RETRIEVAL EVAL (RB 8 — golden set + shadow mode TIER 0–1) ───
 // Mỗi dòng = 1 câu hỏi × 1 mode retrieval ở 1 đợt chạy. Shadow chỉ chạy tầng
 // retrieval thuần (không LLM — RB 8.4). Retention 30 ngày — dọn trong CONSOLIDATE.

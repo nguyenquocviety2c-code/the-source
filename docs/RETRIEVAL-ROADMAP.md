@@ -29,6 +29,19 @@
 > **F15 (phát hiện khi chạy judge):** SDK z-ai in 429 như lỗi chết nhưng không phá
 > tiến trình khi có handler `unhandledRejection`; GLM hạn mức theo cửa sổ dài (~giờ)
 > — judge phải pacing 2s/câu + retry 45s (đã vá trong script qrels).
+>
+> **v5 (triển khai P2 15/11/2026 — hoàn tất toàn lộ trình triển khai):**
+> `src/lib/digest.ts` (RB 6 — digest 2 tầng mini-RAPTOR: tier 2 mỗi domain top ≤ 20
+> cộng đồng → 1 tóm tắt dự báo + tier 3 toàn cục; ≤ 5 LLM call/đêm KHÔNG tính budget
+> project, đếm vào JobStep `consolidate:domain_digest`); model `DomainDigest` mới;
+> router `dự báo` (RB 3) giờ truy vấn digest domain TRƯỚC rồi mới community (RB 6);
+> lexical chuyển sang **Postgres FTS** (RB 4.1b/9.7 — cột `fts` tsvector GENERATED
+> + GIN trong `Source`, fast-path `lexicalFts` dùng ts_rank, fallback quét JS khi
+> đa câu hỏi/chưa dựng cột). **F16 (phát hiện P2):** cột id của DB gốc schema_v1
+> là TEXT không phải UUID — subquery domain lọc trong FTS phải so `text = text`
+> (cast `::uuid` gây 42883). Cũng trong ngày: **TB yêu cầu tạm gỡ toàn bộ cron**
+> (7 job — bản lưu định nghĩa ở `docs/CRON-JOBS-BACKUP.md`; lý do liên quan quota
+> `cron_trigger` của plan free bắt đầu chặn lượt chạy) — mọi pha giờ chạy TAY.
 
 ## 1. Hiện trạng: THE SOURCE đã là Hybrid GraphRAG
 
@@ -252,7 +265,7 @@ Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ th�
 |---|---|---|
 | **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; baseline golden 50/80 câu đã chạy (bảng dưới) — còn bù 30 câu khi hạn mức GLM nguội |
 | **P1 (đã code + bật 15/11, xem baseline)** | CRAG-lite + KG path mode (RB 5.2) + **đã sửa F13: láng giềng hop thật** | Code xong trong `retrieval.ts` + `researcher.ts`; đo đầy đủ sau khi qrels đủ 80 câu + shadow tích luỹ ≥ 1 tuần; ngưỡng chốt SAU số liệu đó (RB 10) |
-| P2 | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Câu hỏi dự báo có câu trả lời từ digest; ≤ 5 call/đêm ổn định 7 ngày liên tiếp |
+| **P2 (đã code + bật 15/11 — v5)** | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Code xong (`digest.ts` + router dự báo + `lexicalFts` + cột fts/GIN); router dự báo đã kiểm chứng với digest tổng hợp (hit mode đầu ngay); digest LLM thật chờ hạn mức GLM nguội — chạy `bun scripts/domain-digest-run.ts` hoặc pha CONSOLIDATE (giờ chạy tay); tiêu chí "≤ 5 call/đêm ổn định 7 ngày" đếm từ khi cron bật lại |
 | P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
 
 P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam kết triển khai.
@@ -309,6 +322,43 @@ Ghi chú đọc baseline: (1) rel@6 đo TRƯỚC rerank — rerank/CRAG của v2
 chờ P2 digest; (3) láng giềng 1-hop hiện trả 0 nguồn vì references phần lớn là node stub
 chưa có nguồn thật — cơ sở hạ tầng sẵn, giá trị tăng theo độ phủ kho; (4) **chưa chốt
 ngưỡng P1/P2** — chờ qrels đủ 80 câu + shadow ≥ 1 tuần (RB 10).
+
+### 10.3 Nhật ký triển khai P2 (15/11/2026)
+
+**Đã triển khai + kiểm chứng (bật ngay, rollback vẫn là `RETRIEVAL_MODE=v1`):**
+- Model `DomainDigest` (tier 2 domain / tier 3 global, unique [domain, tier]) +
+  `src/lib/digest.ts`: mỗi domain top ≤ 20 cộng đồng theo memberCount × (topLabels +
+  200 ký tự summary/cộng đồng — RB 9.4) → 1 LLM call tóm tắt ĐỊNH HƯỚNG DỰ BÁO tiếng
+  Việt → embed NIM → upsert; tier 3 gom 4 digest domain → 1 call toàn cục
+  (topCommunities = top 5/domain). Lỗi từng domain bị cô lập — không chết chuỗi
+  (đã kiểm chứng khi GLM 429 toàn bộ: 4 domain fail độc lập, tier 3 từ chối đúng).
+- Bước CONSOLIDATE mới `consolidate:domain_digest` (sau communities) — đếm LLM call
+  vào JobStep output, KHÔNG tính budget project (RB 6). Chạy tay giữa ngày:
+  `bun scripts/domain-digest-run.ts` (không ghi JobStep — không phá idempotent pha đêm).
+- Router `dự báo` (retrieval.ts): nguồn từ digest domain TRƯỚC (tier 2, hoặc tier 3
+  khi câu hỏi không gắn domain) rồi mới cộng đồng khớp query — đúng RB 6. Kiểm chứng
+  với digest tổng hợp (topCommunities thật): câu dự báo hit ngay mode đầu (global),
+  10–16 nguồn; đã dọn digest tổng hợp sau kiểm chứng.
+- Lexical → **Postgres FTS** (RB 4.1b/9.7): cột `fts` tsvector GENERATED ALWAYS
+  (title+abstract, english) STORED + GIN trong `Source` (mở rộng
+  `scripts/pgvector-upgrade.ts` phần B — chạy lại sau MỌI `db:push`, GENERATED tự
+  backfill). Fast-path `lexicalFts`: to_tsquery OR (giữ ngữ nghĩa BM25-lite cũ —
+  mỗi term khớp cộng điểm, câu Việt vẫn khớp thuật ngữ Anh lẫn trong câu), ts_rank
+  sắp xếp, lọc trust + retracted + domain (subquery GraphNode) ngay trong SQL —
+  hết quét JS O(N) và hết nỗi tràn scanCap (RB 9.7). Fallback JS khi đa câu hỏi
+  (enricher) hoặc chưa dựng cột.
+- **F16:** DB gốc schema_v1 dùng cột id TEXT (không phải uuid) — subquery domain
+  trong FTS phải so sánh `text = text`; cast `::uuid` gây 42883 `operator does not
+  exist: text = uuid`. Đã bỏ cast.
+- **Cron tạm gỡ theo chỉ thị TB** (7 job, bản lưu `docs/CRON-JOBS-BACKUP.md`; quota
+  `cron_trigger` plan free đã bắt đầu chặn lượt chạy INGEST). Toàn bộ pha chạy tay
+  qua nút Bảng điều khiển hoặc `POST /api/pipeline {"phase":...}`. Việc chờ GLM
+  nguội: digest thật (`domain-digest-run.ts`), bù qrels 30 câu
+  (`golden-set-qrels.ts` → `golden-set-eval.ts`), rồi bật lại cron khi TB yêu cầu.
+
+**Còn nợ GLM 429 (hạn mức theo cửa sổ dài):** digest LLM thật (chưa có dữ liệu —
+router dự báo dùng fallback community cho tới khi có), qrels 30 câu applied.
+Cả hai tự hoàn tất khi hạn mức nguội — chạy tay hoặc bật lại cron.
 
 ## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
 

@@ -18,6 +18,7 @@ import { checkLength, hasVietnamese, LENGTH_TOLERANCE, type LengthOverride } fro
 import { effectiveWriterSettings } from "../article-settings"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
+import { computeDomainDigests } from "../digest"
 
 export type PhaseName = "ingest" | "scout" | "research" | "review" | "publish" | "consolidate"
 
@@ -623,18 +624,25 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     })
     return r as unknown as Record<string, unknown>
   })
-  // 4) pgvector sync — nạp vector cho node mới hôm nay vào cột vec (HNSW)
+  // 4) P2 (RB 6) — digest 2 tầng mini-RAPTOR: mỗi domain top ≤ 20 cộng đồng →
+  //    1 tóm tắt domain + 1 tóm tắt toàn cục; ≤ 5 LLM call/đêm KHÔNG tính budget
+  //    project — đếm call riêng vào JobStep output (RB 6)
+  const digest = await runner.runStep("consolidate:domain_digest", `consolidate:digest:${dateKey}`, async () => {
+    const r = await computeDomainDigests()
+    return r as unknown as Record<string, unknown>
+  })
+  // 5) pgvector sync — nạp vector cho node mới hôm nay vào cột vec (HNSW)
   const vecsync = await runner.runStep("consolidate:vector_sync", `consolidate:vector:${dateKey}`, async () => {
     const r = await syncVectorColumn()
     return r as unknown as Record<string, unknown>
   })
-  // 5) RB 8.4 — dọn log RetrievalEval quá 30 ngày (retention kho đánh giá retrieval)
+  // 6) RB 8.4 — dọn log RetrievalEval quá 30 ngày (retention kho đánh giá retrieval)
   const evalRetention = await runner.runStep("consolidate:eval_retention", `consolidate:evalret:${dateKey}`, async () => {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     const r = await db.retrievalEval.deleteMany({ where: { createdAt: { lt: cutoff } } })
     return { deleted: r.count }
   })
-  // 6) thống kê kho
+  // 7) thống kê kho
   const stats = {
     sources: await db.source.count(),
     nodes: await db.graphNode.count(),
@@ -642,7 +650,7 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     articles: await db.article.count(),
     communities: await db.graphCommunity.count(),
   }
-  return { recheck: recheck.result, memory: memory.result, communities: communities.result, vectorSync: vecsync.result, evalRetention: evalRetention.result, stats }
+  return { recheck: recheck.result, memory: memory.result, communities: communities.result, digest: digest.result, vectorSync: vecsync.result, evalRetention: evalRetention.result, stats }
 }
 
 // ─────────────────────────── DISPATCH ───────────────────────────

@@ -169,14 +169,58 @@ export async function hopNeighborList(
     .map((n) => nodeSourceId(n)!) // stub đã lọc ở filter trên
 }
 
-// ── Global mode (dự báo) — danh sách nguồn từ cộng đồng Leiden khớp nhất ──
-async function globalCommunityList(query: string, opts?: { qv?: number[] }): Promise<string[]> {
-  const comms = await globalTopCommunities(query, 2, { qv: opts?.qv })
+// ── Global mode (dự báo) — P2 (RB 6): digest domain TRƯỚC, community sau ──
+// Digest = tóm tắt bức tranh lớn của lĩnh vực (tầng 2) / toàn cục (tầng 3) —
+// câu dự báo cần xu hướng của cả domain chứ không chỉ cộng đồng khớp từ khoá.
+// Nguồn lấy từ top cộng đồng của digest (mỗi cộng đồng ≤ 5 paper), sau đó mới
+// bổ sung cộng đồng khớp query như cũ. Digest chưa có (đêm đầu) → chỉ community.
+async function globalCommunityList(
+  query: string,
+  opts?: { qv?: number[]; domain?: string | null },
+): Promise<string[]> {
   const out: string[] = []
+  const seen = new Set<string>()
+  const pushPapers = async (keys: string[], perCommunity: number, capTotal: number) => {
+    for (const key of keys) {
+      const papers = await communityPaperNodes(key, perCommunity)
+      for (const p of papers) {
+        if (seen.has(p.sourceId)) continue
+        seen.add(p.sourceId)
+        out.push(p.sourceId)
+      }
+      if (out.length >= capTotal) return
+    }
+  }
+
+  // (1) digest — tầng 2 theo domain câu hỏi; không có domain → tầng 3 toàn cục
+  try {
+    if (opts?.domain) {
+      const dg = await db.domainDigest.findUnique({ where: { domain_tier: { domain: opts.domain, tier: 2 } } })
+      if (dg) {
+        const keys = ((dg.topCommunities as unknown as string[]) ?? []).slice(0, 20)
+        await pushPapers(keys, 5, 20)
+      }
+    } else {
+      const dg = await db.domainDigest.findUnique({ where: { domain_tier: { domain: "global", tier: 3 } } })
+      if (dg) {
+        const keys = ((dg.topCommunities as unknown as string[]) ?? []).slice(0, 20)
+        await pushPapers(keys, 5, 20)
+      }
+    }
+  } catch {
+    // digest lỗi/không có → vẫn đi tiếp cộng đồng (đúng cascade RB 3)
+  }
+
+  // (2) cộng đồng khớp query — như Phase 2, bổ sung SAU digest
+  const comms = await globalTopCommunities(query, 2, { qv: opts?.qv })
   for (const c of comms) {
     if (c.score <= 0.02) continue
     const papers = await communityPaperNodes(c.key, 5)
-    for (const p of papers) if (!out.includes(p.sourceId)) out.push(p.sourceId)
+    for (const p of papers) {
+      if (seen.has(p.sourceId)) continue
+      seen.add(p.sourceId)
+      out.push(p.sourceId)
+    }
   }
   return out
 }
@@ -236,7 +280,7 @@ export async function retrieveForQuestions(
     let kgpath: string[] = []
     let globalList: string[] = []
     if (qType === "nhân quả") kgpath = (await kgPathList(rq.q, { qv })).sourceIds
-    if (qType === "dự báo") globalList = await globalCommunityList(rq.q, { qv })
+    if (qType === "dự báo") globalList = await globalCommunityList(rq.q, { qv, domain })
 
     // mode đầu tiên theo type; thiếu type → local (mặc định an toàn)
     const firstMode: PerQuestionResult["firstMode"] = qType === "nhân quả" ? "kgpath" : qType === "dự báo" ? "global" : "local"
