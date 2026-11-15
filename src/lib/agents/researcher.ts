@@ -12,7 +12,12 @@ import { logAgentRun, llmJson } from "./llm"
 import { tierOf } from "../standards"
 import { pubYear } from "../utils"
 import { config } from "../config"
-import { lexicalRetrieveSources } from "../lexical"
+import {
+  retrieveForQuestions,
+  shadowV1ForQuestions,
+  logShadow,
+  type PerQuestionResult,
+} from "../retrieval"
 
 export type RetrievedSource = {
   sourceId: string
@@ -36,9 +41,11 @@ export async function collectSources(
     productType?: string
     domain?: string // P0 v2 — lọc lexical theo lĩnh vực (RB 4.1)
   },
+  opts?: { jobId?: string },
 ): Promise<RetrievedSource[]> {
   // RB 9.6 — feature flag: v1 = đường cũ nguyên vẹn; v2 = RRF + rerank (P0)
-  if (config.retrievalMode === "v2") return collectSourcesV2(project)
+  // + router mềm/kgpath/CRAG-lite (P1)
+  if (config.retrievalMode === "v2") return collectSourcesV2(project, opts)
   return collectSourcesV1(project)
 }
 
@@ -120,18 +127,7 @@ async function collectSourcesV1(
   return list.slice(0, cap)
 }
 
-// ── P0 (RB 4) — REtrieval v2: RRF + rerank gộp ─────────────────────────────
-
-// RB 4.1 — RRF (Reciprocal Rank Fusion), k=60 theo chuẩn. Fuse ở tầm SOURCE:
-// mọi danh sách đã ánh xạ node → sourceId trước khi vào đây (bài học review F2).
-// rank dùng mốc 1-based cho khớp công thức 1/(k + rank).
-function rrfFuse(lists: string[][], k = 60): Map<string, number> {
-  const out = new Map<string, number>()
-  for (const list of lists) {
-    list.forEach((id, i) => out.set(id, (out.get(id) ?? 0) + 1 / (k + i + 1)))
-  }
-  return out
-}
+// ── P0→P1 (RB 4 + RB 5) — REtrieval v2: router mềm + RRF + rerank + CRAG-lite ──
 
 type V2Candidate = RetrievedSource & { rrf: number; rerank?: number }
 
@@ -197,41 +193,105 @@ async function rerankCandidates(
   }
 }
 
-async function collectSourcesV2(project: {
-  id: string
-  code: string
-  researchQuestions: unknown
-  productType?: string
-  domain?: string
-}): Promise<RetrievedSource[]> {
-  const questions = (project.researchQuestions as { q: string }[]) || []
-  const domain = project.domain ?? null
-  const bestRrf = new Map<string, number>() // sourceId → điểm RRF tốt nhất qua các câu hỏi
-  const nodeIdBySource = new Map<string, string>()
+// ── RB 5.1 — CRAG-LITE: grader gộp + query rewrite (TIER 3) ─────────────
+// Grader 1 call chấm TOÀN BỘ câu hỏi cùng lúc; THIẾU → viết lại query cho đúng
+// khía cạnh thiếu (1 call gộp) → chạy lại tầng thuần retrieveForQuestions (0 LLM).
+// Vòng lặp tối đa 2, cap researcher 8 call/project gồm rerank (RB 7).
 
-  for (const rq of questions) {
-    // (a) dense — vector top-k, ánh xạ node → props.sourceId (bỏ stub ngay từ đây)
-    const top = await vectorTopK(rq.q, 6, { kind: "paper" })
-    const denseIds: string[] = []
-    for (const t of top) {
-      const sid = t.props?.sourceId
-      if (typeof sid !== "string") continue // stub node không có nguồn thật
-      denseIds.push(sid)
-      if (!nodeIdBySource.has(sid)) nodeIdBySource.set(sid, t.id)
-    }
-    // (b) lexical — k=20 (danh sách dài hơn dense k=6 để RRF có ý nghĩa hợp nhất)
-    const lex = await lexicalRetrieveSources([rq.q], 20, domain ? { domain } : undefined)
-    // (c) RRF fuse 2 danh sách (đã cùng loại thực thể Source) → gộp điểm tốt nhất
-    for (const [sid, s] of rrfFuse([denseIds, lex.map((h) => h.sourceId)])) {
-      if (s > (bestRrf.get(sid) ?? 0)) bestRrf.set(sid, s)
+const RESEARCHER_CALL_CAP = 8 // RB 7: rerank(1) + grader/rewrite (≤7)
+const BUDGET_RESERVE = 9 // chừa cho outline(1) + writer(1–6) + review đầu
+
+async function budgetRemaining(projectId: string): Promise<number> {
+  const p = await db.project.findUnique({
+    where: { id: projectId },
+    select: { llmUsed: true, llmBudget: true },
+  })
+  return p ? p.llmBudget - p.llmUsed : 0
+}
+
+type GraderOut = { verdict: "ĐỦ" | "THIẾU"; missing: { q: string; what: string }[] }
+
+async function gradeSources(questions: { q: string }[], cands: V2Candidate[], projectId: string): Promise<GraderOut> {
+  const lines = cands
+    .slice(0, 14)
+    .map((c, i) => `${i + 1}. ${c.title} (${c.venue || "?"}, ${pubYear(c.pubDate)}) — ${(c.abstract || "").slice(0, 150)}`)
+    .join("\n")
+  const out = await llmJson<GraderOut>({
+    projectId,
+    jsonMode: true,
+    messages: [
+      {
+        role: "assistant",
+        content:
+          "Bạn là GRADER nguồn của The Source. Xét xem bộ nguồn ứng viên đã xếp hạng có ĐỦ chất liệu trả lời " +
+            "TRỌN VẸN mọi câu hỏi nghiên cứu không (mỗi câu cần: bằng chứng trực tiếp đúng chủ đề + đủ khía cạnh). " +
+            'Trả JSON: {"verdict": "ĐỦ"|"THIẾU", "missing": [{"q": "<câu hỏi còn thiếu>", "what": "<thiếu khía cạnh gì, cụ thể>"}]}. ' +
+            "ĐỦ thì missing để mảng rỗng.",
+      },
+      {
+        role: "user",
+        content: `Câu hỏi nghiên cứu:\n${questions.map((q, i) => `Q${i + 1}. ${q.q}`).join("\n")}\n\nBộ nguồn ứng viên:\n${lines}`,
+      },
+    ],
+  })
+  return {
+    verdict: out.verdict === "THIẾU" ? "THIẾU" : "ĐỦ",
+    missing: Array.isArray(out.missing) ? out.missing.slice(0, 5) : [],
+  }
+}
+
+async function rewriteQueries(missing: { q: string; what: string }[], projectId: string): Promise<{ q: string; type?: string }[]> {
+  const out = await llmJson<{ queries?: { q: string; type?: string }[] }>({
+    projectId,
+    jsonMode: true,
+    messages: [
+      {
+        role: "assistant",
+        content:
+          "Viết lại các câu hỏi nghiên cứu dưới đây thành câu hỏi TÌM KIẾM MỚI bằng tiếng Anh, bổ sung đúng khía " +
+            "cạnh đang thiếu (mục what), giữ thuật ngữ chuyên ngành, thêm từ khoá đồng nghĩa dễ khớp title/abstract. " +
+            'Trả JSON: {"queries": [{"q": "...", "type": "mô tả|nhân quả|dự báo"}]} — 1 câu mới cho MỖI câu thiếu.',
+      },
+      {
+        role: "user",
+        content: JSON.stringify(missing),
+      },
+    ],
+  })
+  return (out.queries ?? []).filter((r) => r.q && r.q.length > 8).slice(0, 5)
+}
+
+async function collectSourcesV2(
+  project: {
+    id: string
+    code: string
+    researchQuestions: unknown
+    productType?: string
+    domain?: string
+  },
+  opts?: { jobId?: string },
+): Promise<RetrievedSource[]> {
+  const questions = (project.researchQuestions as { q: string; type?: string }[]) || []
+  const domain = project.domain ?? null
+
+  // ── TIER 0–1 (thuần, không LLM): router mềm theo type + RRF fuse mọi danh sách
+  const { perQuestion, aggregate, nodeIdBySource } = await retrieveForQuestions(questions, { domain })
+
+  // ── RB 8.4 — SHADOW MODE (chỉ TIER 0–1): khi v2 đang bật, chạy song song đường
+  // v1 thuần + ghi cả hai vào RetrievalEval (retention 30 ngày) — chất liệu so sánh
+  // không tốn thêm call LLM nào (embed là API rẻ, không tính budget).
+  if (opts?.jobId && perQuestion.length > 0) {
+    try {
+      const v1Rows = await shadowV1ForQuestions(questions)
+      await logShadow(opts.jobId, perQuestion, v1Rows)
+    } catch {
+      // shadow không bao giờ chặn pipeline chính (RB 8.4)
     }
   }
 
-  // filter trust ≥ 0.5 + chưa rút hồi bằng 1 truy vấn batch
-  const rows = bestRrf.size
-    ? await db.source.findMany({
-        where: { id: { in: [...bestRrf.keys()] }, retracted: false, trustScore: { gte: 0.5 } },
-      })
+  // nạp nguồn thật của aggregate (đã qua lọc trust trong retrieveForQuestions)
+  const rows = aggregate.size
+    ? await db.source.findMany({ where: { id: { in: [...aggregate.keys()] }, retracted: false, trustScore: { gte: 0.5 } } })
     : []
   const cands: V2Candidate[] = rows.map((r) => ({
     sourceId: r.id,
@@ -243,13 +303,71 @@ async function collectSourcesV2(project: {
     abstract: r.abstract,
     trust: r.trustScore ?? 0.5,
     score: 0, // điền sau khi xếp hạng cuối
-    rrf: bestRrf.get(r.id) ?? 0,
+    rrf: aggregate.get(r.id) ?? 0,
   }))
 
-  // (d) rerank gộp 1 call/project
+  // ── TIER 3 (RB 5.1) — CRAG-lite loop: grader → rewrite → retrieve lại (thuần),
+  // tối đa 2 vòng. Mọi vòng ghi vào AgentRun (lessons) để phân tích sau.
+  let spent = 0
+  const graderLog: string[] = []
+  for (let round = 1; round <= 2; round++) {
+    if (cands.length < 3) break // kho non — để fallback community lo phần còn thiếu
+    if (spent + 1 > RESEARCHER_CALL_CAP - 1) break // chừa 1 call cho rerank cuối
+    if ((await budgetRemaining(project.id)) <= BUDGET_RESERVE) break
+    let g: GraderOut
+    try {
+      g = await gradeSources(questions, cands, project.id)
+      spent++
+    } catch {
+      break // lỗi LLM/budget → dứt điểm với bộ nguồn hiện có
+    }
+    graderLog.push(`v${round}:${g.verdict}${g.missing.length ? `(${g.missing.length} thiếu)` : ""}`)
+    if (g.verdict !== "THIẾU" || g.missing.length === 0) break
+    if (round === 2) break // hết vòng — dứt điểm dù vẫn thiếu (RB 5.1 #2)
+    if (spent + 1 > RESEARCHER_CALL_CAP - 1 || (await budgetRemaining(project.id)) <= BUDGET_RESERVE) break
+    let rewrites: { q: string; type?: string }[]
+    try {
+      rewrites = await rewriteQueries(g.missing, project.id)
+      spent++
+    } catch {
+      break
+    }
+    if (rewrites.length === 0) break
+    // chạy lại tầng thuần với câu hỏi viết lại (0 LLM) → gộp điểm tốt nhất
+    const more = await retrieveForQuestions(rewrites, { domain })
+    for (const [sid, r] of more.aggregate) {
+      if (r > (aggregate.get(sid) ?? 0)) aggregate.set(sid, r)
+      const nid = more.nodeIdBySource.get(sid)
+      if (nid && !nodeIdBySource.has(sid)) nodeIdBySource.set(sid, nid)
+    }
+    const known = new Set(cands.map((c) => c.sourceId))
+    const newIds = [...more.aggregate.keys()].filter((id) => !known.has(id))
+    if (newIds.length > 0) {
+      const addRows = await db.source.findMany({
+        where: { id: { in: newIds }, retracted: false, trustScore: { gte: 0.5 } },
+      })
+      for (const r of addRows) {
+        cands.push({
+          sourceId: r.id,
+          nodeId: nodeIdBySource.get(r.id) ?? "",
+          title: r.title,
+          doi: r.doi,
+          venue: r.venue,
+          pubDate: r.pubDate,
+          abstract: r.abstract,
+          trust: r.trustScore ?? 0.5,
+          score: 0,
+          rrf: aggregate.get(r.id) ?? 0,
+        })
+      }
+    }
+  }
+
+  // ── RB 4.2A — rerank gộp 1 call/project trên pool cuối cùng (SAU CRAG để nguồn
+  // viết lại cũng được xếp hạng, tránh rerank 2 lần)
   await rerankCandidates(questions, cands, project.id)
 
-  // (e) fallback community khi kho cục bộ non — giữ nguyên ngữ nghĩa v1 (BB 22.1)
+  // ── fallback community khi kho cục bộ non — giữ nguyên ngữ nghĩa v1 (BB 22.1)
   if (cands.length < 3) {
     for (const rq of questions) {
       const comms = await globalTopCommunities(rq.q, 2)
@@ -281,7 +399,26 @@ async function collectSourcesV2(project: {
   // xếp hạng cuối: điểm rerank (nếu có) > RRF; nguồn cộng đồng (không rerank) ở sau
   cands.sort((a, b) => (b.rerank ?? -1) - (a.rerank ?? -1) || b.rrf - a.rrf)
   const cap = tierOf(project.productType ?? "quick") === "deep" ? 14 : 10 // BB 26.1
-  return cands.slice(0, cap).map((c) => ({ ...c, score: Math.round(((c.rerank ?? c.rrf) + Number.EPSILON) * 1000) / 1000 }))
+  const finalList = cands.slice(0, cap).map((c) => ({ ...c, score: Math.round(((c.rerank ?? c.rrf) + Number.EPSILON) * 1000) / 1000 }))
+
+  // ghi vết CRAG + router vào AgentRun (RB 5.1 yêu cầu phi chức năng — phân tích sau)
+  try {
+    await logAgentRun({
+      agentRole: "researcher",
+      action: "collect_v2_diag",
+      projectId: project.id,
+      resultSummary: `P1: ${cands.length} ứng viên · ${perQuestion.filter((p) => p.firstModeHit).length}/${perQuestion.length} hit mode đầu · CRAG [${graderLog.join(" → ") || "bỏ qua"}] · ${spent + (cands.some((c) => c.rerank !== undefined) ? 1 : 0)} call researcher`,
+      lessons: {
+        router: perQuestion.map((p: PerQuestionResult) => ({ q: p.question.slice(0, 120), type: p.qType, firstMode: p.firstMode, hit: p.firstModeHit, cascaded: p.cascaded })),
+        crag: { rounds: graderLog, spent },
+        candidates: cands.length,
+      },
+    })
+  } catch {
+    // log chẩn đoán không bao giờ làm chết pipeline
+  }
+
+  return finalList
 }
 
 export type Outline = {

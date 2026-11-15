@@ -50,8 +50,10 @@ export async function syncVectorColumn(): Promise<{ synced: boolean; rows: numbe
   }
 }
 
-export async function vectorTopK(query: string, k = 6, opts?: { kind?: string }): Promise<ScoredNode[]> {
-  const qv = await embedOne(query, "query")
+export async function vectorTopK(query: string, k = 6, opts?: { kind?: string; qv?: number[] }): Promise<ScoredNode[]> {
+  // P1 (RB 5.2): caller truyền sẵn qv (đã embed) thì dùng lại — tránh embed cùng câu
+  // hỏi nhiều lần khi local mode + kgpath + shadow chạy song song trong 1 lượt retrieve.
+  const qv = opts?.qv ?? (await embedOne(query, "query"))
 
   // nhanh: pgvector HNSW (nếu scripts/pgvector-upgrade.ts đã chạy)
   if (await pgvectorReady()) {
@@ -125,8 +127,8 @@ export type ScoredCommunity = {
   score: number
 }
 
-export async function globalTopCommunities(query: string, k = 3): Promise<ScoredCommunity[]> {
-  const qv = await embedOne(query, "query")
+export async function globalTopCommunities(query: string, k = 3, opts?: { qv?: number[] }): Promise<ScoredCommunity[]> {
+  const qv = opts?.qv ?? (await embedOne(query, "query"))
   const comms = await db.graphCommunity.findMany() // số lượng nhỏ (vài chục) — quét thẳng
   const scored: ScoredCommunity[] = []
   for (const c of comms) {

@@ -298,6 +298,28 @@ model IngestionQuery {
   watermark Json? // con trỏ lấy tăng dần → ingest idempotent
 }
 
+// ─── RETRIEVAL EVAL (RB 8 — golden set + shadow mode TIER 0–1) ───
+// Mỗi dòng = 1 câu hỏi × 1 mode retrieval ở 1 đợt chạy. Shadow chỉ chạy tầng
+// retrieval thuần (không LLM — RB 8.4). Retention 30 ngày — dọn trong CONSOLIDATE.
+model RetrievalEval {
+  id             String   @id @default(uuid())
+  runId          String // đợt đánh giá (golden: golden-<ts>) / jobId (shadow)
+  kind           String // golden|shadow
+  mode           String // v1|v2 (P1: kgpath được tính trong v2)
+  question       String
+  qType          String? // mô tả|nhân quả|dự báo
+  firstMode      String? // mode router thử đầu tiên theo type câu hỏi
+  firstModeHit   Boolean? // đạt ≥3 nguồn trust ≥0.5 ngay mode đầu (RB 8.3 #2)
+  cascaded       Boolean  @default(false) // mode đầu không đủ → rơi xuống mode kế
+  rankedSourceIds Json // string[] theo thứ tự trả về (sau lọc trust)
+  scores         Json? // number[] tương ứng (RRF/rerank)
+  sourceCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([runId])
+  @@index([kind, createdAt])
+}
+
 // ─── SỐ LIỆU NỀN TẢNG (module Analytics · cron 23:00 gom) ───
 model ArticleMetric {
   id          String   @id @default(uuid())

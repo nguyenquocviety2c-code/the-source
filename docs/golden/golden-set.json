@@ -1,0 +1,572 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-15T09:45:32.164Z",
+  "snapshot": {
+    "sourceCount": 1086,
+    "nodeCount": 13898,
+    "note": "đánh giá về sau luôn đo trên câu chữ cố định này (RB 8.3)"
+  },
+  "llmCallsUsed": 4,
+  "questions": [
+    {
+      "id": "gs-formal-01",
+      "domain": "formal",
+      "q": "Debiased/double machine learning được ứng dụng nhiều nhất ở lĩnh vực kinh tế nào?",
+      "type": "mô tả",
+      "origin": "project:CAUSAL-2026-11"
+    },
+    {
+      "id": "gs-formal-02",
+      "domain": "formal",
+      "q": "Báo cáo ống mềm (sensitivity, robust ML) có phải chuẩn mực chưa?",
+      "type": "nhân quả",
+      "origin": "project:CAUSAL-2026-11"
+    },
+    {
+      "id": "gs-formal-03",
+      "domain": "formal",
+      "q": "How does MedRAG enhance retrieval-augmented generation with knowledge graph-elicited reasoning for healthcare copilot systems?",
+      "type": "mô tả",
+      "origin": "derived:MedRAG: Enhancing Retrieval-augmented Generation with Knowledge Graph-Elicited Reasoning f"
+    },
+    {
+      "id": "gs-formal-04",
+      "domain": "formal",
+      "q": "What components does the GraphRAG framework combine for historical text analysis in computational humanities?",
+      "type": "mô tả",
+      "origin": "derived:Research on graph-retrieval augmented generation based on historical text knowledge graphs"
+    },
+    {
+      "id": "gs-formal-05",
+      "domain": "formal",
+      "q": "How does KG-Anchored RAG integrate topic modeling and knowledge graphs for power system professional documents?",
+      "type": "mô tả",
+      "origin": "derived:KG-Anchored RAG: Retrieval-Augmented Generation for Power System Professional Documents In"
+    },
+    {
+      "id": "gs-formal-06",
+      "domain": "formal",
+      "q": "What challenges does CARTBench address in evaluating shopping advice for complex requests with timelines?",
+      "type": "mô tả",
+      "origin": "derived:CARTBench: Rubric-Based Evaluation of Shopping Advice for Complex and Ambiguous Requests w"
+    },
+    {
+      "id": "gs-formal-07",
+      "domain": "formal",
+      "q": "How does the multi-granularity memory extraction system work for multi-user, multi-agent interaction?",
+      "type": "mô tả",
+      "origin": "derived:Who Remembers What? Multi-Granularity Memory Extraction for Multi-User, Multi-Agent Intera"
+    },
+    {
+      "id": "gs-formal-08",
+      "domain": "formal",
+      "q": "How does LRPLAN enable multi-agent collaboration for planning with implicit and explicit constraints?",
+      "type": "mô tả",
+      "origin": "derived:LRPLAN: A Multi-Agent Collaboration of Large Language and Reasoning Models for Planning wi"
+    },
+    {
+      "id": "gs-formal-09",
+      "domain": "formal",
+      "q": "What are the main approaches to causal inference discussed in the survey?",
+      "type": "mô tả",
+      "origin": "derived:A Survey on Causal Inference"
+    },
+    {
+      "id": "gs-formal-10",
+      "domain": "formal",
+      "q": "How do transformer architectures scale in foundation models according to the review?",
+      "type": "mô tả",
+      "origin": "derived:Transformer architectures scaling laws and in context learning in foundation models"
+    },
+    {
+      "id": "gs-formal-11",
+      "domain": "formal",
+      "q": "How does knowledge graph-based retrieval-augmented generation improve schema matching?",
+      "type": "mô tả",
+      "origin": "derived:Knowledge Graph-based Retrieval-Augmented Generation for Schema Matching"
+    },
+    {
+      "id": "gs-formal-12",
+      "domain": "formal",
+      "q": "What training-inference mismatch issues does on-policy distillation face with quantized inference?",
+      "type": "mô tả",
+      "origin": "derived:How Much Training-Inference Mismatch Can On-Policy Distillation Tolerate?"
+    },
+    {
+      "id": "gs-formal-13",
+      "domain": "formal",
+      "q": "How do training data size and model size affect the performance of neural language models?",
+      "type": "nhân quả",
+      "origin": "derived:Scaling Laws for Neural Language Models"
+    },
+    {
+      "id": "gs-formal-14",
+      "domain": "formal",
+      "q": "How does the size of medical imaging datasets affect the performance of foundation vision encoders?",
+      "type": "nhân quả",
+      "origin": "derived:Data Scaling Laws for Radiology Foundation Models"
+    },
+    {
+      "id": "gs-formal-15",
+      "domain": "formal",
+      "q": "How does model capacity and historical information impact forecasting performance in time series models?",
+      "type": "nhân quả",
+      "origin": "derived:A Unified Scaling Law for Time Series Foundation Models"
+    },
+    {
+      "id": "gs-formal-16",
+      "domain": "formal",
+      "q": "How does linear complexity affect the scaling capacity of language models?",
+      "type": "nhân quả",
+      "origin": "derived:Scaling Laws for Linear Complexity Language Models"
+    },
+    {
+      "id": "gs-formal-17",
+      "domain": "formal",
+      "q": "How does the debiasing/double machine learning approach improve instrumental variable quantile regressions?",
+      "type": "nhân quả",
+      "origin": "derived:Debiased/Double Machine Learning for Instrumental Variable Quantile Regressions"
+    },
+    {
+      "id": "gs-formal-18",
+      "domain": "formal",
+      "q": "How does operational graph reasoning improve risk-constrained repair planning for LLM agents?",
+      "type": "nhân quả",
+      "origin": "derived:Time-Varying Operational Graph Reasoning and Risk-Constrained Repair Planning for Tool-Aug"
+    },
+    {
+      "id": "gs-formal-19",
+      "domain": "formal",
+      "q": "How does the Bayesian approach in double machine learning address regularization-induced confounding in causal inference?",
+      "type": "nhân quả",
+      "origin": "derived:Bayesian Double Machine Learning for Causal Inference"
+    },
+    {
+      "id": "gs-formal-20",
+      "domain": "formal",
+      "q": "How does cross-modal alignment affect scaling world action models in video and action prediction?",
+      "type": "nhân quả",
+      "origin": "derived:SWAM: Scaling World Action Models with Cross-Modal Alignment"
+    },
+    {
+      "id": "gs-life-01",
+      "domain": "life",
+      "q": "What machine learning methodologies are used for predicting RNA-small molecule interactions?",
+      "type": "mô tả",
+      "origin": "derived:Machine learning for RNA-small molecule interactions: methodologies, evaluation, and futur"
+    },
+    {
+      "id": "gs-life-02",
+      "domain": "life",
+      "q": "How does the HelixDTA model improve drug-target affinity prediction?",
+      "type": "mô tả",
+      "origin": "derived:HelixDTA: Dual-Branch Sequence-Structure Learning with Complete Target Structures for Robu"
+    },
+    {
+      "id": "gs-life-03",
+      "domain": "life",
+      "q": "What computational approaches are employed for drug screening in drug-resistant tuberculosis?",
+      "type": "mô tả",
+      "origin": "derived:Computational drug screening for drug-resistant tuberculosis: advances, challenges, and fu"
+    },
+    {
+      "id": "gs-life-04",
+      "domain": "life",
+      "q": "What strategies are used for domain-specific BERT pre-training in German medical NLP?",
+      "type": "mô tả",
+      "origin": "derived:The word and the way: strategies for domain-specific BERT pre-training in German medical N"
+    },
+    {
+      "id": "gs-life-05",
+      "domain": "life",
+      "q": "How does machine learning enhance single-cell RNA sequencing analysis in cancer research?",
+      "type": "mô tả",
+      "origin": "derived:Abstract 878: Enhancing single-cell RNA sequencing analysis in cancer research: A machine "
+    },
+    {
+      "id": "gs-life-06",
+      "domain": "life",
+      "q": "What machine learning applications are used for medical imaging-based COVID-19 detection?",
+      "type": "mô tả",
+      "origin": "derived:Machine learning for medical imaging‐based COVID‐19 detection and diagnosis"
+    },
+    {
+      "id": "gs-life-07",
+      "domain": "life",
+      "q": "What is the NeuraGraph framework and how does it facilitate biomedical text mining?",
+      "type": "mô tả",
+      "origin": "derived:NeuraGraph: a visual workflow framework for reproducible biomedical text mining with LLM-a"
+    },
+    {
+      "id": "gs-life-08",
+      "domain": "life",
+      "q": "How does the meta-scoring approach improve the curation of synthetic RNA 3D structures?",
+      "type": "mô tả",
+      "origin": "derived:Meta-Scoring Approach to Curate Synthetic RNA 3D Structures."
+    },
+    {
+      "id": "gs-life-09",
+      "domain": "life",
+      "q": "What geometric deep learning-based models are used for small-molecule drug discovery?",
+      "type": "mô tả",
+      "origin": "derived:Geometric Deep Learning-Based Drug Design Models for Small-Molecule Drug Discovery."
+    },
+    {
+      "id": "gs-life-10",
+      "domain": "life",
+      "q": "How does the quality-aware multi-source data fusion enhance Medical Concept Normalization?",
+      "type": "mô tả",
+      "origin": "derived:Quality-aware multi-source data fusion and enhancement for Medical Concept Normalization u"
+    },
+    {
+      "id": "gs-life-11",
+      "domain": "life",
+      "q": "What are the emerging frontiers for AI in single-cell genomics?",
+      "type": "mô tả",
+      "origin": "derived:Emerging frontiers for AI in single-cell genomics."
+    },
+    {
+      "id": "gs-life-12",
+      "domain": "life",
+      "q": "How does AlphaFold expand its reach in natural product research?",
+      "type": "mô tả",
+      "origin": "derived:From structure prediction to ligand-target recognition: expanding the reach of AlphaFold i"
+    },
+    {
+      "id": "gs-life-13",
+      "domain": "life",
+      "q": "What molecular mechanisms link chronic kidney disease and ischemic cardiomyopathy?",
+      "type": "nhân quả",
+      "origin": "derived:What Links Chronic Kidney Disease and Ischemic Cardiomyopathy? A Comprehensive Bioinformat"
+    },
+    {
+      "id": "gs-life-14",
+      "domain": "life",
+      "q": "How does artificial intelligence help overcome antibacterial drug resistance?",
+      "type": "nhân quả",
+      "origin": "derived:Artificial Intelligence as a Multifaceted Toolkit for Antibacterial Drug Discovery against"
+    },
+    {
+      "id": "gs-life-15",
+      "domain": "life",
+      "q": "How does machine learning analysis of Alzheimer's disease data differ across cortex and hippocampus regions?",
+      "type": "nhân quả",
+      "origin": "derived:Machine Learning Analysis of Alzheimer’s Disease Single-Cell RNA-Sequencing Data across Co"
+    },
+    {
+      "id": "gs-life-16",
+      "domain": "life",
+      "q": "What are the immune-related molecular links between asthma and Alzheimer's disease?",
+      "type": "nhân quả",
+      "origin": "derived:Immune-related molecular links between asthma and Alzheimer's disease identified by multi-"
+    },
+    {
+      "id": "gs-life-17",
+      "domain": "life",
+      "q": "How does machine learning improve the prediction of prognosis and immunotherapy response in lung adenocarcinoma?",
+      "type": "nhân quả",
+      "origin": "derived:Machine-learning and combined analysis of single-cell and bulk-RNA sequencing identified a"
+    },
+    {
+      "id": "gs-life-18",
+      "domain": "life",
+      "q": "What biomarkers for ischemic cardiomyopathy are identified through single-cell RNA sequencing analysis?",
+      "type": "nhân quả",
+      "origin": "derived:Single-cell RNA sequencing pseudobulk analysis and machine learning identify candidate bio"
+    },
+    {
+      "id": "gs-life-19",
+      "domain": "life",
+      "q": "How does integrating bulk and single-cell RNA sequencing reveal protein secretion pathways in osteoporosis?",
+      "type": "nhân quả",
+      "origin": "derived:Integrating bulk transcriptomics and single-cell RNA sequencing reveals protein secretion "
+    },
+    {
+      "id": "gs-life-20",
+      "domain": "life",
+      "q": "How does AI-driven computational drug design impact the pharmaceutical development timeline?",
+      "type": "nhân quả",
+      "origin": "derived:AI-driven computational drug design: tools, workflow and challenges."
+    },
+    {
+      "id": "gs-social-01",
+      "domain": "social",
+      "q": "ML thay đổi phương pháp nghiên cứu KHXH như thế nào — ở khâu nào của chuỗi nghiên cứu?",
+      "type": "mô tả",
+      "origin": "project:CSS-2026-11"
+    },
+    {
+      "id": "gs-social-02",
+      "domain": "social",
+      "q": "Những quy trình ra quyết định nào hưởng lợi nhiều nhất từ dự báo ML bổ trợ?",
+      "type": "mô tả",
+      "origin": "project:CSS-2026-11"
+    },
+    {
+      "id": "gs-social-03",
+      "domain": "social",
+      "q": "Nhà nghiên cứu XH cần kiểm chứng gì trước khi tin một kết quả ML?",
+      "type": "nhân quả",
+      "origin": "project:CSS-2026-11"
+    },
+    {
+      "id": "gs-social-04",
+      "domain": "social",
+      "q": "Thuật toán sàng lọc ứng viên tạo ra khác biệt đo được nào theo bằng chứng công bố?",
+      "type": "mô tả",
+      "origin": "project:FAIR-2026-11"
+    },
+    {
+      "id": "gs-social-05",
+      "domain": "social",
+      "q": "Audit tự nguyện có giảm khác biệt đo được không?",
+      "type": "nhân quả",
+      "origin": "project:FAIR-2026-11"
+    },
+    {
+      "id": "gs-social-06",
+      "domain": "social",
+      "q": "AI tạo sinh thay đổi cách con người đánh giá và tham gia vào quá trình sáng tạo như thế nào?",
+      "type": "mô tả",
+      "origin": "project:CSS-2026-12"
+    },
+    {
+      "id": "gs-social-07",
+      "domain": "social",
+      "q": "Sự phụ thuộc vào AI trong ý tưởng sáng tạo có làm suy giảm khả năng độc lập sáng tạo của con người không?",
+      "type": "nhân quả",
+      "origin": "project:CSS-2026-12"
+    },
+    {
+      "id": "gs-social-08",
+      "domain": "social",
+      "q": "Các yếu tố nào trong quy trình AI tạo sinh (ví dụ: gợi ý ý tưởng, đánh giá) có tác động mạnh nhất đến nhận thức về sự 'sáng tạo' của người dùng?",
+      "type": "dự báo",
+      "origin": "project:CSS-2026-12"
+    },
+    {
+      "id": "gs-social-09",
+      "domain": "social",
+      "q": "How do algorithmic risk assessments affect decision quality in criminal justice?",
+      "type": "nhân quả",
+      "origin": "project:E2E-V2-2026-11"
+    },
+    {
+      "id": "gs-social-10",
+      "domain": "social",
+      "q": "What methods improve fairness of machine learning models in high-stakes domains?",
+      "type": "mô tả",
+      "origin": "project:E2E-V2-2026-11"
+    },
+    {
+      "id": "gs-social-11",
+      "domain": "social",
+      "q": "What method did the researchers use to map occupational labor market micro data with a measure of exposure and complementary to AI in Denmark's labor market?",
+      "type": "mô tả",
+      "origin": "derived:The Impact of Artificial Intelligence on Denmark’s Labor Market"
+    },
+    {
+      "id": "gs-social-12",
+      "domain": "social",
+      "q": "How does the Multi-Stage Mixed-Methods Framework (MSMMF) combine hypothesis development and hypothesis testing in social sciences?",
+      "type": "mô tả",
+      "origin": "derived:The Multi-Stage Mixed Methods Framework: A new research design to combine hypothesis devel"
+    },
+    {
+      "id": "gs-social-13",
+      "domain": "social",
+      "q": "What machine learning techniques were applied to the Level of Service/Case Management Inventory (LS/CMI) for predicting criminal recidivism?",
+      "type": "mô tả",
+      "origin": "derived:The Application of Machine Learning to a General Risk–Need Assessment Instrument in the Pr"
+    },
+    {
+      "id": "gs-social-14",
+      "domain": "social",
+      "q": "What are the main governance, privacy, and observability challenges in cloud and AI ecosystems according to the review?",
+      "type": "mô tả",
+      "origin": "derived:Bridging Compliance and Accountability: Governance, Privacy, and Observability Challenges "
+    },
+    {
+      "id": "gs-social-15",
+      "domain": "social",
+      "q": "How does the study on social determinants of health identify the trends and research prospects of machine learning usage?",
+      "type": "mô tả",
+      "origin": "derived:A scoping review on the use of machine learning in research on social determinants of heal"
+    },
+    {
+      "id": "gs-social-16",
+      "domain": "social",
+      "q": "What computational methods does computational social science use to address social science problems according to the study?",
+      "type": "mô tả",
+      "origin": "derived:From Symbols to Embeddings: A Tale of Two Representations in Computational Social Science"
+    },
+    {
+      "id": "gs-social-17",
+      "domain": "social",
+      "q": "How does the AI-policy-governance nexus shift corporate governance toward stakeholders under sustainability-oriented policy regimes?",
+      "type": "nhân quả",
+      "origin": "derived:The AI-policy-governance nexus: How regulation and AI shift corporate governance toward st"
+    },
+    {
+      "id": "gs-social-18",
+      "domain": "social",
+      "q": "How does algorithmic decision-making in information systems raise ethical questions regarding transparency, accountability, bias, and fairness?",
+      "type": "nhân quả",
+      "origin": "derived:THE INTERPLAY OF INFORMATION SYSTEMS AND ETHICS IN ALGORITHMIC DECISION-MAKING"
+    },
+    {
+      "id": "gs-social-19",
+      "domain": "social",
+      "q": "How does algorithmic bias in AI-based assessment systems amplify educational inequities?",
+      "type": "nhân quả",
+      "origin": "derived:Assessing Algorithmic Fairness: Bias Analysis and Equity Principles in AI-Based Assessment"
+    },
+    {
+      "id": "gs-social-20",
+      "domain": "social",
+      "q": "How does the use of algorithmic systems in the public sector affect accountability and privacy in decision-making contexts?",
+      "type": "nhân quả",
+      "origin": "derived:Algorithms and Decision-Making in the Public Sector"
+    },
+    {
+      "id": "gs-applied-01",
+      "domain": "applied",
+      "q": "AI đang thay đổi cơ cấu việc làm trong ngành tài chính ngân hàng như thế nào?",
+      "type": "mô tả",
+      "origin": "project:LABOR-2026-11"
+    },
+    {
+      "id": "gs-applied-02",
+      "domain": "applied",
+      "q": "Tác động của việc triển khai AI đến sự ổn định và an toàn việc làm của lao động có trình độ cao trong ngành ngân hàng?",
+      "type": "nhân quả",
+      "origin": "project:LABOR-2026-11"
+    },
+    {
+      "id": "gs-applied-03",
+      "domain": "applied",
+      "q": "Dự báo sự thay đổi về nhu cầu kỹ năng lao động trong ngành tài chính ngân hàng trong 5 năm tới do sự phát triển của AI?",
+      "type": "dự báo",
+      "origin": "project:LABOR-2026-11"
+    },
+    {
+      "id": "gs-applied-04",
+      "domain": "applied",
+      "q": "What contextual topic modeling and content analysis methods are used to examine the relationship between artificial intelligence and sustainable energy?",
+      "type": "mô tả",
+      "origin": "derived:Artificial intelligence for Sustainable Energy: A Contextual Topic Modeling and Content An"
+    },
+    {
+      "id": "gs-applied-05",
+      "domain": "applied",
+      "q": "How do AI-enhanced BIM systems enable real-time energy performance simulation in building design?",
+      "type": "mô tả",
+      "origin": "derived:AI-enhanced BIM Systems for Real-time Energy Performance Simulation"
+    },
+    {
+      "id": "gs-applied-06",
+      "domain": "applied",
+      "q": "What machine learning techniques enable the intelligent characterization of two-dimensional materials at atomic-scale?",
+      "type": "mô tả",
+      "origin": "derived:From Data to Discovery: Machine Learning–Enabled Intelligent Characterization of Two‐Dimen"
+    },
+    {
+      "id": "gs-applied-07",
+      "domain": "applied",
+      "q": "What hybrid theoretical framework integrates Kingdon's Multiple Streams Framework with Bau to evaluate public policy in Andalusia?",
+      "type": "mô tả",
+      "origin": "derived:Public Policy Evaluation in the Andalusian Government Agenda"
+    },
+    {
+      "id": "gs-applied-08",
+      "domain": "applied",
+      "q": "What machine learning approach provides quantitative information for gamblers to judge relative product risk in skill-based gambling?",
+      "type": "mô tả",
+      "origin": "derived:A machine learning perspective on responsible gambling"
+    },
+    {
+      "id": "gs-applied-09",
+      "domain": "applied",
+      "q": "What application dependent design principles for two-dimensional materials are discovered through machine learning?",
+      "type": "mô tả",
+      "origin": "derived:Machine learning enabled discovery of application dependent design principles for two-dime"
+    },
+    {
+      "id": "gs-applied-10",
+      "domain": "applied",
+      "q": "How does English administrative law apply to automated public-sector decision-making systems that employ machine learning techniques?",
+      "type": "nhân quả",
+      "origin": "derived:Administrative Law and the Machines of Government: Judicial Review of Automated Public-Sec"
+    },
+    {
+      "id": "gs-applied-11",
+      "domain": "applied",
+      "q": "What ethical considerations must be addressed when using AI in environmental solutions for climate change?",
+      "type": "mô tả",
+      "origin": "derived:AI and Environmental Ethics: The Role of AI in Addressing Climate Change Ethical Considera"
+    },
+    {
+      "id": "gs-applied-12",
+      "domain": "applied",
+      "q": "What is the difference between machine learning and deep learning in intelligent systems?",
+      "type": "mô tả",
+      "origin": "derived:Machine learning and deep learning"
+    },
+    {
+      "id": "gs-applied-13",
+      "domain": "applied",
+      "q": "How does graph-based machine learning integrate experimental and computational data for materials discovery?",
+      "type": "mô tả",
+      "origin": "derived:A materials map integrating experimental and computational data via graph-based machine le"
+    },
+    {
+      "id": "gs-applied-14",
+      "domain": "applied",
+      "q": "What AI modeling techniques are used to optimize carbon emissions and renewable energy in the U.S. power sector?",
+      "type": "mô tả",
+      "origin": "derived:AI-Powered Modeling of Carbon Emissions and Renewable Energy Optimization in the U.S. Powe"
+    },
+    {
+      "id": "gs-applied-15",
+      "domain": "applied",
+      "q": "What machine learning and deep learning approaches are most effective for cybersecurity intrusion detection systems?",
+      "type": "mô tả",
+      "origin": "derived:Machine Learning and Deep Learning Approaches for CyberSecurity: A Review"
+    },
+    {
+      "id": "gs-applied-16",
+      "domain": "applied",
+      "q": "What advances has AI brought to environmental sustainability in areas like remote sensing, climate modeling, and biodiversity?",
+      "type": "mô tả",
+      "origin": "derived:AI for Environmental Sustainability: Advances, Challenges, and Future Directions"
+    },
+    {
+      "id": "gs-applied-17",
+      "domain": "applied",
+      "q": "What are the strengths, limitations, and gaps in AI-driven and simulation-based multi-objective building envelope optimization?",
+      "type": "mô tả",
+      "origin": "derived:AI-driven and simulation-based multi-objective building envelope optimization: Strengths, "
+    },
+    {
+      "id": "gs-applied-18",
+      "domain": "applied",
+      "q": "How does AI improve the optimization of energy efficiency and reduction of emissions for sustainable energy and climate change mitigation?",
+      "type": "nhân quả",
+      "origin": "derived:AI for Sustainable Energy and Climate Change Mitigation"
+    },
+    {
+      "id": "gs-applied-19",
+      "domain": "applied",
+      "q": "What machine learning algorithms are used to conduct sentiment analysis of public perception regarding Electronic Road Pricing policies?",
+      "type": "mô tả",
+      "origin": "derived:Public Perception Modeling of Electronic Road Pricing Policies Using Machine Learning"
+    },
+    {
+      "id": "gs-applied-20",
+      "domain": "applied",
+      "q": "How does scientific evidence and policy evaluation improve decision-making processes in contemporary democracies?",
+      "type": "nhân quả",
+      "origin": "derived:Evaluation use and learning in public policy"
+    }
+  ]
+}

@@ -161,7 +161,7 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
         const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
           const projForRetrieval =
             eff.questions.length > 0 ? { ...project, researchQuestions: eff.questions.map((q) => ({ q, type: "tb" })) } : project
-          const sources = await collectSources(projForRetrieval)
+          const sources = await collectSources(projForRetrieval, { jobId: runner.jobId })
           if (sources.length < 3) throw new Error(`chỉ retrieval được ${sources.length} nguồn — cần ≥ 3 (kho còn non hoặc truy vấn lệch)`)
           return { sources: sources as unknown as Record<string, unknown>[] }
         })
@@ -264,7 +264,7 @@ async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
           projEff.questions.length > 0
             ? { ...project, researchQuestions: projEff.questions.map((q) => ({ q, type: "tb" })) }
             : project
-        const sources = await collectSources(projForRetrieval)
+        const sources = await collectSources(projForRetrieval, { jobId: runner.jobId })
         if (sources.length < 3) throw new Error(`chỉ retrieval được ${sources.length} nguồn — cần ≥ 3 (kho còn non hoặc truy vấn lệch)`)
         return { sources: sources as unknown as Record<string, unknown>[] }
       })
@@ -628,7 +628,13 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     const r = await syncVectorColumn()
     return r as unknown as Record<string, unknown>
   })
-  // 5) thống kê kho
+  // 5) RB 8.4 — dọn log RetrievalEval quá 30 ngày (retention kho đánh giá retrieval)
+  const evalRetention = await runner.runStep("consolidate:eval_retention", `consolidate:evalret:${dateKey}`, async () => {
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    const r = await db.retrievalEval.deleteMany({ where: { createdAt: { lt: cutoff } } })
+    return { deleted: r.count }
+  })
+  // 6) thống kê kho
   const stats = {
     sources: await db.source.count(),
     nodes: await db.graphNode.count(),
@@ -636,7 +642,7 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     articles: await db.article.count(),
     communities: await db.graphCommunity.count(),
   }
-  return { recheck: recheck.result, memory: memory.result, communities: communities.result, vectorSync: vecsync.result, stats }
+  return { recheck: recheck.result, memory: memory.result, communities: communities.result, vectorSync: vecsync.result, evalRetention: evalRetention.result, stats }
 }
 
 // ─────────────────────────── DISPATCH ───────────────────────────

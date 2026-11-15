@@ -17,6 +17,18 @@
 > chạy nhưng kết quả chỉ để nạp node rows, danh sách nguồn cuối vẫn chỉ từ vector top-k
 > (láng giềng hop không bao giờ vào seen). Sửa đúng chỗ = KG path mode P1 (RB 5.2).
 > Nguồn dữ liệu mới: **Kaggle PAT** (env `KAGGLE_PAT`) — đã xác minh hoạt động; xem RB 12.
+>
+> **v4 (triển khai P1 + golden set 15/11/2026):** P1 code xong và bật trong v2:
+> `src/lib/retrieval.ts` (TIER 0 router mềm theo type câu hỏi + TIER 1 RRF mọi danh sách +
+> KG path mode RB 5.2 + láng giềng 1-hop thật — sửa F13 + shadow v1 thuần); CRAG-lite
+> (RB 5.1: grader gộp → rewrite → re-retrieve, ≤ 2 vòng, cap 8 call/project) trong
+> `agents/researcher.ts`; bảng `RetrievalEval` (RB 8.4, retention 30 ngày dọn ở
+> CONSOLIDATE) + shadow mode tự chạy khi v2 bật (jobId truyền từ phases.ts); golden set
+> 80 câu + qrels LLM-as-judge (rubric `rubric-3muc-v1` đóng băng) + baseline chạy qua
+> `scripts/golden-set-{build,qrels,eval}.ts` — số liệu ở `docs/golden/baseline-*.md`.
+> **F15 (phát hiện khi chạy judge):** SDK z-ai in 429 như lỗi chết nhưng không phá
+> tiến trình khi có handler `unhandledRejection`; GLM hạn mức theo cửa sổ dài (~giờ)
+> — judge phải pacing 2s/câu + retry 45s (đã vá trong script qrels).
 
 ## 1. Hiện trạng: THE SOURCE đã là Hybrid GraphRAG
 
@@ -238,8 +250,8 @@ Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ th�
 
 | Giai đoạn | Việc | Tiêu chí hoàn thành |
 |---|---|---|
-| **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; còn: baseline golden set (RB 8) trước khi chốt ngưỡng P1 |
-| P1 | CRAG-lite + KG path mode (RB 5.2) — **kèm sửa F13: láng giềng hop thật** | Số câu hỏi thiếu nguồn giảm so ngưỡng chốt từ baseline P0; budget researcher ≤ 8 không vượt; câu nhân quả có nguồn từ cạnh đồ thị |
+| **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; baseline golden 50/80 câu đã chạy (bảng dưới) — còn bù 30 câu khi hạn mức GLM nguội |
+| **P1 (đã code + bật 15/11, xem baseline)** | CRAG-lite + KG path mode (RB 5.2) + **đã sửa F13: láng giềng hop thật** | Code xong trong `retrieval.ts` + `researcher.ts`; đo đầy đủ sau khi qrels đủ 80 câu + shadow tích luỹ ≥ 1 tuần; ngưỡng chốt SAU số liệu đó (RB 10) |
 | P2 | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Câu hỏi dự báo có câu trả lời từ digest; ≤ 5 call/đêm ổn định 7 ngày liên tiếp |
 | P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
 
@@ -258,7 +270,45 @@ P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam k
 - pgvector dựng lại (`vec` halfvec(2048) + HNSW, backfill 1119 vector) — cột vec đã từng mất sau reset sandbox, nhớ chạy lại sau mỗi lần `bun run db:push`.
 - `RETRIEVAL_MODE=v2` đã bật.
 - E2E project `E2E-V2-2026-11`: bài "When Algorithms Judge…" 2341 từ, 7 nguồn trích đều đúng đề tài
-  (trust 0.9–1.0), llmUsed 6/40 (rerank đúng 1 call — đạt RB 4.4). Bài đang chờ Cổng 2 (TB duyệt/xoá).
+  (trust 0.9–1.0), llmUsed 6/40 (rerank đúng 1 call — đạt RB 4.4). Bài đã bị TB yêu cầu xoá
+  cùng lô bài trùng sáng 15/11 (dọn Cổng 2) — đề tài E2E chuyển `archived`.
+
+### 10.2 Nhật ký triển khai P1 + baseline golden set (15/11/2026)
+
+**Đã triển khai (bật ngay trong v2, rollback vẫn là `RETRIEVAL_MODE=v1`):**
+- `src/lib/retrieval.ts` — tầng TIER 0–1 thuần dùng chung cho pipeline + shadow + eval:
+  router mềm theo type (mô tả→local, nhân quả→kgpath, dự báo→global community), RRF fuse
+  MỌI danh sách (kgpath/global/dense/láng giềng/lexical), lọc trust batch, cache vector
+  câu hỏi. KG path mode duyệt cạnh `cites`/`uses_method` CÓ HƯỚNG 2-hop, bậc ≤ 10 (RB 5.2).
+  Láng giềng 1-hop giờ là DANH SÁCH RRF thật — sửa F13 (trước đây kết quả hop bị bỏ).
+- `agents/researcher.ts` — CRAG-lite (RB 5.1): grader gộp 1 call → thiếu thì rewrite 1 call
+  (tiếng Anh) → re-retrieve thuần, tối đa 2 vòng; cap researcher 8 call/project (rerank 1 +
+  grader/rewrite ≤ 7); rerank chuyển xuống SAU CRAG để pool cuối cùng được xếp hạng 1 lần;
+  mọi vòng ghi AgentRun (`collect_v2_diag`) — thoả yêu cầu ghi phân tích sau của RB 5.1.
+- Shadow mode (RB 8.4): `collectSourcesV2({jobId})` chạy song song v1 thuần + ghi 2 dòng
+  RetrievalEval (kind=shadow)/câu hỏi; retention 30 ngày dọn ở bước CONSOLIDATE mới
+  `consolidate:eval_retention`.
+- Golden set (RB 8.1–8.2): 80 câu (20/domain; 15 câu từ charter thật + 65 suy dẫn từ nguồn
+  thật; loại: 49 mô tả / 29 nhân quả / 2 dự báo) — `docs/golden/golden-set.json` CỐ ĐỊNH.
+  Qrels LLM-as-judge rubric `rubric-3muc-v1` (đóng băng), spot-check 10% ở
+  `docs/golden/spot-check.md` — **TB cần đối chiếu trước khi chốt ngưỡng** (RB 8.2).
+
+**Baseline tạm (50/80 câu — formal 20 + life 20 + social 10; còn thiếu applied 20 do
+GLM 429 hạn mức theo giờ, bù khi nguội: chạy lại `golden-set-qrels.ts` rồi `golden-set-eval.ts`):**
+
+| Chỉ số | v1 (cũ) | v2 (P0+P1) | Đọc |
+|---|---|---|---|
+| relevance@6 (CHÍNH) | 69.3% | 67.7% | chênh −1.6pp < sai số mẫu 50 câu (~±7pp) — xem như KHÔNG GIẢM (RB 4.4) |
+| hit-rate mode đầu | 100% | 98.0% (cascade 2%) | cả hai gần bão hoà trên kho hiện tại |
+| có nguồn grade-2 trong top-6 | 86.0% | 88.0% | v2 nhỉnh hơn ở tầng chất lượng cao |
+| số nguồn trả về cho tầng sau | 6.0 | 19.2 | v2 nuôi rerank + writer bằng pool lớn hơn 3× — giá trị thật nằm ở tầng này |
+| chi phí LLM/câu (TIER 0–1) | 0 | 0 | đúng thiết kế shadow (RB 8.4) |
+
+Ghi chú đọc baseline: (1) rel@6 đo TRƯỚC rerank — rerank/CRAG của v2 chưa tính vào
+(theo dõi qua shadow mode trong pipeline thật); (2) câu `dự báo` chỉ có 2 câu — quá ít,
+chờ P2 digest; (3) láng giềng 1-hop hiện trả 0 nguồn vì references phần lớn là node stub
+chưa có nguồn thật — cơ sở hạ tầng sẵn, giá trị tăng theo độ phủ kho; (4) **chưa chốt
+ngưỡng P1/P2** — chờ qrels đủ 80 câu + shadow ≥ 1 tuần (RB 10).
 
 ## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
 
