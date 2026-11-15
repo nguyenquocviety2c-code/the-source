@@ -46,7 +46,8 @@ model Project {
   jobs             Job[]
   agentRuns        AgentRun[]
   graphNodes       GraphNode[]
-  ideas            Idea[]
+  ideas            Idea[] @relation("IdeaSourceProject")
+  convertedIdeas   Idea[] @relation("IdeaConvertedProject")
 }
 
 // ─── NGUỒN & TRÍCH DẪN (BB 4.1–4.2) ───
@@ -379,12 +380,14 @@ model Idea {
   status    String   @default("new") // new|exploring|converted|dismissed
   origin    String   @default("article") // article|tb|series
   articleId String? // bài viết sinh ra ý tưởng (nullable — ý thêm tay)
-  projectId String? // đề tài sinh ra (series charter có thể gắn sẵn)
+  projectId String? // đề tài NGUỒN GỐC sinh ra ý tưởng (bài thuộc charter nào)
+  convertedProjectId String? // đề tài TB tạo khi bấm "Đã thành đề tài" (Cổng 1)
   tags      Json? // string[] — nhãn chủ đề vd ["rag","rerank"]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  article   Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  article          Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  project          Project? @relation("IdeaSourceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  convertedProject Project? @relation("IdeaConvertedProject", fields: [convertedProjectId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([articleId])

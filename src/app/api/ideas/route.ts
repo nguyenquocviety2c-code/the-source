@@ -19,6 +19,8 @@ export type IdeaCard = {
   articleId: string | null
   articleTitle: string | null
   projectCode: string | null
+  convertedCode: string | null
+  convertedStatus: string | null
   createdAt: string
 }
 
@@ -29,6 +31,7 @@ async function listIdeas(): Promise<IdeaCard[]> {
     include: {
       article: { select: { title: true } },
       project: { select: { code: true } },
+      convertedProject: { select: { code: true, status: true } },
     },
   })
   return ideas.map((i) => ({
@@ -42,6 +45,8 @@ async function listIdeas(): Promise<IdeaCard[]> {
     articleId: i.articleId,
     articleTitle: i.article?.title ?? null,
     projectCode: i.project?.code ?? null,
+    convertedCode: i.convertedProject?.code ?? null,
+    convertedStatus: i.convertedProject?.status ?? null,
     createdAt: i.createdAt.toISOString(),
   }))
 }
@@ -90,6 +95,17 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ id: idea.id })
 }
 
+// ── "ĐÃ THÀNH ĐỀ TÀI" — sinh charter THẬT ở Cổng 1 (TB duyệt như đề tài Scout) ──
+// Đóng vòng: quyết định trong module Ý tưởng được thực thi — charter IDEA-YYYY-MM
+// vào hàng chờ Cổng 1, idea.convertedProjectId gắn 2 chiều để card luôn truy vết được.
+// Đoán loại câu hỏi từ chính văn bản ý tưởng (chuẩn BB 26.1: hỏi vì sao/cơ chế).
+function guessQuestionType(q: string): string {
+  const s = q.toLowerCase()
+  if (/(vì sao|tại sao|cơ chế|nguyên nhân|điều gì xảy ra nếu|why |mechanism)/.test(s)) return "nhân quả"
+  if (/(khi nào|dự báo|tương lai|sẽ |forecast|predict)/.test(s)) return "dự báo"
+  return "mô tả"
+}
+
 // Đổi trạng thái / sửa nội dung
 export async function PATCH(req: NextRequest) {
   const guard = await guardApi()
@@ -111,6 +127,80 @@ export async function PATCH(req: NextRequest) {
   if (typeof body.question === "string") data.question = body.question.trim()
   if (typeof body.context === "string") data.context = body.context.trim() || null
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Không có gì để cập nhật" }, { status: 400 })
+
+  // Chuyển thành đề tài: nếu CHƯA có charter (convertedProjectId null) thì tạo mới
+  // ở Cổng 1 rồi gắn; nếu có rồi (vd convert lại sau "Mở lại") giữ nguyên charter cũ.
+  if (data.status === "converted") {
+    const idea = await db.idea.findUnique({
+      where: { id: body.id },
+      include: {
+        article: { select: { title: true } },
+        convertedProject: { select: { code: true } },
+      },
+    })
+    if (!idea) return NextResponse.json({ error: "Không tìm thấy ý tưởng" }, { status: 404 })
+    if (idea.convertedProject) {
+      await db.idea.update({ where: { id: idea.id }, data })
+      return NextResponse.json({ ok: true, projectCode: idea.convertedProject.code, reused: true })
+    }
+    const now = new Date()
+    const tags = Array.isArray(idea.tags) ? (idea.tags as string[]) : []
+    const domain = ["formal", "life", "social", "applied"].includes(idea.domain) ? idea.domain : "social"
+    const originNote = idea.article
+      ? `Câu hỏi mở trích từ bài "${idea.article.title.slice(0, 120)}"`
+      : idea.origin === "series"
+        ? "Ý tưởng từ kế hoạch series"
+        : "Ý tưởng TB thêm tay trong module Ý tưởng"
+    const project = await db.$transaction(async (tx) => {
+      // mã duy nhất: IDEA-YYYY-MM, trùng tháng thì gắn hậu tố -2, -3…
+      const mm = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`
+      const base = `IDEA-${mm}`
+      const clash = await tx.project.findMany({ where: { code: { startsWith: base } }, select: { code: true } })
+      const taken = new Set(clash.map((c) => c.code))
+      let code = base
+      let n = 2
+      while (taken.has(code)) code = `${base}-${n++}`
+      const created = await tx.project.create({
+        data: {
+          id: uuidv4(),
+          code,
+          title: idea.question.slice(0, 300),
+          researchQuestions: [{ q: idea.question, type: guessQuestionType(idea.question) }],
+          scopeIn:
+            idea.context?.trim() ||
+            `Trả lời trực tiếp câu hỏi nghiên cứu bằng bằng chứng truy vết được (DOI) từ kho nguồn hiện có.`,
+          scopeOut: "Mở rộng chủ đề ngoài câu hỏi nêu trong charter; kiểm chứng thực nghiệm ngoài kho tư liệu hiện có.",
+          keywords: tags,
+          productType: "quick",
+          seedSources: idea.article
+            ? [{ title: idea.article.title, doi: null, why: "Bài viết sinh ra ý tưởng này (module Ý tưởng)" }]
+            : [],
+          milestones: [
+            { name: "TB duyệt charter (Cổng 1)", target: "T+0", done: false },
+            { name: "Nạp & chấm nguồn", target: "T+1 tuần", done: false },
+            { name: "Viết & đóng gói bài quick", target: "T+2 tuần", done: false },
+          ],
+          llmBudget: 40,
+          status: "pending_gate1",
+          domain,
+          charterNote: `${originNote}. TB bấm "Đã thành đề tài" ngày ${now.toLocaleDateString("vi-VN")} — charter sinh tự động từ module Ý tưởng, chỉnh trước khi duyệt nếu cần.`,
+        },
+      })
+      await tx.gateDecision.create({
+        data: {
+          id: uuidv4(),
+          gate: 1,
+          entityId: created.id,
+          decision: "pending",
+          note: "Chuyển từ module Ý tưởng — sinh khi TB bấm 'Đã thành đề tài'",
+        },
+      })
+      await tx.idea.update({ where: { id: idea.id }, data: { ...data, convertedProjectId: created.id } })
+      return created
+    })
+    return NextResponse.json({ ok: true, projectId: project.id, projectCode: project.code })
+  }
+
   await db.idea.update({ where: { id: body.id }, data })
   return NextResponse.json({ ok: true })
 }

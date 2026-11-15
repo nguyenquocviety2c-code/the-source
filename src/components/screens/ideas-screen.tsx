@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   ArrowRightLeft,
   CheckCircle2,
+  ClipboardCheck,
   Lightbulb,
   Loader2,
   Plus,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide-react"
 import { api, apiDelete, apiPatch, apiPost } from "@/lib/api-client"
+import { useAppStore } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
 import {
   DOMAIN_LABELS,
@@ -54,6 +56,8 @@ type IdeaCard = {
   articleId: string | null
   articleTitle: string | null
   projectCode: string | null
+  convertedCode: string | null
+  convertedStatus: string | null
   createdAt: string
 }
 
@@ -72,6 +76,43 @@ function IdeaStatusBadge({ status }: { status: string }) {
     <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", STATUS_STYLES[s])}>
       {IDEA_STATUS_LABELS[s]}
     </span>
+  )
+}
+
+// Nhãn trạng thái đề tài được tạo từ ý tưởng — chip bấm được: chờ duyệt thì nhảy
+// sang Hàng chờ (Cổng 1), đã chạy thì sang Dự án
+function convertedStatusLabel(status: string | null): string {
+  switch (status) {
+    case "pending_gate1":
+      return "chờ duyệt Cổng 1"
+    case "active":
+      return "đang chạy"
+    case "in_review":
+      return "đang duyệt bài"
+    case "delivered":
+      return "hoàn tất"
+    case "paused":
+      return "tạm dừng"
+    case "rejected":
+      return "bị từ chối"
+    default:
+      return "đã lưu trữ"
+  }
+}
+
+function ConvertedChip({ code, status }: { code: string; status: string | null }) {
+  const setTab = useAppStore((s) => s.setTab)
+  const waiting = status === "pending_gate1" || status === "paused"
+  return (
+    <button
+      type="button"
+      onClick={() => setTab(waiting ? "queue" : "projects")}
+      title={waiting ? "Mở Hàng chờ duyệt để xem charter" : "Mở màn Dự án để xem tiến độ"}
+      className="inline-flex w-fit items-center gap-1 rounded-full border border-chart-5/30 bg-chart-5/10 px-2 py-0.5 text-[10px] font-semibold text-chart-5 transition-colors hover:bg-chart-5/20"
+    >
+      <ClipboardCheck className="size-3 shrink-0" aria-hidden />
+      Đề tài {code} · {convertedStatusLabel(status)}
+    </button>
   )
 }
 
@@ -135,8 +176,20 @@ export function IdeasScreen() {
   async function updateStatus(id: string, next: IdeaStatus) {
     setBusyId(id)
     try {
-      await apiPatch("/api/ideas", { id, status: next })
-      toast({ title: "Đã cập nhật ý tưởng", description: `Trạng thái: ${IDEA_STATUS_LABELS[next]}` })
+      const res = await apiPatch<{ ok: boolean; projectCode?: string | null; reused?: boolean }>("/api/ideas", {
+        id,
+        status: next,
+      })
+      if (next === "converted" && res?.projectCode) {
+        toast({
+          title: "Đã thành đề tài",
+          description: res.reused
+            ? `Gắn lại charter ${res.projectCode} — trạng thái đề tài giữ nguyên.`
+            : `Charter ${res.projectCode} đã vào Cổng 1 — duyệt ở Hàng chờ để đề tài chạy.`,
+        })
+      } else {
+        toast({ title: "Đã cập nhật ý tưởng", description: `Trạng thái: ${IDEA_STATUS_LABELS[next]}` })
+      }
       await load()
     } catch (e) {
       toast({ title: "Cập nhật thất bại", description: (e as Error).message, variant: "destructive" })
@@ -302,6 +355,7 @@ export function IdeasScreen() {
                     </span>
                   ))}
                 </div>
+                {i.convertedCode && <ConvertedChip code={i.convertedCode} status={i.convertedStatus} />}
                 {(i.articleTitle || i.projectCode) && (
                   <p className="text-[11px] text-muted-foreground/80 truncate">
                     {i.projectCode ? `Đề tài ${i.projectCode}` : "Bài"}: {i.articleTitle ?? "—"} · {relTime(i.createdAt)}
