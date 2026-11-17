@@ -18,6 +18,7 @@ import {
   bloggerBlogId,
 } from "../blogger/oauth"
 import { marked } from "marked"
+import { createHash } from "node:crypto"
 import fs from "fs/promises"
 import path from "path"
 import { envVar } from "../env-file"
@@ -65,18 +66,73 @@ function absolutizeMdImages(md: string): string {
   return o ? md.replace(/\]\(\/images\//g, `](${o}/images/`) : md
 }
 
-// FIX ẢNH LIVE 17/11 — Blogger KHÔNG còn nhận URL ảnh từ origin preview
-// (preview-chat-*.space-z.ai là tunnel phiên chat: gãy/đổi sau mỗi recycle →
-// toàn bộ ảnh bài live 502). Blogger không có API upload ảnh riêng, nên ảnh
-// nhúng dạng data URI tự chứa: trình duyệt render trực tiếp, sống theo bài,
-// độc lập hoàn toàn với sandbox. Ảnh gốc vẫn nằm public/images/articles/…
-// — mỗi URL /images/articles/{slug}/{file} (tương đối HAY tuyệt đối qua bất
-// kỳ origin nào) được đọc từ đĩa và nhúng base64; file thiếu thì giữ URL cũ.
+// FIX ẢNH LIVE 17/11 (v2 — sau sự cố "blog chỉ hiển thị 1 bài + ảnh chỉ có chữ IMG"):
+// data URI base64 làm bài nặng 130–715KB → Blogger cắt số bài mỗi trang xuống 1
+// (cap dữ liệu trang), feed bị cắt, và một số context xem (app/webview) strip
+// data URI. Chiến lược 3 lớp cho ảnh local /images/articles/…:
+//   1) UPLOAD lên pomf2.lain.la (host ẩn danh giữ file dài hạn, không cần key)
+//      — upload/verify bằng curl subprocess (undici của Node văng UND_ERR_SOCKET
+//      với host này); manifest db/image-host-manifest.json (hash→URL) chống trùng.
+//   2) img gắn referrerpolicy="no-referrer" + loading="lazy": lain.la chặn đúng
+//      referer *.blogspot.com nhưng serve đầy đủ khi không có referer.
+//   3) SAU KHI ĐĂNG: bài được fetch lại để lấy og:image token
+//      (lh3.googleusercontent.com/blogger_img_proxy/…=s0) — CDN nhà Google,
+//      hotlink vô điều kiện — rồi vá ảnh ĐẦU bài (nguồn card thumbnail của
+//      theme, chỗ không gắn được referrerpolicy).
+//   Lỗi upload ở tầng nào → rơi về tầng kế (tột cùng: data URI tự chứa).
+//   Khi TB kích hoạt R2/CDN riêng (BB lộ trình), chỉ cần đổi hàm uploadToPomf
+//   + chạy lại migration theo manifest.
 const MIME_BY_EXT: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" }
 
-async function embedLocalImagesAsDataUri(html: string): Promise<string> {
+const IMAGE_MANIFEST_PATH = path.join(process.cwd(), "db", "image-host-manifest.json")
+
+type ImageManifest = Record<string, { url: string; host?: string; at?: string }>
+
+async function readImageManifest(): Promise<ImageManifest> {
+  try {
+    return JSON.parse(await fs.readFile(IMAGE_MANIFEST_PATH, "utf-8")) as ImageManifest
+  } catch {
+    return {}
+  }
+}
+
+async function writeImageManifest(m: ImageManifest): Promise<void> {
+  await fs.mkdir(path.dirname(IMAGE_MANIFEST_PATH), { recursive: true })
+  await fs.writeFile(IMAGE_MANIFEST_PATH, JSON.stringify(m, null, 1), "utf-8")
+}
+
+// Upload lên pomf2.lain.la — BẮT BUỘC qua curl subprocess: undici (fetch Node)
+// văng UND_ERR_SOCKET với host này (đã đo trên sandbox), curl thì chạy ổn định.
+async function uploadToPomf(filePath: string, mime: string): Promise<string> {
+  const { execFile } = await import("node:child_process")
+  const { promisify } = await import("node:util")
+  const execFileAsync = promisify(execFile)
+  const { stdout } = await execFileAsync(
+    "curl",
+    ["-sS", "--max-time", "90", "-A", "Mozilla/5.0 (the-source-publisher)", "-F", `files[]=@${filePath};type=${mime}`, "https://pomf2.lain.la/upload.php"],
+    { maxBuffer: 20 * 1024 * 1024 },
+  )
+  const j = JSON.parse(stdout) as { success?: boolean; files?: Array<{ url?: string }> }
+  if (!j?.success || !j?.files?.[0]?.url) throw new Error(`pomf resp: ${stdout.slice(0, 120)}`)
+  return j.files[0].url
+}
+
+async function imageDataUri(file: string, buf: Buffer): Promise<string> {
+  const mime =
+    buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+      ? "image/jpeg"
+      : buf[0] === 0x89 && buf[1] === 0x50
+        ? "image/png"
+        : (MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "image/png")
+  return `data:${mime};base64,${buf.toString("base64")}`
+}
+
+// Thay mọi src /images/articles/… bằng URL host thật (+ referrerpolicy + lazy);
+// file thiếu/lỗi upload → data URI tự chứa (fallback tột cùng, bài vẫn render).
+async function hostLocalImages(html: string): Promise<string> {
   const imgSrcRe = /src=(["'])([^"']*\/images\/articles\/[^"']+)\1/g
-  let result = html
+  const manifest = await readImageManifest()
+  let changed = false
   const matches = [...html.matchAll(imgSrcRe)]
   for (const m of matches) {
     const src = m[2] as string
@@ -85,23 +141,41 @@ async function embedLocalImagesAsDataUri(html: string): Promise<string> {
     const file = path.join(process.cwd(), "public", rel)
     try {
       const buf = await fs.readFile(file)
-      // MIME theo MAGIC BYTES — illustrator lưu ảnh SDK trả về (JPEG) với đuôi .png
-      // (17/11: 17/17 file đều JPEG giả danh .png — gán theo đuôi làm sai MIME).
-      const mime =
-        buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
-          ? "image/jpeg"
-          : buf[0] === 0x89 && buf[1] === 0x50
-            ? "image/png"
-            : (MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "image/png")
-      const dataUri = `data:${mime};base64,${buf.toString("base64")}`
-      // thay mọi xuất hiện của src này (cả nháy đơn lẫn kép)
-      result = result.split(`src="${src}"`).join(`src="${dataUri}"`)
-      result = result.split(`src='${src}'`).join(`src='${dataUri}'`)
+      const hash = createHash("sha256").update(buf).digest("hex")
+      let hosted = manifest[hash]?.url
+      if (!hosted) {
+        // đuôi file theo MAGIC BYTES (illustrator lưu JPEG giả danh .png — 17/17 file)
+        const isJpg = buf[0] === 0xff && buf[1] === 0xd8
+        const uploadName = file.replace(/\.png$/i, isJpg ? ".jpg" : "")
+        if (isJpg && uploadName !== file) await fs.copyFile(file, uploadName)
+        const mime = await (async () => {
+          const p = uploadName
+          return p.endsWith(".jpg") ? "image/jpeg" : ((MIME_BY_EXT[path.extname(p).toLowerCase()] ?? "image/png"))
+        })()
+        hosted = await uploadToPomf(uploadName, mime)
+        manifest[hash] = { url: hosted, host: "pomf2.lain.la", at: new Date().toISOString() }
+        changed = true
+      }
+      const withAttrs = `referrerpolicy="no-referrer" loading="lazy"`
+      // thay src (cả nháy đơn lẫn kép) + chèn attr vào img nếu thiếu
+      let out = html.split(`src="${src}"`).join(`src="${hosted}"`)
+      out = out.split(`src='${src}'`).join(`src='${hosted}'`)
+      out = out.replace(new RegExp(`<img((?:(?!referrerpolicy)[^>])*)src=["']${hosted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`), `<img ${withAttrs}$1src="${hosted}"`)
+      html = out
     } catch {
-      // file không tồn tại → giữ URL nguyên vẹn
+      // upload lỗi → fallback data URI (bài không depend host ngoài)
+      try {
+        const buf = await fs.readFile(file)
+        const dataUri = await imageDataUri(file, buf)
+        html = html.split(`src="${src}"`).join(`src="${dataUri}"`)
+        html = html.split(`src='${src}'`).join(`src='${dataUri}'`)
+      } catch {
+        // file không tồn tại → giữ URL nguyên vẹn
+      }
     }
   }
-  return result
+  if (changed) await writeImageManifest(manifest)
+  return html
 }
 
 // ── BB 29 — HAI CHẾ ĐỘ XEM EN/VI TRÊN BLOGGER ──────────────────────────
@@ -185,9 +259,42 @@ function stripLeadingH1(html: string): string {
   return html.replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/, "")
 }
 
-// HTML thân bài (bỏ canonical chết + h1 trùng, ảnh data URI tự chứa — FIX 17/11)
+// HTML thân bài (bỏ canonical chết + h1 trùng, ảnh upload lên host thật — FIX 17/11 v2)
 async function articleBodyHtml(article: { contentMd: string | null }): Promise<string> {
-  return embedLocalImagesAsDataUri(stripLeadingH1(mdToHtml(stripCanonical(article.contentMd ?? ""))))
+  return hostLocalImages(stripLeadingH1(mdToHtml(stripCanonical(article.contentMd ?? ""))))
+}
+
+// TẦNG 3 (FIX 17/11 v2) — sau khi đăng, đưa ẢNH ĐẦU bài lên Google CDN qua
+// og:image token mà Blogger tự sinh khi render trang (lh3.googleusercontent.com/
+// blogger_img_proxy/…=s0). CDN nhà Google không chặn referer → thumbnail card
+// của theme (data:post.firstImageUrl — không gắn được referrerpolicy) load được.
+// Best-effort: lỗi bất kỳ → giữ nguyên lain.la (thân bài vẫn hiện nhờ no-referrer).
+async function promoteFirstImageToGcdn(args: { accessToken: string; blogId: string; postId: string; postUrl: string }): Promise<string | null> {
+  try {
+    const pageRes = await fetch(args.postUrl, { headers: { "User-Agent": "Mozilla/5.0" } })
+    const html = await pageRes.text()
+    const ogm = html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/) || html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/)
+    const og = ogm?.[1]
+    if (!og || !og.includes("blogger_img_proxy")) return null
+    const gcdn = `${og.split("=")[0]}=s0`
+    // đọc content hiện tại, thay lain.la ĐẦU TIÊN bằng URL Google CDN
+    const getRes = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${args.blogId}/posts/${args.postId}?fields=id,content`, {
+      headers: { Authorization: `Bearer ${args.accessToken}` },
+    })
+    const post = (await getRes.json()) as { id?: string; content?: string }
+    if (!getRes.ok || !post.content) return null
+    const lain = post.content.match(/https:\/\/pomf2\.lain\.la\/f\/[A-Za-z0-9.]+/)
+    if (!lain) return null
+    const content = post.content.replace(lain[0], gcdn)
+    const patchRes = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${args.blogId}/posts/${args.postId}/?fields=id`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${args.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "blogger#post", id: args.postId, content }),
+    })
+    return patchRes.ok ? gcdn : null
+  } catch {
+    return null
+  }
 }
 
 // Medium REST: POST https://api.medium.com/v1/posts (Authorization: Bearer <integration token>)
@@ -299,6 +406,12 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
       LANG_LABEL[article.lang],
     ]
     const post = await insertBloggerPost({ accessToken, blogId, title: article.title, html, labels })
+    // Tầng 3 — đưa ảnh đầu bài lên Google CDN cho card thumbnail của theme
+    // (best-effort sau 2 giây chờ Blogger render xong trang)
+    if (post.url) {
+      await new Promise((r) => setTimeout(r, 2000))
+      await promoteFirstImageToGcdn({ accessToken, blogId, postId: post.id, postUrl: post.url })
+    }
     // Bài đối tác đã đăng TRƯỚC → vá thêm langbar trỏ về bài vừa đăng (BB 29)
     let patched = false
     if (counterpart?.remoteId && post.url) {
@@ -313,6 +426,12 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
         try {
           await updateBloggerPost({ accessToken, blogId, postId: counterpart.remoteId, content: cpHtml })
           patched = true
+          // HTML đối tác dựng lại từ contentMd (ảnh về lain.la tần 1–2) → nâng
+          // lại ảnh đầu lên Google CDN cho card thumbnail của theme.
+          if (counterpart.url) {
+            await new Promise((r) => setTimeout(r, 2000))
+            await promoteFirstImageToGcdn({ accessToken, blogId, postId: counterpart.remoteId!, postUrl: counterpart.url })
+          }
         } catch {
           // vá langbar là best-effort — bài chính vẫn đã đăng thành công
         }
@@ -374,6 +493,13 @@ export async function syncLiveBloggerPost(articleId: string): Promise<PublishOut
     const accessToken = await refreshAccessToken()
     // BB 34.1 — vá cả TIÊU ĐỀ (tiêu đề dịch lại đúng thuật ngữ — URL Blogger giữ nguyên)
     await updateBloggerPost({ accessToken, blogId: bloggerBlogId()!, postId: sched.remoteId, title: article.title, content: html })
+    // Tầng 3 — sync đè lại HTML tần 1–2 (lain.la URL) → cần nâng lại ảnh đầu lên
+    // Google CDN (token og:image) để card thumbnail không vỡ sau mỗi lần vá.
+    const liveUrl = sched.note?.match(/https?:\/\/\S+/)?.[0]
+    if (liveUrl) {
+      await new Promise((r) => setTimeout(r, 2000))
+      await promoteFirstImageToGcdn({ accessToken, blogId: bloggerBlogId()!, postId: sched.remoteId, postUrl: liveUrl })
+    }
     await logAgentRun({
       agentRole: "publisher",
       action: "sync_blogger_live",
