@@ -9,6 +9,7 @@ import { runPhase } from "@/lib/pipeline/phases"
 import { doiUrl } from "@/lib/research/doi"
 import { normalizeSettingsForUi, effectiveWriterSettings } from "@/lib/article-settings"
 import { parseCategories, CATEGORY_KEYS } from "@/lib/labels"
+import { stripBannedParts } from "@/lib/article-sanitize"
 import { uuidv4 } from "@/lib/ids"
 import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
 
@@ -93,10 +94,13 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
   const csEff = effectiveWriterSettings(article.project?.settings)
   const fallbackQuestions =
     csEff.questions.length > 0 ? csEff.questions.map((q) => ({ q })) : ((article.project?.researchQuestions as { q: string }[]) || [])
+  // SANITIZE 17/11 (chỉ thị TB): TB không bao giờ thấy caption ảnh AI + mục AI
+  // disclosure trong dialog đọc — kể cả bài sinh trước ngày bỏ 2 phần này.
+  const cleanContent = stripBannedParts(article.contentMd || "").contentMd
   const settings = normalizeSettingsForUi(article.settings, {
     tier: article.tier || "quick",
     researchQuestions: fallbackQuestions,
-    contentMd: article.contentMd,
+    contentMd: cleanContent,
   })
   return {
     articleId: article.id,
@@ -118,10 +122,10 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
       return d && (CATEGORY_KEYS as readonly string[]).includes(d) ? [d] : []
     })(),
     createdAt: article.createdAt.toISOString(),
-    contentPreview: (article.contentMd || "").slice(0, 700) + ((article.contentMd || "").length > 700 ? "…" : ""),
+    contentPreview: cleanContent.slice(0, 700) + (cleanContent.length > 700 ? "…" : ""),
     // BB 25.3 — Cổng 2 là duyệt CUỐI trước khi đăng: TB phải đọc được TOÀN BÀI
     // (không chỉ preview 700 ký tự) trước khi phán quyết.
-    contentMd: article.contentMd,
+    contentMd: cleanContent,
     reviews: reviews.map((r) => ({
       reviewer: r.reviewer,
       total: r.total,

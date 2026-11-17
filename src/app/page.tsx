@@ -284,7 +284,7 @@ export default function Home() {
                 <span className="font-semibold text-foreground/70">The Source</span> — Viện nghiên cứu một người + lực lượng
                 agent · Niche ML × Xã hội
               </div>
-              <div className="shrink-0 sm:text-right">AI 80% · TB 20% · Trích dẫn kiểm DOI · Disclosure AI mỗi bài</div>
+              <div className="shrink-0 sm:text-right">AI 80% · TB 20% · Trích dẫn kiểm DOI · Chất lượng hơn tốc độ</div>
             </div>
           </footer>
           {/* BB 33 — pill tiến độ “Nghiên cứu bổ sung” chạy nền: nổi góc phải,

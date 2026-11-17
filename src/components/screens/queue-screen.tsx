@@ -88,7 +88,14 @@ const QTYPE_TONE: Record<string, string> = {
 // UI-27 · BB 27 — bản dịch VI cho dialog đọc song ngữ: cache theo articleId để
 // tắt/bật lại không gọi LLM lần nữa (bản dịch cũng được backend cache vào contentVi)
 type ViEntry = { status: "loading" | "done" | "error"; title?: string; contentMd?: string; error?: string }
-type TranslateResponse = { ok: boolean; cached: boolean; title: string; contentMd: string }
+type TranslateResponse = {
+  ok: boolean
+  cached: boolean
+  status?: "done" | "started" | "in_progress" | "error"
+  title?: string
+  contentMd?: string
+  error?: string
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MÀN CHÍNH
@@ -165,15 +172,26 @@ export function QueueScreen() {
     enrichClearOpenRequest()
   }, [enrichOpenRequest, gates, enrichClearOpenRequest])
 
-  // Gọi LLM dịch bài sang VI (có thể mất 30–120s) — trạng thái lưu vào viEntries
-  // để pane phải hiện spinner / lỗi + nút Thử lại; xong thì cache theo articleId.
-  const loadVi = useCallback(async (articleId: string) => {
+  // Gọi LLM dịch bài sang VI — MÔ HÌNH POLL 17/11 (fix 502): API bắt đầu job nền
+  // rồi trả NGAY (started/in_progress); job xong ghi cache DB → vòng poll kế trả
+  // bài dịch. Mỗi request chỉ sống <1s nên gateway không bao giờ cắt (hồi đó
+  // request mở 60–74s bị cắt → "Lỗi HTTP 502 — phản hồi không hợp lệ").
+  const loadVi = useCallback(async (articleId: string): Promise<void> => {
     if (viInFlight.current.has(articleId)) return
     viInFlight.current.add(articleId)
     setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading" } }))
     try {
-      const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
-      setViEntries((prev) => ({ ...prev, [articleId]: { status: "done", title: res.title, contentMd: res.contentMd } }))
+      // tối đa 40 vòng × 5s = 200s (dịch thật thường 60–90s, kèm retry 429 có thể lâu hơn)
+      for (let round = 0; round < 40; round++) {
+        const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
+        if (res.contentMd && res.title) {
+          setViEntries((prev) => ({ ...prev, [articleId]: { status: "done", title: res.title!, contentMd: res.contentMd! } }))
+          return
+        }
+        if (res.status === "error" && res.error) throw new Error(res.error)
+        await new Promise((r) => setTimeout(r, 5000))
+      }
+      throw new Error("Bản dịch chưa xong sau 200 giây — bấm Thử lại để tiếp tục (tiến trình phía server vẫn chạy)")
     } catch (e) {
       setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
     } finally {

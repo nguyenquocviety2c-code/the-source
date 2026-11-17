@@ -1,11 +1,13 @@
 // AGENT WRITER + TRANSLATOR (BB 5.1) — draft EN + bản dịch VN cho Blogger
 // Đúng chuẩn nền tảng: Medium EN (nền sáng, mục con rõ) · Blogger VN (dịch, canonical trỏ Medium)
-// Rubric #7: AI disclosure bắt buộc cuối bài. Khung độ dài BB 26.1: quick 1.600–2.200 / deep 2.400–3.200 (standards.ts).
+// Khung độ dài BB 26.1: quick 1.600–2.200 / deep 2.400–3.200 (standards.ts).
+// 17/11/2026 (chỉ thị TB): BỎ mục '## AI disclosure' cuối bài + caption ảnh AI.
 // BB 27: nhận spec riêng của TB (khung số từ, câu hỏi, góc khai thác, ghi chú) khi viết lại bài revision;
 //        bài EN phải THUẦN TIẾNG ANH (TB 13/11: phát hiện tiếng Việt lẫn ở cuối bài Social Science).
 import { db } from "../db"
 import { llm, logAgentRun, parseJsonLoose } from "./llm"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
+import { stripBannedParts } from "../article-sanitize"
 import { pubYear } from "../utils"
 import type { Outline, RetrievedSource } from "./researcher"
 
@@ -72,7 +74,7 @@ export async function draftArticle(project: {
           `Khung độ dài ${tierGuide}. ` +
           "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
           "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
-          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI; sau đó mục '## AI disclosure' (tiếng Anh) ghi rõ bài được hỗ trợ nghiên cứu và biên tập bởi AI, con người Tổng biên tập duyệt. " +
+          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI (KHÔNG viết mục AI disclosure — đã bỏ theo quyết định của Tổng biên tập 17/11/2026). " +
           "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh) và danh mục dataset/metric. KHÔNG đưa câu hỏi mở/câu hỏi nghiên cứu tiếp theo vào bài — module Ý tưởng của hệ thống tự tổng hợp riêng. " +
           "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), sau dòng ===CLAIMS=== xuất JSON: " +
           '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
@@ -181,12 +183,29 @@ export const VI_TERM_RULES: [RegExp, string][] = [
   // thoảng rò token Hán thẳng vào bản VI (范式 = paradigm/mô hình) + lỗi chính tả
   [/\u8303\u5f0f/g, "mô hình"], // 范式 — paradigm
   [/Đồ thức/g, "Đồ thị"],
+  [/đồ thức/g, "đồ thị"],
   [/\bbất dù\b/g, "mặc dù"],
+  // FIX 17/11 (vòng 2 — đo khi dịch bài Pipeline RAG 2841e139): GLM rò nửa dịch
+  // "phức杂" (= phức tạp), "có thể引入 nhiễu" (= đưa nhiễu vào) — vá âm Hán Việt
+  [/\u6742/g, "tạp"], // 杂 — tạp (phức tạp)
+  [/\u5f15\u5165/g, "đưa vào"], // 引入 — đưa vào (chèn/nhận... theo ngữ cảnh)
+  // FIX 17/11 (vòng 3b): các bản cache cũ dịch TRƯỚC khi có bước cách ly — token
+  // Hán đã thay thành Latin nhưng dính chữ ("về范式" → "vềmô hình") — vá nốt dạng dính
+  [/vềmô hình/g, "về mô hình"],
+  [/mộtmô hình/g, "một mô hình"],
+  // GLM từng dịch sai "embeddings" thành "lỗi nhúng" (bài Context-Augmented 17/11)
+  [/lỗi nhúng/gi, "bộ nhúng"],
 ]
 
 // Vá hậu kiểm bản dịch VI theo bản đồ thuật ngữ (idempotent, chỉ chạy trên output VI)
 export function fixViTranslation(md: string): { contentMd: string; fixed: number } {
+  // FIX 17/11 (vòng 3): GLM dán token Hán SÁT chữ Việt không cách ("về范式") →
+  // thay thẳng ra "vềmô hình" dính chữ. CÁCH LY bằng khoảng trắng trước khi vá:
+  // chèn space giữa ký tự Hán và chữ cái Latin/Việt sát cạnh (2 chiều) —
+  // dấu câu/khoảng trắng sẵn có không đụng.
   let out = md
+    .replace(/([A-Za-z0-9À-Ỹà-ỹ])([\u3400-\u9fff\uf900-\ufaff])/g, "$1 $2")
+    .replace(/([\u3400-\u9fff\uf900-\ufaff])([A-Za-z0-9À-Ỹà-ỹ])/g, "$1 $2")
   let fixed = 0
   for (const [re, to] of VI_TERM_RULES) {
     out = out.replace(re, () => {
@@ -265,10 +284,10 @@ export function repositionViImages(enMd: string, viMd: string): { contentMd: str
   }
   // (2) chèn lại đúng thứ tự EN: ảnh k/N → sau block round(k/N × (M−1)); k=0 → block 0
   const blocks = kept.join("\n").split(/\n{2,}/).filter((b) => b.trim().length > 0)
-  const caption = "*Minh hoạ: AI tạo cho The Source*"
+  // 17/11/2026: KHÔNG chèn caption "*Minh hoạ: AI tạo cho The Source*" nữa (chỉ thị TB)
   for (let k = 0; k < enImgLines.length; k++) {
     const at = k === 0 ? 0 : Math.min(blocks.length, Math.round((k / enImgLines.length) * (blocks.length - 1)))
-    blocks.splice(at, 0, `${enImgLines[k]}\n${caption}`)
+    blocks.splice(at, 0, enImgLines[k])
   }
   return { contentMd: blocks.join("\n\n"), images: enImgLines.length }
 }
@@ -278,7 +297,7 @@ const VI_CHUNK_PROMPT =
   "1. GIỮ NGUYÊN số hiệu trích dẫn [n], mọi link, mọi dòng markdown (# heading, bảng, danh sách, **bold**, *italic*).\n" +
   "2. GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
   "3. " + VI_GLOSSARY + "\n" +
-  "4. Mục 'References' đổi tiêu đề thành 'Nguồn tham khảo' nhưng GIỮ NGUYÊN từng mục nguồn tiếng Anh (không dịch tên bài báo/tác giả); các mục 'AI Disclosure' → 'Tuyên bố AI', 'Research Appendix' → 'Phụ lục nghiên cứu' (dịch nội dung bên trong).\n" +
+  "4. Mục 'References' đổi tiêu đề thành 'Nguồn tham khảo' nhưng GIỮ NGUYÊN từng mục nguồn tiếng Anh (không dịch tên bài báo/tác giả); mục 'Research Appendix' → 'Phụ lục nghiên cứu' (dịch nội dung bên trong). Nếu đoạn có mục 'AI disclosure' thì XOÁ CẢ MỤC (heading + nội dung) khỏi bản dịch — Tổng biên tập đã bỏ mục này.\n" +
   "5. Đây là 1 đoạn GIỮA bài — dịch LIÊN TỤC, TRỌN VẸN: không tóm tắt, không lược bớt câu nào, không thêm lời mở/ kết. Output CHỈ chứa bản dịch của đoạn, không bọc markdown code fence."
 
 // BB C2-nâng cấp 17/11/2026 (theo đề xuất của TB): PHIÊU DỊCH KHÔNG trừ ngân sách
@@ -287,14 +306,22 @@ const VI_CHUNK_PROMPT =
 // (N = số chunk ≤3.2k ký tự), có QA số heading/độ dài + idempotent key ở pha PUBLISH
 // — không có rủi ro vòng lặp. Trừ budget khiến charter đã cạn (RAGS-00 40/40) không
 // dịch nổi bài cho TB đọc song ngữ ở Cổng 2 (vụ "45/40 lệnh gọi" ngày 17/11).
+// FIX 502 17/11/2026: KHÔNG dùng pool song song — đo trực tiếp: z.ai 429 chặn
+// call đồng thời kéo dài (chỉ chịu nhịp tuần tự; llm() tự retry 429 backoff
+// 20/40/60s). Thay vào đó API translate chuyển sang MÔ HÌNH JOB NỀN (response
+// trả ngay, frontend poll) — tổng thời gian 60–90s không còn đụng gateway.
 export async function translateArticle(input: {
   projectId: string
   title: string
   contentMd: string
   canonicalUrl: string | null
 }): Promise<{ title: string; contentMd: string }> {
-  // 0) tách dòng tiêu đề # … khỏi thân bài (tiêu đề dịch riêng — quyết định URL Blogger)
-  const bodyMd = input.contentMd.replace(/^#\s+.+\n?/, "")
+  // 0) SANITIZE bản EN trước khi dịch (chỉ thị TB 17/11): caption ảnh AI + mục
+  //    AI disclosure bị bỏ khỏi input → không tốn lượt dịch cho phần sắp bị xoá,
+  //    và bản VI ra đời đã sạch (lớp phòng thủ dưới chân còn quét lại 1 lần nữa).
+  const cleanEn = stripBannedParts(input.contentMd).contentMd
+  // tách dòng tiêu đề # … khỏi thân bài (tiêu đề dịch riêng — quyết định URL Blogger)
+  const bodyMd = cleanEn.replace(/^#\s+.+\n?/, "")
   // 1) TIÊU ĐỀ — gọi riêng, yêu cầu VIẾT HOA TOÀN BỘ theo quy ước tiêu đề VI của The Source
   const titleRaw = await llm({
     // KHÔNG truyền projectId — phiếu dịch không trừ ngân sách nghiên cứu (xả chú thích
@@ -312,25 +339,63 @@ export async function translateArticle(input: {
   })
   // FIX 17/11/2026: tiêu đề cũng chạy qua lớp vá thuật ngữ (trước đây chỉ thân bài)
   const title = fixViTranslation(titleRaw.trim().replace(/^["“']|["”']$/g, "")).contentMd
-  // 2) THÂN BÀI — dịch từng chunk (chống đụng trần output token — BB 34.1)
+  // 2) THÂN BÀI — dịch từng chunk TUẦN TỰ (chống đụng trần output token — BB 34.1;
+  //    chống 429 — xem chú thích đầu hàm)
   const chunks = splitBodyIntoChunks(bodyMd)
   const parts: string[] = []
+  // QA NGAY TRONG CHUNK (17/11 — 2 vụ đo được trong ngày): mỗi chunk có BẤT BIẾN
+  // số heading ## (mục luôn nguyên vẹn trong 1 chunk) và KHÔNG rò ký tự Hán.
+  // Chunk hỏng (rò CJK kiểu 雑, hoặc làm rớt/nhân đôi heading) → dịch lại ĐÚNG
+  // chunk đó (tối đa 3 lượt, kèm phản hồi lỗi lượt trước) — trước đây lỗi cục bộ
+  // này đổ cả bài ở QA cuối, TB phải "Thử lại" toàn bài (vụ "EN có 10 heading
+  // nhưng bản dịch chỉ 9").
+  // Lưu ý vá thuật ngữ TRƯỚC khi kiểm CJK: các ký tự đã có rule (范式 → mô hình)
+  // là "sạch được", không phải lý do dịch lại.
+  const hasCjk = (s: string) => /[\u3400-\u9fff\uf900-\ufaff]/.test(s)
+  const countH2 = (s: string) => (s.match(/^##\s/gm) || []).length
   for (const chunk of chunks) {
-    const out = await llm({
-      // KHÔNG truyền projectId — xem chú thích đầu hàm (phiếu dịch không trừ budget)
-      messages: [
-        { role: "assistant", content: VI_CHUNK_PROMPT },
-        { role: "user", content: chunk },
-      ],
-    })
-    let t = out.trim()
-    // GLM hay bọc code fence dù đã cấm — lột sạch
-    t = t.replace(/^```(?:markdown|md|text)?\s*\n?/i, "").replace(/\n?```\s*$/, "")
+    const wantH2 = countH2(chunk)
+    let t = ""
+    let lastWhy = ""
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      // Lượt 2+ kèm PHẢN HỒI LỖI LƯỢT TRƯỚC — mô hình tự sửa đúng chỗ hỏng
+      // (đo thực tế 17/11: chunk cứ rò 杂 mãi nếu dịch lại mù — nêu lý do là sạch)
+      const corrective =
+        attempt > 1 && lastWhy
+          ? `\n\n=== LƯỢT DỊCH TRƯỚC BỊ LỖI: ${lastWhy}. Dịch lại ĐÚNG: không lặp lỗi cũ, mọi chữ phải là TIẾNG VIỆT chuẩn — ký tự Hán (nếu có) phải viết dạng âm Hán Việt tương ứng (vd 杂 → tạp, 范 → phạm). ===`
+          : ""
+      const out = await llm({
+        // KHÔNG truyền projectId — xem chú thích đầu hàm (phiếu dịch không trừ budget)
+        messages: [
+          { role: "assistant", content: VI_CHUNK_PROMPT },
+          { role: "user", content: chunk + corrective },
+        ],
+      })
+      let cand = out.trim()
+      // GLM hay bọc code fence dù đã cấm — lột sạch; rồi VÁ THUẬT NGỮ
+      cand = fixViTranslation(cand.replace(/^```(?:markdown|md|text)?\s*\n?/i, "").replace(/\n?```\s*$/, "")).contentMd
+      if (hasCjk(cand)) {
+        lastWhy = `rò ký tự Hán (${(cand.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).slice(0, 5).join(" ")})`
+        continue // dịch lại chunk
+      }
+      if (countH2(cand) !== wantH2) {
+        lastWhy = `sai số heading ## (cần ${wantH2}, có ${countH2(cand)})`
+        continue // dịch lại chunk
+      }
+      t = cand
+      break // chunk đạt chuẩn cả 2 QA — nhận
+    }
+    if (!t) {
+      throw new Error(
+        `Chunk hỏng sau 3 lượt dịch (${lastWhy}) — hãy bấm Thử lại; nếu lặp lại thì báo agent kiểm prompt.`,
+      )
+    }
     parts.push(t)
   }
   let body = parts.join("\n\n")
-  // 3) vá thuật ngữ hậu kiểm (lớp phòng thủ cuối cùng)
-  body = fixViTranslation(body).contentMd
+  // 3) vá thuật ngữ hậu kiểm (lớp phòng thủ cuối cùng) + SANITIZE lại bản VI
+  //    (chỉ thị TB 17/11 — phòng GLM vẫn dịch/nuốt caption hoặc mục disclosure)
+  body = stripBannedParts(fixViTranslation(body).contentMd).contentMd
   // 3.5) QA CHỐNG RÒ KÝ TỰ TRUNG QUỐC: glm-4-plus thỉnh thoảng nhả token Hán vào bản
   // VI (范式 đã có rule vá ở trên; ký tự lạ khác → ném lỗi để dịch lại chứ KHÔNG để
   // lọt lên blog — phát hiện 17/11 khi A/B test, 1 bài live từng rò 1 ký tự)
@@ -342,7 +407,7 @@ export async function translateArticle(input: {
   }
   // 4) BB 34.1 — tái định vị ảnh deterministic: dọn mọi dòng ảnh/trùng/caption
   //    mồ côi rồi chèn lại đúng N ảnh đúng vị trí (cover luôn đầu thân bài)
-  const re = repositionViImages(input.contentMd, body)
+  const re = repositionViImages(cleanEn, body)
   body = re.contentMd
   // 5) QA cơ khí: đủ số mục heading như bản EN + bản dịch không ngắn bất thường —
   //    thiếu là ném lỗi chứ KHÔNG đăng bản cụt (bài học 6/6 bản VI cụt ngày 14/11)

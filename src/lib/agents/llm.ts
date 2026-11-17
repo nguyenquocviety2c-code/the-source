@@ -52,11 +52,14 @@ export type LlmCall = {
 export async function llm({ messages, projectId, jsonMode }: LlmCall): Promise<string> {
   await chargeLlm(projectId ?? null)
   const zai = await brain()
-  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff lũy tiến 20s/40s/60s,
-  // tối đa 4 lần thử. Chuyển dịch chunk (BB 34.1) làm tăng nhịp gọi — cần chịu nghẽn
-  // thay vì chết cả luồng (cửa sổ rate limit quan sát được ~1-2 phút).
+  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff 5s/15s/30s/60s/90s,
+  // tối đa 5 lần thử (cửa sổ nghẽn quan sát được ~1–2 phút). Chuyển dịch chunk
+  // (BB 34.1) làm tăng nhịp gọi — cần chịu nghẽn thay vì chết cả luồng.
+  // FIX 17/11: lượt chờ đầu rút xuống 5s (đo thực tế: sau ~5s là gọi được lại) —
+  // tránh giữ worker 20s vì một cơn nghẽn chớp nhoáng.
+  const BACKOFFS = [5000, 15000, 30000, 60000, 90000]
   let lastErr: unknown = null
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 0; attempt <= BACKOFFS.length; attempt++) {
     try {
       const completion = await zai.chat.completions.create({
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
@@ -67,10 +70,13 @@ export async function llm({ messages, projectId, jsonMode }: LlmCall): Promise<s
       return content
     } catch (e) {
       const msg = (e as Error).message || ""
-      const transient = msg.includes("429") || msg.includes("Too many requests") || msg.toLowerCase().includes("timeout")
+      // FIX 17/11/2026: "GLM trả lời rỗng" cũng là lỗi tạm thời (mô hình nghẽn/thở
+      // nhanh) — trước đây ném ngay chết cả luồng dịch giữa chừng (vụ 500 ở giây 48).
+      const transient =
+        msg.includes("429") || msg.includes("Too many requests") || msg.toLowerCase().includes("timeout") || msg.includes("trả lời rỗng") || msg.includes("502") || msg.includes("503")
       lastErr = e
-      if (!transient || attempt === 4) throw e
-      await new Promise((r) => setTimeout(r, 20000 * attempt))
+      if (!transient || attempt === BACKOFFS.length) throw e
+      await new Promise((r) => setTimeout(r, BACKOFFS[attempt]))
     }
   }
   throw lastErr

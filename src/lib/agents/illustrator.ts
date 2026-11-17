@@ -10,7 +10,7 @@
 //   · Tính trần LLM charter như mọi call mô hình khác (plan + QA; render charge 1/ảnh)
 //   · Idempotent: bài đã chứa /images/articles/<slug>/ → bỏ qua (an toàn khi step retry)
 //   · TOÀN VẸN NGHIÊP VỤ: KHÔNG sinh biểu đồ/số liệu giả — chỉ minh hoạ editorial trừu tượng
-//   · Ảnh do AI sinh → caption công bố AI trên mỗi ảnh (chuẩn disclosure The Source)
+//   · 17/11/2026 (chỉ thị TB): KHÔNG chèn caption "Illustration: AI-generated…" dưới ảnh nữa
 import fs from "fs/promises"
 import path from "path"
 import { db } from "../db"
@@ -168,7 +168,8 @@ function embedImages(contentMd: string, slug: string, planned: PlannedImage[], f
     const file = files.get(im)
     if (!file) return
     const url = `/images/articles/${slug}/${path.basename(file)}`
-    const block = `![${im.alt}](${url})\n\n*Illustration: AI-generated for The Source*\n`
+    // 17/11/2026: chỉ dòng ảnh — TB yêu cầu bỏ caption "Illustration: AI-generated…"
+    const block = `![${im.alt}](${url})\n`
     if (im.slot === "cover") {
       // sau dòng tiêu đề (# …) — tìm từ trên xuống
       const t = lines.findIndex((l) => /^#\s+/.test(l))
@@ -275,8 +276,8 @@ export function reembedImagesForVi(enMd: string, viMd: string): { contentMd: str
   for (const line of missing) {
     const k = enImageLines.indexOf(line)
     const at = Math.min(Math.max(1, Math.round(((k + 1) / enImageLines.length) * viBlocks.length)), viBlocks.length)
-    const caption = "*Minh hoạ: AI tạo cho The Source*"
-    viBlocks.splice(at, 0, `${line.trim()}\n\n${caption}`)
+    // 17/11/2026: không chèn caption VI "Minh hoạ: AI tạo cho The Source" nữa (chỉ thị TB)
+    viBlocks.splice(at, 0, line.trim())
     restored++
   }
   return { contentMd: viBlocks.join("\n\n"), restored }
