@@ -177,6 +177,11 @@ export const VI_TERM_RULES: [RegExp, string][] = [
   [/bộ điều nhận thức/g, "bộ điều khiển nhận thức"],
   [/cơ chế biến mù/g, "cơ chế biến dị ngẫu nhiên"],
   [/chọn lọc giữ lại/g, "duy trì có chọn lọc"],
+  // FIX 17/11/2026 (phát hiện khi A/B test bản dịch bài RAGS-00): glm-4-plus thỉnh
+  // thoảng rò token Hán thẳng vào bản VI (范式 = paradigm/mô hình) + lỗi chính tả
+  [/\u8303\u5f0f/g, "mô hình"], // 范式 — paradigm
+  [/Đồ thức/g, "Đồ thị"],
+  [/\bbất dù\b/g, "mặc dù"],
 ]
 
 // Vá hậu kiểm bản dịch VI theo bản đồ thuật ngữ (idempotent, chỉ chạy trên output VI)
@@ -276,6 +281,12 @@ const VI_CHUNK_PROMPT =
   "4. Mục 'References' đổi tiêu đề thành 'Nguồn tham khảo' nhưng GIỮ NGUYÊN từng mục nguồn tiếng Anh (không dịch tên bài báo/tác giả); các mục 'AI Disclosure' → 'Tuyên bố AI', 'Research Appendix' → 'Phụ lục nghiên cứu' (dịch nội dung bên trong).\n" +
   "5. Đây là 1 đoạn GIỮA bài — dịch LIÊN TỤC, TRỌN VẸN: không tóm tắt, không lược bớt câu nào, không thêm lời mở/ kết. Output CHỈ chứa bản dịch của đoạn, không bọc markdown code fence."
 
+// BB C2-nâng cấp 17/11/2026 (theo đề xuất của TB): PHIÊU DỊCH KHÔNG trừ ngân sách
+// charter. Trần llmBudget là lớp CHỐNG VÒNG LẶP cho agent nghiên cứu (Scout/
+// Researcher/Writer/Reviewer có thể tự quay vòng); Translator chạy đúng 1+N call/bài
+// (N = số chunk ≤3.2k ký tự), có QA số heading/độ dài + idempotent key ở pha PUBLISH
+// — không có rủi ro vòng lặp. Trừ budget khiến charter đã cạn (RAGS-00 40/40) không
+// dịch nổi bài cho TB đọc song ngữ ở Cổng 2 (vụ "45/40 lệnh gọi" ngày 17/11).
 export async function translateArticle(input: {
   projectId: string
   title: string
@@ -286,7 +297,8 @@ export async function translateArticle(input: {
   const bodyMd = input.contentMd.replace(/^#\s+.+\n?/, "")
   // 1) TIÊU ĐỀ — gọi riêng, yêu cầu VIẾT HOA TOÀN BỘ theo quy ước tiêu đề VI của The Source
   const titleRaw = await llm({
-    projectId: input.projectId,
+    // KHÔNG truyền projectId — phiếu dịch không trừ ngân sách nghiên cứu (xả chú thích
+    // đầu hàm); input.projectId vẫn dùng cho logAgentRun ghi vết theo charter.
     messages: [
       {
         role: "assistant",
@@ -298,13 +310,14 @@ export async function translateArticle(input: {
       { role: "user", content: input.title },
     ],
   })
-  const title = titleRaw.trim().replace(/^["“']|["”']$/g, "")
+  // FIX 17/11/2026: tiêu đề cũng chạy qua lớp vá thuật ngữ (trước đây chỉ thân bài)
+  const title = fixViTranslation(titleRaw.trim().replace(/^["“']|["”']$/g, "")).contentMd
   // 2) THÂN BÀI — dịch từng chunk (chống đụng trần output token — BB 34.1)
   const chunks = splitBodyIntoChunks(bodyMd)
   const parts: string[] = []
   for (const chunk of chunks) {
     const out = await llm({
-      projectId: input.projectId,
+      // KHÔNG truyền projectId — xem chú thích đầu hàm (phiếu dịch không trừ budget)
       messages: [
         { role: "assistant", content: VI_CHUNK_PROMPT },
         { role: "user", content: chunk },
@@ -318,6 +331,15 @@ export async function translateArticle(input: {
   let body = parts.join("\n\n")
   // 3) vá thuật ngữ hậu kiểm (lớp phòng thủ cuối cùng)
   body = fixViTranslation(body).contentMd
+  // 3.5) QA CHỐNG RÒ KÝ TỰ TRUNG QUỐC: glm-4-plus thỉnh thoảng nhả token Hán vào bản
+  // VI (范式 đã có rule vá ở trên; ký tự lạ khác → ném lỗi để dịch lại chứ KHÔNG để
+  // lọt lên blog — phát hiện 17/11 khi A/B test, 1 bài live từng rò 1 ký tự)
+  const cjk = (title + "\n" + body).match(/[\u3400-\u9fff\uf900-\ufaff]/g)
+  if (cjk) {
+    throw new Error(
+      `Bản dịch rò ký tự Trung Quốc (${[...new Set(cjk)].slice(0, 10).join(" ")}) — hãy dịch lại; nếu lặp lại thì bổ sung rule vá trong VI_TERM_RULES.`,
+    )
+  }
   // 4) BB 34.1 — tái định vị ảnh deterministic: dọn mọi dòng ảnh/trùng/caption
   //    mồ côi rồi chèn lại đúng N ảnh đúng vị trí (cover luôn đầu thân bài)
   const re = repositionViImages(input.contentMd, body)

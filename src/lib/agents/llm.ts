@@ -22,18 +22,23 @@ export class BudgetExceededError extends Error {
   }
 }
 
-// tăng atomic trước call (C2); null = job không gắn charter
-// FIX rà soát 11/2026: tăng bằng increment 1 câu lệnh (trước đây read-then-write
-// 2 câu → 2 call song song mất update, trần LLM đếm sai)
+// tính 1 lệnh gọi vào ngân sách charter (C2); null = job không gắn charter
+// FIX 17/11/2026 (vụ RAGS-00 45/40): KIỂM TRA TRẦN TRƯỚC KHI TĂNG — tăng có điều kiện
+// nguyên tử bằng đúng 1 câu UPDATE. Bản trước tăng-then-kiểm-tra khiến mọi lần thử
+// SAU khi vượt trần (TB bấm Song ngữ / Thử lại ở Cổng 2) vẫn +1 dù KHÔNG có call
+// SDK nào chạy → bộ đếm đếm oan leo thang 41→45. Vẫn giữ tính atomic chống 2 call
+// song song mất update (fix rà soát 11/2026 trước đó).
 export async function chargeLlm(projectId: string | null | undefined): Promise<void> {
   if (!projectId) return
-  const updated = await db.project.update({
-    where: { id: projectId },
-    data: { llmUsed: { increment: 1 } },
-    select: { llmUsed: true, llmBudget: true },
-  })
-  if (updated.llmBudget > 0 && updated.llmUsed > updated.llmBudget) {
-    throw new BudgetExceededError(updated.llmUsed, updated.llmBudget)
+  const charged = await db.$executeRaw`
+    UPDATE "Project" SET "llmUsed" = "llmUsed" + 1
+    WHERE "id" = ${projectId} AND ("llmBudget" <= 0 OR "llmUsed" < "llmBudget")`
+  if (charged === 0) {
+    const proj = await db.project.findUnique({
+      where: { id: projectId },
+      select: { llmUsed: true, llmBudget: true },
+    })
+    throw new BudgetExceededError(proj?.llmUsed ?? 0, proj?.llmBudget ?? 0)
   }
 }
 
