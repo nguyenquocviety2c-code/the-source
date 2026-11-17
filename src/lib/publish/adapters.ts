@@ -85,7 +85,14 @@ async function embedLocalImagesAsDataUri(html: string): Promise<string> {
     const file = path.join(process.cwd(), "public", rel)
     try {
       const buf = await fs.readFile(file)
-      const mime = MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "image/png"
+      // MIME theo MAGIC BYTES — illustrator lưu ảnh SDK trả về (JPEG) với đuôi .png
+      // (17/11: 17/17 file đều JPEG giả danh .png — gán theo đuôi làm sai MIME).
+      const mime =
+        buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+          ? "image/jpeg"
+          : buf[0] === 0x89 && buf[1] === 0x50
+            ? "image/png"
+            : (MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "image/png")
       const dataUri = `data:${mime};base64,${buf.toString("base64")}`
       // thay mọi xuất hiện của src này (cả nháy đơn lẫn kép)
       result = result.split(`src="${src}"`).join(`src="${dataUri}"`)
