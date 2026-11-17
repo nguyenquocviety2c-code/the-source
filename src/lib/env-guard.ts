@@ -27,7 +27,11 @@ const ENV_DIR = process.cwd()
 const FILES = {
   env: path.join(ENV_DIR, ".env"),
   envLocal: path.join(ENV_DIR, ".env.local"),
-  backup: "/home/z/.thesource-env-backup",
+  // FIX 17/11: backup chuẩn chuyển VÀO project — /home/z/.thesource-env-backup nằm
+  // NGOÀI my-project bị sandbox recycle XÓA (đã xảy ra 16–17/11: .env bị ghi về
+  // template SQLite DATABASE_URL=file:… → Prisma văng, guard không còn nguồn
+  // khôi phục). Trong project thì mọi recycle vẫn giữ nguyên.
+  backup: path.join(ENV_DIR, ".env-guard-backup"),
   tmp: "/tmp/my-project/.env",
   sentinel: "/tmp/ts-blogger-disconnected",
   log: path.join(ENV_DIR, ".env-guard.log"),

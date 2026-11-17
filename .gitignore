@@ -64,3 +64,4 @@ tool-results/
 
 # Outbox render dry-run publish (BB 3.1) — artifact cục bộ, không vào repo
 db/publish_out/
+.env-guard-backup

@@ -65,10 +65,36 @@ function absolutizeMdImages(md: string): string {
   return o ? md.replace(/\]\(\/images\//g, `](${o}/images/`) : md
 }
 
-// HTML gửi Blogger: src="/images/… → src="https://origin/images/…
-function absolutizeHtmlImages(html: string): string {
-  const o = publicAssetOrigin()
-  return o ? html.replace(/src="\/images\//g, `src="${o}/images/`) : html
+// FIX ẢNH LIVE 17/11 — Blogger KHÔNG còn nhận URL ảnh từ origin preview
+// (preview-chat-*.space-z.ai là tunnel phiên chat: gãy/đổi sau mỗi recycle →
+// toàn bộ ảnh bài live 502). Blogger không có API upload ảnh riêng, nên ảnh
+// nhúng dạng data URI tự chứa: trình duyệt render trực tiếp, sống theo bài,
+// độc lập hoàn toàn với sandbox. Ảnh gốc vẫn nằm public/images/articles/…
+// — mỗi URL /images/articles/{slug}/{file} (tương đối HAY tuyệt đối qua bất
+// kỳ origin nào) được đọc từ đĩa và nhúng base64; file thiếu thì giữ URL cũ.
+const MIME_BY_EXT: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" }
+
+async function embedLocalImagesAsDataUri(html: string): Promise<string> {
+  const imgSrcRe = /src=(["'])([^"']*\/images\/articles\/[^"']+)\1/g
+  let result = html
+  const matches = [...html.matchAll(imgSrcRe)]
+  for (const m of matches) {
+    const src = m[2] as string
+    const i = src.indexOf("/images/articles/")
+    const rel = src.slice(i) // /images/articles/{slug}/{file}
+    const file = path.join(process.cwd(), "public", rel)
+    try {
+      const buf = await fs.readFile(file)
+      const mime = MIME_BY_EXT[path.extname(file).toLowerCase()] ?? "image/png"
+      const dataUri = `data:${mime};base64,${buf.toString("base64")}`
+      // thay mọi xuất hiện của src này (cả nháy đơn lẫn kép)
+      result = result.split(`src="${src}"`).join(`src="${dataUri}"`)
+      result = result.split(`src='${src}'`).join(`src='${dataUri}'`)
+    } catch {
+      // file không tồn tại → giữ URL nguyên vẹn
+    }
+  }
+  return result
 }
 
 // ── BB 29 — HAI CHẾ ĐỘ XEM EN/VI TRÊN BLOGGER ──────────────────────────
@@ -152,9 +178,9 @@ function stripLeadingH1(html: string): string {
   return html.replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/, "")
 }
 
-// HTML thân bài (đã bỏ canonical chết + h1 trùng, ảnh tuyệt đối theo origin public)
-function articleBodyHtml(article: { contentMd: string | null }): string {
-  return stripLeadingH1(absolutizeHtmlImages(mdToHtml(stripCanonical(article.contentMd ?? ""))))
+// HTML thân bài (bỏ canonical chết + h1 trùng, ảnh data URI tự chứa — FIX 17/11)
+async function articleBodyHtml(article: { contentMd: string | null }): Promise<string> {
+  return embedLocalImagesAsDataUri(stripLeadingH1(mdToHtml(stripCanonical(article.contentMd ?? ""))))
 }
 
 // Medium REST: POST https://api.medium.com/v1/posts (Authorization: Bearer <integration token>)
@@ -232,7 +258,7 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
   const html =
     (mediumCanonical && article.lang === "en" ? `<link rel="canonical" href="${mediumCanonical}"/>\n\n` : "") +
     langbar +
-    articleBodyHtml(article)
+    (await articleBodyHtml(article))
   if (dryRun) {
     const file = path.join(OUTBOX, `${article.slug}-blogger.html`)
     await fs.mkdir(OUTBOX, { recursive: true })
@@ -276,7 +302,7 @@ export async function publishToBlogger(articleId: string): Promise<PublishOutcom
         const cpHtml =
           (cpMediumCanonical && cpArticle.lang === "en" ? `<link rel="canonical" href="${cpMediumCanonical}"/>\n\n` : "") +
           langbarHtml(cpArticle.lang as "en" | "vi", post.url) +
-          articleBodyHtml(cpArticle)
+          (await articleBodyHtml(cpArticle))
         try {
           await updateBloggerPost({ accessToken, blogId, postId: counterpart.remoteId, content: cpHtml })
           patched = true
@@ -336,7 +362,7 @@ export async function syncLiveBloggerPost(articleId: string): Promise<PublishOut
   const html =
     (mediumCanonical && article.lang === "en" ? `<link rel="canonical" href="${mediumCanonical}"/>\n\n` : "") +
     langbarHtml(article.lang, counterpart?.url ?? null) +
-    articleBodyHtml(article)
+    (await articleBodyHtml(article))
   try {
     const accessToken = await refreshAccessToken()
     // BB 34.1 — vá cả TIÊU ĐỀ (tiêu đề dịch lại đúng thuật ngữ — URL Blogger giữ nguyên)
