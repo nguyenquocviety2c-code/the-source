@@ -22,7 +22,7 @@ import { createHash } from "node:crypto"
 import fs from "fs/promises"
 import path from "path"
 import { envVar } from "../env-file"
-import { stripBannedParts } from "../article-sanitize"
+import { sanitizeArticleMd } from "../article-sanitize"
 
 export type PublishOutcome = {
   platform: "medium" | "blogger"
@@ -263,8 +263,10 @@ function stripLeadingH1(html: string): string {
 // HTML thân bài (bỏ canonical chết + h1 trùng, ảnh upload lên host thật — FIX 17/11 v2)
 // SANITIZE 17/11 (chỉ thị TB): bỏ caption ảnh AI + mục AI disclosure trước khi render
 // — tầng phòng thủ cuối cùng, bài live không bao giờ chứa 2 phần này dù DB còn sót.
+// FIX 23/11: lột thêm fence "```markdown" wrapper — bài bọc fence sẽ thành 1 khối
+// <pre><code> khổng lồ trên blog nếu lọt (giữ nguyên mọi lớp cũ bên trong).
 async function articleBodyHtml(article: { contentMd: string | null }): Promise<string> {
-  return hostLocalImages(stripLeadingH1(mdToHtml(stripCanonical(stripBannedParts(article.contentMd ?? "").contentMd))))
+  return hostLocalImages(stripLeadingH1(mdToHtml(stripCanonical(sanitizeArticleMd(article.contentMd ?? "").contentMd))))
 }
 
 // TẦNG 3 (FIX 17/11 v2) — sau khi đăng, đưa ẢNH ĐẦU bài lên Google CDN qua
@@ -343,7 +345,7 @@ export async function publishToMedium(articleId: string): Promise<PublishOutcome
     })
     return { platform, dryRun: true, ok: true, renderedFile: file, detail: "DRY-RUN: đã render file into outbox, không gọi API Medium" }
   }
-  const r = await mediumLive({ title: article.title, contentMd: absolutizeMdImages(stripBannedParts(article.contentMd ?? "").contentMd) })
+  const r = await mediumLive({ title: article.title, contentMd: absolutizeMdImages(sanitizeArticleMd(article.contentMd ?? "").contentMd) })
   await logAgentRun({
     agentRole: "publisher",
     action: "publish_medium_live",

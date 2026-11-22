@@ -7,7 +7,7 @@
 import { db } from "../db"
 import { llm, logAgentRun, parseJsonLoose } from "./llm"
 import { checkLength, tierGuideText, hasVietnamese, type LengthCheck, type LengthOverride } from "../standards"
-import { stripBannedParts } from "../article-sanitize"
+import { stripBannedParts, stripWrapperFence } from "../article-sanitize"
 import { pubYear } from "../utils"
 import type { Outline, RetrievedSource } from "./researcher"
 
@@ -76,7 +76,10 @@ export async function draftArticle(project: {
           "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
           "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI (KHÔNG viết mục AI disclosure — đã bỏ theo quyết định của Tổng biên tập 17/11/2026). " +
           "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh) và danh mục dataset/metric. KHÔNG đưa câu hỏi mở/câu hỏi nghiên cứu tiếp theo vào bài — module Ý tưởng của hệ thống tự tổng hợp riêng. " +
-          "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), sau dòng ===CLAIMS=== xuất JSON: " +
+          // FIX 23/11/2026: GLM từng bọc cả bài trong "```markdown … ```" (bài RAGS-01
+          //   "Why LLM-Generated Document Embeddings…" hiện dạng Markdown thô ở Cổng 2)
+          //   — cấm ngay trong prompt, và lớp lột fence ở dưới là bảo hiểm.
+          "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), BẮT ĐẦU trực tiếp bằng dòng '# Tiêu đề' — KHÔNG bọc cả bài trong code fence (không có ```markdown hay ``` bao quanh), sau dòng ===CLAIMS=== xuất JSON: " +
           '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
       },
       {
@@ -94,7 +97,12 @@ export async function draftArticle(project: {
   // FIX BB 29: parse claims qua parseJsonLoose (sửa \n thô trong chuỗi + code fence
   // + auto-close JSON cắt cụt) — JSON.parse strict hay fail khi GLM pretty-print.
   const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
-  const contentMd = (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim()
+  // FIX 23/11/2026 (bài RAGS-01 hiện Markdown thô ở Cổng 2): GLM đôi khi bọc cả bài
+  // trong fence "```markdown … ```" dù prompt đã cấm — lột wrapper ngay tại NGUỒN
+  // trước khi mọi tầng phía sau tiêu thụ (đồng bộ với lớp lột fence Translator).
+  const contentMd = stripWrapperFence(
+    (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim(),
+  ).contentMd
   let claims: DraftResult["claims"] = []
   if (markerMatch?.index != null) {
     try {
@@ -319,9 +327,12 @@ export async function translateArticle(input: {
   // 0) SANITIZE bản EN trước khi dịch (chỉ thị TB 17/11): caption ảnh AI + mục
   //    AI disclosure bị bỏ khỏi input → không tốn lượt dịch cho phần sắp bị xoá,
   //    và bản VI ra đời đã sạch (lớp phòng thủ dưới chân còn quét lại 1 lần nữa).
-  const cleanEn = stripBannedParts(input.contentMd).contentMd
+  //    FIX 23/11: lột cả fence wrapper (nếu bài cũ bọc ```markdown) — không thì
+  //    khối fence to đùng đi dịch tốn lượt + QA đếm heading bị lệch.
+  const cleanEn = stripWrapperFence(input.contentMd).contentMd
+  const cleanEnFull = stripBannedParts(cleanEn).contentMd
   // tách dòng tiêu đề # … khỏi thân bài (tiêu đề dịch riêng — quyết định URL Blogger)
-  const bodyMd = cleanEn.replace(/^#\s+.+\n?/, "")
+  const bodyMd = cleanEnFull.replace(/^#\s+.+\n?/, "")
   // 1) TIÊU ĐỀ — gọi riêng, yêu cầu VIẾT HOA TOÀN BỘ theo quy ước tiêu đề VI của The Source
   const titleRaw = await llm({
     // KHÔNG truyền projectId — phiếu dịch không trừ ngân sách nghiên cứu (xả chú thích

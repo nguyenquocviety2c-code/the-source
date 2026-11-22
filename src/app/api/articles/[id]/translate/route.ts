@@ -16,7 +16,7 @@ import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { translateArticle } from "@/lib/agents/writer"
-import { stripBannedParts } from "@/lib/article-sanitize"
+import { sanitizeArticleMd } from "@/lib/article-sanitize"
 
 export const dynamic = "force-dynamic"
 
@@ -39,7 +39,8 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
     if (article.contentVi && article.titleVi) {
       // SANITIZE khi trả cache (chỉ thị TB 17/11): bản cache dịch TRƯỚC ngày bỏ
       // caption/disclosure vẫn sạch khi TB đọc — không cần dịch lại.
-      const clean = stripBannedParts(article.contentVi).contentMd
+      // FIX 23/11: lột thêm fence wrapper (đồng bộ gates/publish) cho đồng nhất.
+      const clean = sanitizeArticleMd(article.contentVi).contentMd
       return Response.json({ ok: true, cached: true, status: "done", title: article.titleVi, contentMd: clean })
     }
 

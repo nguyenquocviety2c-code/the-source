@@ -9,7 +9,7 @@ import { runPhase } from "@/lib/pipeline/phases"
 import { doiUrl } from "@/lib/research/doi"
 import { normalizeSettingsForUi, effectiveWriterSettings } from "@/lib/article-settings"
 import { parseCategories, CATEGORY_KEYS } from "@/lib/labels"
-import { stripBannedParts } from "@/lib/article-sanitize"
+import { sanitizeArticleMd } from "@/lib/article-sanitize"
 import { uuidv4 } from "@/lib/ids"
 import type { ArticleCard, CharterCard, GatesResponse, ClaimCard } from "@/lib/types"
 
@@ -96,7 +96,9 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     csEff.questions.length > 0 ? csEff.questions.map((q) => ({ q })) : ((article.project?.researchQuestions as { q: string }[]) || [])
   // SANITIZE 17/11 (chỉ thị TB): TB không bao giờ thấy caption ảnh AI + mục AI
   // disclosure trong dialog đọc — kể cả bài sinh trước ngày bỏ 2 phần này.
-  const cleanContent = stripBannedParts(article.contentMd || "").contentMd
+  // FIX 23/11: lột thêm fence "```markdown" wrapper (bài RAGS-01 từng hiện
+  // Markdown thô ở Cổng 2) — bảo hiểm cho bài sinh TRƯỚC lớp vá Writer.
+  const cleanContent = sanitizeArticleMd(article.contentMd || "").contentMd
   const settings = normalizeSettingsForUi(article.settings, {
     tier: article.tier || "quick",
     researchQuestions: fallbackQuestions,

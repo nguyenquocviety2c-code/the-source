@@ -37,6 +37,7 @@ import { embedOne, serializeEmbed } from "../embed"
 import { pubYear } from "../utils"
 import { lexicalRetrieveSources } from "../lexical"
 import { countWords } from "./writer"
+import { stripWrapperFence } from "../article-sanitize"
 import { uuidv4 } from "../ids"
 import type { EnrichAuditDTO, EnrichEditDTO, EnrichReportDTO } from "../types"
 
@@ -506,28 +507,42 @@ function tryParseClaimsBlock(block: string): RewriteClaim[] {
 }
 
 function extractArticleAndClaims(raw: string): { contentMd: string; claims: RewriteClaim[] } {
+  let out: { contentMd: string; claims: RewriteClaim[] }
   // 1) marker chuẩn ===CLAIMS===
   const marker = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
   if (marker?.index != null) {
     const contentMd = raw.slice(0, marker.index).trim()
     const claims = tryParseClaimsBlock(raw.slice(marker.index + marker[0].length))
-    if (claims.length > 0) return { contentMd, claims }
-    return { contentMd, claims: [] } // marker có mà JSON hỏng — caller retry
+    out = { contentMd, claims } // claims rỗng nếu JSON hỏng — caller retry
+  } else {
+    // 2) model quên marker: khối {"claims"…} ở cuối output
+    const idx = raw.lastIndexOf('{"claims"')
+    let fromIdx: { contentMd: string; claims: RewriteClaim[] } | null = null
+    if (idx >= 0) {
+      const claims = tryParseClaimsBlock(raw.slice(idx))
+      if (claims.length > 0) fromIdx = { contentMd: raw.slice(0, idx).trim(), claims }
+    }
+    if (fromIdx) {
+      out = fromIdx
+    } else {
+      // 3) code fence cuối cùng chứa JSON claims
+      const fences = [...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)]
+      let found: { contentMd: string; claims: RewriteClaim[] } | null = null
+      for (let i = fences.length - 1; i >= 0; i--) {
+        const claims = tryParseClaimsBlock(fences[i][1])
+        if (claims.length > 0) {
+          found = { contentMd: raw.slice(0, fences[i].index ?? 0).trim(), claims }
+          break
+        }
+      }
+      // 4) không vớt được — coi toàn bộ là thân bài (có thể bị cắt cụt), claims rỗng
+      out = found ?? { contentMd: raw.trim(), claims: [] }
+    }
   }
-  // 2) model quên marker: khối {"claims"…} ở cuối output
-  const idx = raw.lastIndexOf('{"claims"')
-  if (idx >= 0) {
-    const claims = tryParseClaimsBlock(raw.slice(idx))
-    if (claims.length > 0) return { contentMd: raw.slice(0, idx).trim(), claims }
-  }
-  // 3) code fence cuối cùng chứa JSON claims
-  const fences = [...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)]
-  for (let i = fences.length - 1; i >= 0; i--) {
-    const claims = tryParseClaimsBlock(fences[i][1])
-    if (claims.length > 0) return { contentMd: raw.slice(0, fences[i].index ?? 0).trim(), claims }
-  }
-  // 4) không vớt được — coi toàn bộ là thân bài (có thể bị cắt cụt), claims rỗng
-  return { contentMd: raw.trim(), claims: [] }
+  // FIX 23/11/2026 (bài RAGS-01 hiện Markdown thô ở Cổng 2): GLM đôi khi bọc cả
+  // bài trong fence "```markdown … ```" — lột wrapper ở MỌI đường xuất, đồng bộ
+  // với lớp vá của Writer (draftArticle).
+  return { contentMd: stripWrapperFence(out.contentMd).contentMd, claims: out.claims }
 }
 
 async function rewriteArticle(
@@ -657,7 +672,7 @@ async function rewriteArticle(
         "5. ẢNH: GIỮ NGUYÊN chính xác từng dòng ảnh ![alt](/images/articles/...) nếu bài có — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
         "6. NGÔN NGỮ: 100% TIẾNG ANH — mọi heading, disclaimer, phụ lục đều tiếng Anh.\n" +
         "7. Cuối bài GIỮ ĐỦ: '## References' (cập nhật cả nguồn mới) và '## Research Appendix' (5–10 chú giải nguồn + danh mục dataset/metric). KHÔNG viết mục 'AI disclosure' (đã bỏ theo chỉ thị TB 17/11/2026) — nếu bài cũ có thì XOÁ khỏi bản viết lại. KHÔNG đưa câu hỏi mở vào bài — module Ý tưởng tự tổng hợp. Nếu bài cũ có mục câu hỏi mở thì XOÁ khỏi bản viết lại.\n" +
-        "Xuất: toàn bài Markdown đầy đủ (markdown thuần, không HTML), rồi dòng ===CLAIMS=== rồi JSON NÉN 1 DÒNG: " +
+        "Xuất: toàn bài Markdown đầy đủ (markdown thuần, không HTML), BẮT ĐẦU trực tiếp bằng dòng '# Tiêu đề' — KHÔNG bọc cả bài trong code fence (không có ```markdown hay ``` bao quanh); rồi dòng ===CLAIMS=== rồi JSON NÉN 1 DÒNG: " +
         '{"claims":[{"citationNo":n,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} cho MỌI trích dẫn xuất hiện trong bài. ' +
         "KHÔNG được bỏ qua khối ===CLAIMS=== — dữ liệu bắt buộc; chuỗi trong JSON không chứa xuống dòng thô, không code fence quanh JSON.",
     },
