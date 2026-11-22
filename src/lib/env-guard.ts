@@ -21,6 +21,7 @@
 //   3. fixOldClient: client cũ 940010737131 trong env sống → khôi phục từ backup
 import { existsSync, readFileSync, writeFileSync } from "fs"
 import { appendFileSync } from "fs"
+import { execSync } from "child_process"
 import path from "path"
 
 const ENV_DIR = process.cwd()
@@ -219,6 +220,35 @@ export function fixProcessDatabaseUrl(): void {
     }
   }
   console.log("[env-guard boot] CẢNH BÁO: DATABASE_URL không phải postgres và không tìm thấy URL postgres hợp lệ trong .env/.env.local")
+}
+
+// 6. FIX 18/11 — recycle sandbox giờ còn XÓA .env-guard-backup (nằm trong project
+// nhưng KHÔNG được git track → bị dọn cùng lúc .env bị revert về template SQLite).
+// Khi đó guard không còn nguồn khôi phục nào → server boot với .env hỏng, toàn bộ
+// API văng lỗi Prisma, Preview Panel trống. Nguồn sống duy nhất qua recycle là
+// scripts/ts-env-restore.sh (file ĐƯỢC track, chứa bộ key chuẩn). Boot mà thiếu
+// backup chuẩn (hoặc backup thiếu DATABASE_URL postgres) → chạy script gieo lại
+// .env + backup chuẩn TRƯỚC khi guard vận hành. Script idempotent + tôn trọng
+// sentinel disconnect /tmp/ts-blogger-disconnected (không hồi sinh token đã rút).
+export function ensureDurableSeed(): void {
+  const backup = readVars(FILES.backup)
+  const backupOk =
+    !!backup.DATABASE_URL &&
+    (backup.DATABASE_URL.startsWith("postgresql://") || backup.DATABASE_URL.startsWith("postgres://"))
+  if (existsSync(FILES.backup) && backupOk) return
+  try {
+    const script = path.join(ENV_DIR, "scripts", "ts-env-restore.sh")
+    if (!existsSync(script)) {
+      log("reseed: KHÔNG tìm thấy scripts/ts-env-restore.sh — bỏ qua")
+      return
+    }
+    execSync(`bash ${JSON.stringify(script)}`, { cwd: ENV_DIR, stdio: "pipe", timeout: 15_000 })
+    console.log("[env-guard boot] backup chuẩn bị recycle xóa/thiếu → gieo lại từ scripts/ts-env-restore.sh")
+    log("reseed: backup chuẩn thiếu → đã chạy ts-env-restore.sh")
+  } catch (e) {
+    console.log("[env-guard boot] reseed từ ts-env-restore.sh thất bại:", (e as Error).message)
+    log(`reseed thất bại: ${(e as Error).message}`)
+  }
 }
 
 function cycle(): void {
