@@ -5,6 +5,7 @@ import { runIngestion, recheckStaleSources } from "./ingest"
 import { proposeCharters, insertCharters } from "../agents/scout"
 import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
 import { draftArticle, translateArticle } from "../agents/writer"
+import { reviewViTranslation } from "../agents/vi-reviewer"
 import { extractIdeasFromArticle } from "../agents/ideas"
 import { factCheckArticle } from "../agents/factcheck"
 import { illustrateArticle, reembedImagesForVi } from "../agents/illustrator"
@@ -446,6 +447,26 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
             contentMd: article.contentMd ?? "",
             canonicalUrl: null,
           })
+          // 23/11 — TRANSLATION-REVIEWER: bản dịch mới sinh tại pha đăng (TB duyệt
+          // nhanh không bật Song ngữ) cũng phải được soát trước khi tạo bài con.
+          // Cache vào contentVi + soát (reviewer tự vá + ghi viReviewedAt), best-effort:
+          // soát hỏng thì vẫn đăng bản chưa soát như trước nay (không chặn pha).
+          await db.article.update({
+            where: { id: article.id },
+            data: { contentVi: t.contentMd, titleVi: t.title, contentViAt: new Date() },
+          })
+          try {
+            await reviewViTranslation(article.id)
+            const refreshed = await db.article.findUnique({
+              where: { id: article.id },
+              select: { contentVi: true, titleVi: true },
+            })
+            if (refreshed?.contentVi && refreshed.titleVi) {
+              t = { title: refreshed.titleVi, contentMd: refreshed.contentVi }
+            }
+          } catch (e) {
+            console.error(`[publish] VI-REVIEWER soát lỗi (best-effort, đăng bản chưa soát): ${(e as Error).message}`)
+          }
         }
         const viArticle = await db.article.create({
           data: {

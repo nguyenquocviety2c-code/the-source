@@ -163,6 +163,11 @@ model Article {
   contentVi   String?
   titleVi     String?
   contentViAt DateTime?
+  // 23/11 — TRANSLATION-REVIEWER: báo cáo lần soát cuối của bản VI (fixes đã áp,
+  // vá bị bỏ, cảnh báo) + mốc thời gian — idempotent key: đã soát thì không chạy lại
+  // (trừ khi TB bấm "Soát lại" hoặc bài được dịch lại → contentVi đổi).
+  viReview     Json?
+  viReviewedAt DateTime?
   // CỜ LĨNH VỰC (tab Blogger) — mảng khoá domain: social|life|applied|formal.
   // Mặc định = [project.domain] lúc tạo bài; TB chỉnh được nhiều cờ tại Cổng 2
   // (dialog Cài đặt bài) — publisher gắn nhãn EN tương ứng từng cờ để bài vào đúng tab.

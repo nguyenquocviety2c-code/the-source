@@ -2,7 +2,7 @@
 // MÀN: Đội agent (BB 25.3) — TB muốn thấy danh sách các team agent + luồng công việc
 // thực tế của chúng. Toàn bộ nội dung lấy từ code pipeline THẬT (src/lib/agents + phases):
 //  - 10 agent live: Ingest · Scout · Researcher · Writer · Enricher (BB 29 · nút
-//    Nghiên cứu bổ sung tại Cổng 2) · Translator · Fact-checker · Hội đồng chấm
+//    Nghiên cứu bổ sung tại Cổng 2) · Translator · Translation-Reviewer · Fact-checker · Hội đồng chấm
 //    mù · Publisher · Consolidator
 //  - TB (con người) giữ 3 cổng duyệt — AI 80% · TB 20%
 //  - Hoạt động gần đây: agent_runs thật từ /api/overview (store chung).
@@ -26,6 +26,7 @@ import {
   ImageIcon,
   CheckCircle2,
   CircleDashed,
+  BadgeCheck,
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -100,6 +101,13 @@ const AGENTS: AgentSpec[] = [
     team: "Xuất bản",
     phase: "PUBLISH",
     desc: "Dịch bản VN cho Blogger (canonical trỏ Medium) — chạy trong pha PUBLISH sau khi TB duyệt Cổng 2.",
+  },
+  {
+    icon: BadgeCheck,
+    name: "Translation-Reviewer",
+    team: "Kiểm định",
+    phase: "SAU KHI DỊCH (tự động)",
+    desc: "Soát độc lập bản dịch VI (người soát ≠ người dịch): chính tả/đánh máy · thuật ngữ sai chuẩn · thuật ngữ phải giữ nguyên tiếng Anh (LLM, RAG, embedding…) · ngữ pháp/câu từ · nghĩa méo so bản EN — vá có guard an toàn, báo cáo cho TB tại Cổng 2.",
   },
   {
     icon: Send,
@@ -193,6 +201,7 @@ const ROLE_LABEL: Record<string, string> = {
   writer: "Writer",
   enricher: "Enricher",
   translator: "Translator",
+  vi_reviewer: "Translation-Reviewer",
   fact_checker: "Fact-checker",
   r1: "Hội đồng chấm mù",
   r2: "Hội đồng chấm mù",

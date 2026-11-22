@@ -64,6 +64,8 @@ import {
   Newspaper,
   TriangleAlert,
   X,
+  BadgeCheck,
+  RotateCw,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { ArticleCard, ArticleSettings, CharterCard, ClaimCard, GatesResponse } from "@/lib/types"
@@ -87,14 +89,37 @@ const QTYPE_TONE: Record<string, string> = {
 
 // UI-27 · BB 27 — bản dịch VI cho dialog đọc song ngữ: cache theo articleId để
 // tắt/bật lại không gọi LLM lần nữa (bản dịch cũng được backend cache vào contentVi)
-type ViEntry = { status: "loading" | "done" | "error"; title?: string; contentMd?: string; error?: string }
+// 23/11 — TRANSLATION-REVIEWER: bản VI TB đọc luôn là bản ĐÃ ĐƯỢC SOÁT (dịch xong
+// backend tự chạy soát: chính tả, thuật ngữ, ngữ pháp, nghĩa) — kèm báo cáo + nút soát lại.
+type ViReviewInfo = {
+  at: string
+  model: string
+  pairs: number
+  fixesApplied: { find: string; replace: string; reason: string; note: string }[]
+  fixesSkipped: { find: string; reason: string }[]
+  issues: string[]
+  titleFixed: boolean
+  changed: boolean
+}
+type ViEntry = {
+  status: "loading" | "done" | "error"
+  title?: string
+  contentMd?: string
+  error?: string
+  review?: ViReviewInfo | null
+  reviewError?: string | null
+  phase?: "translating" | "reviewing"
+}
 type TranslateResponse = {
   ok: boolean
   cached: boolean
   status?: "done" | "started" | "in_progress" | "error"
+  phase?: "translating" | "reviewing"
   title?: string
   contentMd?: string
   error?: string
+  review?: ViReviewInfo | null
+  reviewError?: string | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -176,22 +201,72 @@ export function QueueScreen() {
   // rồi trả NGAY (started/in_progress); job xong ghi cache DB → vòng poll kế trả
   // bài dịch. Mỗi request chỉ sống <1s nên gateway không bao giờ cắt (hồi đó
   // request mở 60–74s bị cắt → "Lỗi HTTP 502 — phản hồi không hợp lệ").
+  // 23/11: job giờ là chuỗi DỊCH → SOÁT (TRANSLATION-REVIEWER) — poll chờ tới khi
+  // soát xong mới trả bài (trừ khi soát lỗi: trả bản chưa soát + cảnh báo).
   const loadVi = useCallback(async (articleId: string): Promise<void> => {
     if (viInFlight.current.has(articleId)) return
     viInFlight.current.add(articleId)
     setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading" } }))
     try {
-      // tối đa 40 vòng × 5s = 200s (dịch thật thường 60–90s, kèm retry 429 có thể lâu hơn)
-      for (let round = 0; round < 40; round++) {
+      // tối đa 48 vòng × 5s = 240s (dịch 60–90s + soát 60–120s; kèm retry 429 có thể lâu hơn)
+      for (let round = 0; round < 48; round++) {
         const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
         if (res.contentMd && res.title) {
-          setViEntries((prev) => ({ ...prev, [articleId]: { status: "done", title: res.title!, contentMd: res.contentMd! } }))
+          setViEntries((prev) => ({
+            ...prev,
+            [articleId]: {
+              status: "done",
+              title: res.title!,
+              contentMd: res.contentMd!,
+              review: res.review ?? null,
+              reviewError: res.reviewError ?? null,
+            },
+          }))
           return
+        }
+        if (res.status === "in_progress" && res.phase) {
+          setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading", phase: res.phase } }))
         }
         if (res.status === "error" && res.error) throw new Error(res.error)
         await new Promise((r) => setTimeout(r, 5000))
       }
-      throw new Error("Bản dịch chưa xong sau 200 giây — bấm Thử lại để tiếp tục (tiến trình phía server vẫn chạy)")
+      throw new Error("Bản dịch chưa xong sau 240 giây — bấm Thử lại để tiếp tục (tiến trình phía server vẫn chạy)")
+    } catch (e) {
+      setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
+    } finally {
+      viInFlight.current.delete(articleId)
+    }
+  }, [])
+
+  // 23/11 — nút "Soát lại bản dịch": TRANSLATION-REVIEWER chạy lại trên bản VI
+  // hiện có (force), sau đó tải lại bản đã soát + báo cáo mới vào cache local.
+  const reReviewVi = useCallback(async (articleId: string): Promise<void> => {
+    if (viInFlight.current.has(articleId)) return
+    viInFlight.current.add(articleId)
+    setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading", phase: "reviewing" } }))
+    try {
+      for (let round = 0; round < 48; round++) {
+        const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/vi-review`, {})
+        if (res.status === "error" && res.error) throw new Error(res.error)
+        if (res.status === "done") break
+        await new Promise((r) => setTimeout(r, 5000))
+      }
+      // tải lại bản đã soát (cache phía backend đã cập nhật)
+      const t = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
+      if (t.contentMd && t.title) {
+        setViEntries((prev) => ({
+          ...prev,
+          [articleId]: {
+            status: "done",
+            title: t.title!,
+            contentMd: t.contentMd!,
+            review: t.review ?? null,
+            reviewError: t.reviewError ?? null,
+          },
+        }))
+      } else {
+        throw new Error("Không tải lại được bản dịch sau khi soát")
+      }
     } catch (e) {
       setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
     } finally {
@@ -482,9 +557,50 @@ export function QueueScreen() {
                   <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
                 </ScrollArea>
               </div>
-              {/* Pane phải — bản dịch VI để TB duyệt (LLM dịch 30–120s, cache theo bài) */}
+              {/* Pane phải — bản dịch VI để TB duyệt (dịch + VI-REVIEWER soát, cache theo bài) */}
               <div className="min-w-0 space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
+                  {/* 23/11 — badge TRANSLATION-REVIEWER + nút soát lại */}
+                  {readingVi?.status === "done" && readingVi.review ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                        readingVi.review.fixesApplied.length > 0
+                          ? "border-chart-4/40 bg-chart-4/10 text-chart-4"
+                          : "border-border bg-muted text-muted-foreground",
+                      )}
+                      title={(readingVi.review.fixesApplied ?? []).map((f) => `${f.find} → ${f.replace} (${f.note})`).join("\n")}
+                    >
+                      <BadgeCheck className="size-3" aria-hidden />
+                      VI-REVIEWER ·{" "}
+                      {readingVi.review.fixesApplied.length > 0
+                        ? `đã sửa ${readingVi.review.fixesApplied.length} chỗ${readingVi.review.titleFixed ? " (có tiêu đề)" : ""}`
+                        : "không phát hiện lỗi"}
+                    </span>
+                  ) : readingVi?.status === "done" && readingVi.reviewError ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600" title={readingVi.reviewError}>
+                      <TriangleAlert className="size-3" aria-hidden />
+                      VI-REVIEWER chưa soát được
+                    </span>
+                  ) : null}
+                </div>
+                {readingVi?.status === "done" && (readingVi.review || readingVi.reviewError) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1.5 px-2 text-xs"
+                      onClick={() => readingArticle && void reReviewVi(readingArticle.articleId)}
+                    >
+                      <RotateCw className="size-3.5" aria-hidden />
+                      Soát lại bản dịch
+                    </Button>
+                    {readingVi.review && readingVi.review.fixesSkipped.length > 0 && (
+                      <p className="text-[11px] text-muted-foreground/80">{readingVi.review.fixesSkipped.length} vá không khớp văn bản đã bỏ qua</p>
+                    )}
+                  </div>
+                )}
                 {readingVi?.status === "done" ? (
                   <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                     <Reader contentMd={readingVi.contentMd ?? ""} className="reader-queue" />
@@ -506,8 +622,17 @@ export function QueueScreen() {
                     aria-live="polite"
                   >
                     <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
-                    <p className="text-sm text-muted-foreground">Đang dịch bài cho TB đọc…</p>
-                    <p className="text-xs text-muted-foreground/80">LLM dịch toàn bài — có thể mất 1–2 phút.</p>
+                    {readingVi?.phase === "reviewing" ? (
+                      <>
+                        <p className="text-sm text-muted-foreground">TRANSLATION-REVIEWER đang soát bản dịch…</p>
+                        <p className="text-xs text-muted-foreground/80">Soát chính tả, thuật ngữ, ngữ pháp, nghĩa — có thể mất 1–2 phút.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm text-muted-foreground">Đang dịch bài cho TB đọc…</p>
+                        <p className="text-xs text-muted-foreground/80">LLM dịch toàn bài rồi VI-REVIEWER soát — có thể mất 2–4 phút.</p>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

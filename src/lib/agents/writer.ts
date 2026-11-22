@@ -203,6 +203,10 @@ export const VI_TERM_RULES: [RegExp, string][] = [
   [/mộtmô hình/g, "một mô hình"],
   // GLM từng dịch sai "embeddings" thành "lỗi nhúng" (bài Context-Augmented 17/11)
   [/lỗi nhúng/gi, "bộ nhúng"],
+  // FIX 23/11 (TB báo ở RAGS-01): tiêu đề dịch "...TRONG CÁC NHIỆM VỤ TÌ KIẾM" —
+  // đánh máy "tì kiếm"; 2 biến thể giữ đúng HOA/thường (rule thường không ép HOA)
+  [/TÌ KIẾM/g, "TÌM KIẾM"],
+  [/\btì kiếm\b/g, "tìm kiếm"],
 ]
 
 // Vá hậu kiểm bản dịch VI theo bản đồ thuật ngữ (idempotent, chỉ chạy trên output VI)
