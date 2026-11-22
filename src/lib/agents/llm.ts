@@ -117,12 +117,52 @@ export function parseJsonLoose<T>(raw: string): T {
     if (direct !== PARSE_FAIL) return direct
     const repaired = tryParse<T>(repairRawControlChars(c))
     if (repaired !== PARSE_FAIL) return repaired
+    // FIX 22/11/2026 (vụ RAGS-01 a2, RAGS-02 rev, RAGS-04 a1 kẹt review): GLM thỉnh
+    // thoảng quên dấu nháy MỞ trước key — "c7": 1,c8": 1 — hỏng cả chuỗi. Chèn lại
+    // nháy cho key trần đứng ngay sau "," hoặc "{" (chỉ xử lý NGOÀI chuỗi giá trị).
+    const quoted = repairUnquotedKeys(repairRawControlChars(c))
+    if (quoted) {
+      const q = tryParse<T>(quoted)
+      if (q !== PARSE_FAIL) return q
+      const escaped = escapeInnerQuotes(quoted)
+      if (escaped) {
+        const e = tryParse<T>(escaped)
+        if (e !== PARSE_FAIL) return e
+        const closedE = autoCloseJson(escaped)
+        if (closedE) {
+          const ce = tryParse<T>(closedE)
+          if (ce !== PARSE_FAIL) return ce
+        }
+      }
+      const closedQ = autoCloseJson(quoted)
+      if (closedQ) {
+        const aq = tryParse<T>(closedQ)
+        if (aq !== PARSE_FAIL) return aq
+      }
+    }
+    // FIX 22/11 (biến thể 3 — vụ RAGS-02 rev#4): GLM nhúng nháy kép THÔ vào giữa
+    // giá trị chuỗi — cơ chế "tại sao RRF hiệu quả" trong… — hỏng parse. Heuristic:
+    // đang trong chuỗi, gặp " mà ký tự kế không phải dấu cấu trúc (, } ] :) → là
+    // nháy nội dung → escape. Áp cho cả chuỗi gốc (chưa qua repair khác).
+    const escaped0 = escapeInnerQuotes(repairRawControlChars(c))
+    if (escaped0) {
+      const e = tryParse<T>(escaped0)
+      if (e !== PARSE_FAIL) return e
+      const closedE0 = autoCloseJson(escaped0)
+      if (closedE0) {
+        const ce = tryParse<T>(closedE0)
+        if (ce !== PARSE_FAIL) return ce
+      }
+    }
     const closed = autoCloseJson(repairRawControlChars(c))
     if (closed) {
       const auto = tryParse<T>(closed)
       if (auto !== PARSE_FAIL) return auto
     }
   }
+  // FIX 22/11: khi đã hết cách sửa vẫn fail — ghi FULL raw ra stderr (dev.log) để
+  // lần sau bắt đúng biến thể malform mới mà GLM sinh, thay vì mò từ 200 ký tự.
+  console.error(`[llm] parse fail — full raw (${trimmed.length} ký tự):\n${trimmed}`)
   throw new Error(`Không parse được JSON từ GLM: ${trimmed.slice(0, 200)}`)
 }
 
@@ -177,6 +217,104 @@ function repairRawControlChars(s: string): string {
     out += ch
   }
   return out
+}
+
+// Chèn nháy mở cho key trần (GLM quên): "c7": 1,c8": 1 → "c7": 1,"c8": 1.
+// Chỉ sửa khi đang NGOÀI chuỗi giá trị (inStr=false) và ngay sau "," hoặc "{" —
+// tránh đụng vào chữ similar nằm trong giá trị chuỗi. Trả về null nếu không đổi gì.
+function repairUnquotedKeys(s: string): string | null {
+  let out = ""
+  let inStr = false
+  let esc = false
+  let changed = false
+  let i = 0
+  while (i < s.length) {
+    const ch = s[i]
+    if (inStr) {
+      out += ch
+      if (esc) esc = false
+      else if (ch === "\\") esc = true
+      else if (ch === '"') inStr = false
+      i++
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      out += ch
+      i++
+      continue
+    }
+    if (ch === "," || ch === "{") {
+      // lookahead sau dấu , hoặc { : key trần + nhóng đóng + ":" → chèn nháy mở
+      const m = /^(\s*)([A-Za-z_][A-Za-z0-9_\-]*)(\s*")(\s*:)/.exec(s.slice(i + 1))
+      if (m) {
+        out += ch + m[1] + '"' + m[2] + m[3] + m[4]
+        i += 1 + m[0].length
+        changed = true
+        continue
+      }
+    }
+    out += ch
+    i++
+  }
+  return changed ? out : null
+}
+
+// Escape nháy kép THÔ nằm giữa chuỗi giá trị (GLM hay nhúng): "cơ chế "tại sao X" trong"
+// → "cơ chế \"tại sao X\" trong". Heuristic: đang trong chuỗi, gặp " mà sau nó (bỏ
+// khoảng trắng) KHÔNG phải dấu cấu trúc , } ] : thì đó là nháy nội dung → chèn \.
+// Nháy đóng THẬT luôn được theo bởi , } ] hoặc : (nếu là key) — phổ biến ổn trong
+// thực tế GLM. Trả về null nếu không đổi gì.
+function escapeInnerQuotes(s: string): string | null {
+  let out = ""
+  let inStr = false
+  let esc = false
+  let changed = false
+  let i = 0
+  const isStructural = (ch: string) => ch === "," || ch === "}" || ch === "]" || ch === ":" || ch === ""
+  while (i < s.length) {
+    const ch = s[i]
+    if (inStr) {
+      if (esc) {
+        out += ch
+        esc = false
+        i++
+        continue
+      }
+      if (ch === "\\") {
+        out += ch
+        esc = true
+        i++
+        continue
+      }
+      if (ch === '"') {
+        // nhìn tiếp: bỏ khoảng trắng, ký tự kế có phải dấu cấu trúc?
+        let j = i + 1
+        while (j < s.length && /\s/.test(s[j])) j++
+        if (isStructural(s[j] ?? "")) {
+          inStr = false
+          out += ch
+        } else {
+          out += '\\"'
+          changed = true
+        }
+        i++
+        continue
+      }
+      out += ch
+      i++
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      out += ch
+      i++
+      continue
+    }
+    out += ch
+    i++
+  }
+  return changed ? out : null
 }
 
 // Tự đóng JSON bị cắt cụt (hết token giữa chừng): bỏ chuỗi/key dở dang, thêm đủ } ] theo stack
