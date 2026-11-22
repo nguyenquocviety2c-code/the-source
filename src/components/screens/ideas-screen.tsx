@@ -2,13 +2,19 @@
 // MÀN: Ý tưởng (module mới 16/11/2026) — ngân hàng câu hỏi mở nghiên cứu tiếp theo.
 // Nguồn: pipeline trích xuất sau mỗi bài (origin "article"), TB thêm tay ("tb"),
 // kế hoạch series ("series"). Câu hỏi mở KHÔNG còn nằm cuối bài viết.
-// Vòng đời: Mới → Đang khai thác → Đã thành đề tài (hoặc gác lại).
+// Vòng đời: Mới → Đang khai thác → Đã thành đề tài (sinh charter vào hàng chờ
+// CỔNG 1 — TB duyệt charter ở đó) hoặc gác lại.
+// 22/11/2026 — PHÂN LOẠI LĨNH VỰC CỤ THỂ (field): mỗi ý tưởng mang 1 nhãn lĩnh
+// vực tinh (Retrieval & RAG, Đồ thị tri thức, thị trường lao động…), pipeline tự
+// gắn bằng heuristic khi trích xuất; TB lọc theo lĩnh vực + đổi tay mọi lúc.
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   ArrowRightLeft,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Lightbulb,
+  Layers,
   Loader2,
   Plus,
   Search,
@@ -26,6 +32,15 @@ import {
   IDEA_STATUS_LABELS,
   type IdeaStatus,
 } from "@/lib/labels"
+import {
+  IDEA_FIELD_AUTO,
+  IDEA_FIELD_HINTS,
+  IDEA_FIELD_KEYS,
+  IDEA_FIELD_LABELS,
+  classifyIdeaField,
+  isIdeaField,
+  type IdeaField,
+} from "@/lib/idea-field"
 import { DomainBadge } from "@/components/app/badges"
 import { relTime } from "@/components/app/format"
 import { Badge } from "@/components/ui/badge"
@@ -39,8 +54,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -50,6 +80,7 @@ type IdeaCard = {
   question: string
   context: string | null
   domain: string
+  field: string
   status: string
   origin: string
   tags: string[]
@@ -61,7 +92,12 @@ type IdeaCard = {
   createdAt: string
 }
 
-type IdeasResponse = { ideas: IdeaCard[]; counts: Record<string, number>; domains: string[] }
+type IdeasResponse = {
+  ideas: IdeaCard[]
+  counts: Record<string, number>
+  fieldCounts: Record<string, number>
+  domains: string[]
+}
 
 const STATUS_STYLES: Record<IdeaStatus, string> = {
   new: "bg-chart-2/10 text-chart-2 border-chart-2/30",
@@ -116,6 +152,22 @@ function ConvertedChip({ code, status }: { code: string; status: string | null }
   )
 }
 
+// Badge lĩnh vực cụ thể — bấm để LỌC danh sách theo lĩnh vực đó
+function FieldBadge({ field, onPick }: { field: string; onPick: (f: string) => void }) {
+  const label = isIdeaField(field) ? IDEA_FIELD_LABELS[field] : "Khác"
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(field)}
+      title={`Lọc theo lĩnh vực: ${label}`}
+      className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-[10px] font-semibold text-chart-4 transition-colors hover:bg-chart-3/20"
+    >
+      <Layers className="size-3 shrink-0" aria-hidden />
+      {label}
+    </button>
+  )
+}
+
 function Empty({ hasFilter }: { hasFilter: boolean }) {
   return (
     <Card className="p-10 gap-2 items-center text-center">
@@ -135,10 +187,17 @@ export function IdeasScreen() {
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState<"all" | IdeaStatus>("all")
   const [domain, setDomain] = useState<string>("all")
+  const [field, setField] = useState<string>("all")
   const [q, setQ] = useState("")
   const [busyId, setBusyId] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
-  const [addForm, setAddForm] = useState({ question: "", context: "", domain: "formal", tags: "" })
+  const [addForm, setAddForm] = useState({
+    question: "",
+    context: "",
+    domain: "formal",
+    field: IDEA_FIELD_AUTO as string,
+    tags: "",
+  })
   const [addBusy, setAddBusy] = useState(false)
   const [confirmDel, setConfirmDel] = useState<IdeaCard | null>(null)
 
@@ -163,15 +222,38 @@ export function IdeasScreen() {
       (i) =>
         (status === "all" || i.status === status) &&
         (domain === "all" || i.domain === domain) &&
+        (field === "all" || i.field === field) &&
         (!needle ||
           i.question.toLowerCase().includes(needle) ||
           (i.context ?? "").toLowerCase().includes(needle) ||
           i.tags.some((t) => t.includes(needle))),
     )
-  }, [data, status, domain, q])
+  }, [data, status, domain, field, q])
 
   const counts = data?.counts ?? {}
-  const hasFilter = status !== "all" || domain !== "all" || q.trim() !== ""
+  const fieldCounts = data?.fieldCounts ?? {}
+  const hasFilter = status !== "all" || domain !== "all" || field !== "all" || q.trim() !== ""
+
+  // lĩnh vực có ý tưởng mới đứng trước, sau đó theo thứ tự chuẩn; "Khác" cuối
+  const fieldOptions = useMemo(() => {
+    const used = IDEA_FIELD_KEYS.filter((f) => (fieldCounts[f] ?? 0) > 0)
+    const rest = IDEA_FIELD_KEYS.filter((f) => (fieldCounts[f] ?? 0) === 0)
+    return [...used, ...rest]
+  }, [fieldCounts])
+
+  // preview phân loại heuristic ngay khi TB gõ câu hỏi (chế độ "Tự động")
+  const autoFieldPreview = useMemo(
+    () =>
+      classifyIdeaField({
+        question: addForm.question,
+        context: addForm.context,
+        tags: addForm.tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+      }),
+    [addForm.question, addForm.context, addForm.tags],
+  )
 
   async function updateStatus(id: string, next: IdeaStatus) {
     setBusyId(id)
@@ -185,7 +267,7 @@ export function IdeasScreen() {
           title: "Đã thành đề tài",
           description: res.reused
             ? `Gắn lại charter ${res.projectCode} — trạng thái đề tài giữ nguyên.`
-            : `Charter ${res.projectCode} đã vào Cổng 1 — duyệt ở Hàng chờ để đề tài chạy.`,
+            : `Charter ${res.projectCode} đã vào hàng chờ Cổng 1 — duyệt ở Hàng chờ để đề tài chạy.`,
         })
       } else {
         toast({ title: "Đã cập nhật ý tưởng", description: `Trạng thái: ${IDEA_STATUS_LABELS[next]}` })
@@ -193,6 +275,20 @@ export function IdeasScreen() {
       await load()
     } catch (e) {
       toast({ title: "Cập nhật thất bại", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // Đổi phân loại lĩnh vực cụ thể tay (menu trên card)
+  async function changeField(id: string, next: string) {
+    setBusyId(id)
+    try {
+      await apiPatch("/api/ideas", { id, field: next })
+      toast({ title: "Đã đổi phân loại", description: `Lĩnh vực: ${IDEA_FIELD_LABELS[next as IdeaField] ?? next}` })
+      await load()
+    } catch (e) {
+      toast({ title: "Đổi phân loại thất bại", description: (e as Error).message, variant: "destructive" })
     } finally {
       setBusyId(null)
     }
@@ -219,19 +315,23 @@ export function IdeasScreen() {
     }
     setAddBusy(true)
     try {
-      await apiPost("/api/ideas", {
+      const res = await apiPost<{ id: string; field: string }>("/api/ideas", {
         question: addForm.question.trim(),
         context: addForm.context.trim(),
         domain: addForm.domain,
+        field: addForm.field,
         tags: addForm.tags
           .split(",")
           .map((t) => t.trim())
           .filter(Boolean)
           .slice(0, 3),
       })
-      toast({ title: "Đã thêm ý tưởng mới" })
+      toast({
+        title: "Đã thêm ý tưởng mới",
+        description: `Phân loại: ${isIdeaField(res?.field) ? IDEA_FIELD_LABELS[res.field as IdeaField] : "Khác"} — đổi tay trong card bất cứ lúc nào.`,
+      })
       setAddOpen(false)
-      setAddForm({ question: "", context: "", domain: "formal", tags: "" })
+      setAddForm({ question: "", context: "", domain: "formal", field: IDEA_FIELD_AUTO, tags: "" })
       await load()
     } catch (e) {
       toast({ title: "Thêm thất bại", description: (e as Error).message, variant: "destructive" })
@@ -244,7 +344,7 @@ export function IdeasScreen() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      {/* ── Đầu trang: mục tiêu module + nút thêm ── */}
+      {/* ── Đầu trang: mục tiêu module + vòng đời + nút thêm ── */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-bold tracking-tight flex items-center gap-1.5">
@@ -259,6 +359,31 @@ export function IdeasScreen() {
           <Plus className="size-3.5" aria-hidden />
           Thêm ý tưởng
         </Button>
+      </div>
+
+      {/* ── Sơ đồ vòng đời — làm rõ "Đã thành đề tài" dẫn ĐẾN Cổng 1 ── */}
+      <div className="rounded-lg border border-dashed bg-muted/30 px-3 py-2 overflow-x-auto thin-scroll">
+        <div className="flex min-w-max items-center gap-1 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground/70">Vòng đời:</span>
+          {["Mới", "Đang khai thác", "Đã thành đề tài"].map((s, i) => (
+            <span key={s} className="flex items-center gap-1">
+              {i > 0 && <span aria-hidden>→</span>}
+              <span className="rounded bg-background border px-1.5 py-0.5 font-medium">{s}</span>
+            </span>
+          ))}
+          <span aria-hidden>→</span>
+          <span className="rounded bg-primary/10 border border-primary/30 px-1.5 py-0.5 font-semibold text-primary">
+            sinh charter — vào hàng chờ Cổng 1
+          </span>
+          <span aria-hidden>→</span>
+          <span>TB duyệt Cổng 1</span>
+          <span aria-hidden>→</span>
+          <span>đề tài chạy</span>
+          <span aria-hidden>→</span>
+          <span>bài lên Cổng 2</span>
+          <span aria-hidden>→</span>
+          <span>đăng Blogger</span>
+        </div>
       </div>
 
       {/* ── Bộ đếm theo trạng thái (bộ lọc luôn thấy) ── */}
@@ -284,8 +409,8 @@ export function IdeasScreen() {
         })}
       </div>
 
-      {/* ── Tìm kiếm + lọc lĩnh vực ── */}
-      <div className="flex flex-col gap-2 sm:flex-row">
+      {/* ── Tìm kiếm + lọc lĩnh vực cụ thể + ngành ── */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -296,32 +421,40 @@ export function IdeasScreen() {
             aria-label="Tìm kiếm ý tưởng"
           />
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto thin-scroll" role="group" aria-label="Lọc lĩnh vực">
-          <button
-            type="button"
-            onClick={() => setDomain("all")}
-            aria-pressed={domain === "all"}
-            className={cn(
-              "rounded-full border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-accent/60",
-              domain === "all" ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground",
-            )}
-          >
-            Mọi lĩnh vực
-          </button>
-          {domainKeys.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDomain(d)}
-              aria-pressed={domain === d}
-              className={cn(
-                "rounded-full border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-accent/60",
-                domain === d ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground",
-              )}
-            >
-              {DOMAIN_LABELS[d] ?? d}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Layers className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <Select value={field} onValueChange={setField}>
+              <SelectTrigger className="h-9 w-[210px] text-xs" aria-label="Lọc lĩnh vực cụ thể">
+                <SelectValue placeholder="Lĩnh vực cụ thể" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  Mọi lĩnh vực ({counts.all ?? 0})
+                </SelectItem>
+                {fieldOptions.map((f) => (
+                  <SelectItem key={f} value={f} className="text-xs">
+                    {IDEA_FIELD_LABELS[f]} ({fieldCounts[f] ?? 0})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Select value={domain} onValueChange={setDomain}>
+            <SelectTrigger className="h-9 w-[130px] text-xs" aria-label="Lọc ngành khoa học">
+              <SelectValue placeholder="Ngành" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">
+                Mọi ngành
+              </SelectItem>
+              {domainKeys.map((d) => (
+                <SelectItem key={d} value={d} className="text-xs">
+                  {DOMAIN_LABELS[d] ?? d}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -345,6 +478,38 @@ export function IdeasScreen() {
                 </div>
                 {i.context && <p className="text-xs leading-relaxed text-muted-foreground line-clamp-3">{i.context}</p>}
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Lĩnh vực cụ thể + menu đổi tay (22/11/2026) */}
+                  <div className="flex items-center">
+                    <FieldBadge field={i.field} onPick={(f) => setField(f)} />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        className="ml-0.5 inline-flex size-5 items-center justify-center rounded text-chart-4/70 transition-colors hover:bg-chart-3/20 hover:text-chart-4 focus-visible:outline-2 focus-visible:outline-ring"
+                        aria-label={`Đổi phân loại: ${i.question.slice(0, 50)}`}
+                        disabled={busyId === i.id}
+                      >
+                        {busyId === i.id ? (
+                          <Loader2 className="size-3 animate-spin" aria-hidden />
+                        ) : (
+                          <ChevronDown className="size-3" aria-hidden />
+                        )}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto thin-scroll">
+                        <DropdownMenuLabel>Đổi lĩnh vực cụ thể</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        {IDEA_FIELD_KEYS.map((f) => (
+                          <DropdownMenuItem
+                            key={f}
+                            onClick={() => f !== i.field && void changeField(i.id, f)}
+                            title={IDEA_FIELD_HINTS[f]}
+                            className={cn("text-xs", f === i.field && "font-semibold text-primary")}
+                          >
+                            {IDEA_FIELD_LABELS[f]}
+                            <span className="ml-auto text-[10px] text-muted-foreground">{fieldCounts[f] ?? 0}</span>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                   <DomainBadge domain={i.domain} />
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                     {IDEA_ORIGIN_LABELS[i.origin] ?? i.origin}
@@ -486,7 +651,7 @@ export function IdeasScreen() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="idea-domain">Lĩnh vực</Label>
+                <Label htmlFor="idea-domain">Ngành khoa học</Label>
                 <select
                   id="idea-domain"
                   value={addForm.domain}
@@ -510,6 +675,30 @@ export function IdeasScreen() {
                   className="h-9 text-sm"
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="idea-field">Lĩnh vực cụ thể</Label>
+              <Select value={addForm.field} onValueChange={(v) => setAddForm((f) => ({ ...f, field: v }))}>
+                <SelectTrigger id="idea-field" className="h-9 text-sm">
+                  <SelectValue placeholder="Chọn lĩnh vực" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={IDEA_FIELD_AUTO} className="text-sm">
+                    Tự động phân loại
+                  </SelectItem>
+                  {IDEA_FIELD_KEYS.map((f) => (
+                    <SelectItem key={f} value={f} className="text-sm" title={IDEA_FIELD_HINTS[f]}>
+                      {IDEA_FIELD_LABELS[f]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {addForm.field === IDEA_FIELD_AUTO && addForm.question.trim().length >= 15 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Hệ thống sẽ gắn: <span className="font-medium text-chart-4">{IDEA_FIELD_LABELS[autoFieldPreview]}</span>{" "}
+                  — đổi tay sau khi thêm nếu muốn.
+                </p>
+              )}
             </div>
           </div>
           <DialogFooter>

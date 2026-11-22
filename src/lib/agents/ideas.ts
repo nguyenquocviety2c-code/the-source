@@ -4,6 +4,7 @@
 // TB thêm tay qua UI; trạng thái theo dõi vòng đời: new → exploring → converted.
 import { db } from "../db"
 import { llm, logAgentRun, parseJsonLoose } from "./llm"
+import { classifyIdeaField, isIdeaField } from "../idea-field"
 
 export type IdeaDraft = {
   question: string
@@ -17,6 +18,7 @@ export type NewIdea = IdeaDraft & {
   articleId?: string | null
   projectId?: string | null
   status?: string
+  field?: string // lĩnh vực cụ thể — caller chỉ định được, không thì heuristic đoán
 }
 
 function normQuestion(q: string): string {
@@ -35,11 +37,18 @@ export async function insertIdeas(ideas: NewIdea[]): Promise<number> {
     seen.add(key)
     const dup = await db.idea.findFirst({ where: { question: { equals: question } }, select: { id: true } })
     if (dup) continue
+    // Phân loại lĩnh vực cụ thể (22/11/2026): heuristic keyword miễn phí trên
+    // chính question + context + tags — ý tưởng mới vào kho là có sẵn nhãn field
+    // để lọc trong module Ý tưởng ngay, TB đổi tay sau nếu muốn.
+    const field = isIdeaField(idea.field)
+      ? idea.field
+      : classifyIdeaField({ question, context: idea.context ?? null, tags: idea.tags ?? [] })
     await db.idea.create({
       data: {
         question,
         context: idea.context?.trim() || null,
         domain: idea.domain,
+        field,
         status: idea.status ?? "new",
         origin: idea.origin,
         articleId: idea.articleId ?? null,

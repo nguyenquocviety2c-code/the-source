@@ -372,11 +372,14 @@ model MediaAsset {
 // Câu hỏi mở cho nghiên cứu tiếp theo KHÔNG còn nằm cuối bài viết — pipeline
 // trích xuất sau khi viết và đưa hết về đây; TB cũng thêm tay được. Mục tiêu:
 // luôn có sẵn ngân hàng đề tài khai thác cho Scout/charter mới.
+// 22/11/2026 — thêm `field`: lĩnh vực CỤ THỂ cho phân loại tinh (tách bậc với
+// `domain` 4 ngành lớn) — khoá chuẩn + bộ phân loại trong src/lib/idea-field.ts.
 model Idea {
   id        String   @id @default(uuid())
   question  String // 1 câu hỏi nghiên cứu mở, kiểm chứng được
   context   String? // vì sao đáng khai thác / bối cảnh (2–3 câu)
-  domain    String   @default("formal") // formal|life|social|applied
+  domain    String   @default("formal") // formal|life|social|applied — NGÀNH khoa học lớn
+  field     String   @default("other") // lĩnh vực cụ thể — khoá trong src/lib/idea-field.ts
   status    String   @default("new") // new|exploring|converted|dismissed
   origin    String   @default("article") // article|tb|series
   articleId String? // bài viết sinh ra ý tưởng (nullable — ý thêm tay)
@@ -390,5 +393,6 @@ model Idea {
   convertedProject Project? @relation("IdeaConvertedProject", fields: [convertedProjectId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+  @@index([field, status])
   @@index([articleId])
 }

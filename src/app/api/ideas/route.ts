@@ -1,10 +1,13 @@
 // MODULE Ý TƯỞNG — GET /api/ideas (danh sách + bộ đếm) · POST (TB thêm tay)
-// · PATCH (đổi trạng thái / sửa) · DELETE (xoá). TB yêu cầu 16/11/2026.
+// · PATCH (đổi trạng thái / sửa / đổi phân loại) · DELETE (xoá). TB yêu cầu 16/11/2026.
+// 22/11/2026 — phân loại lĩnh vực cụ thể (field): lọc theo field, đếm theo field,
+// TB thêm tay chọn "Tự động" hoặc lĩnh vực cụ thể; đổi tay mọi lúc qua PATCH.
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { uuidv4 } from "@/lib/ids"
 import { IDEA_STATUSES, type IdeaStatus } from "@/lib/labels"
+import { classifyIdeaField, isIdeaField } from "@/lib/idea-field"
 
 export const dynamic = "force-dynamic"
 
@@ -13,6 +16,7 @@ export type IdeaCard = {
   question: string
   context: string | null
   domain: string
+  field: string
   status: string
   origin: string
   tags: string[]
@@ -39,6 +43,7 @@ async function listIdeas(): Promise<IdeaCard[]> {
     question: i.question,
     context: i.context,
     domain: i.domain,
+    field: i.field,
     status: i.status,
     origin: i.origin,
     tags: Array.isArray(i.tags) ? (i.tags as string[]) : [],
@@ -57,12 +62,14 @@ export async function GET() {
   const ideas = await listIdeas()
   const counts: Record<string, number> = { all: ideas.length }
   for (const s of IDEA_STATUSES) counts[s] = 0
+  const fieldCounts: Record<string, number> = {}
   const domains = new Set<string>()
   for (const i of ideas) {
     counts[i.status] = (counts[i.status] ?? 0) + 1
+    fieldCounts[i.field] = (fieldCounts[i.field] ?? 0) + 1
     domains.add(i.domain)
   }
-  return NextResponse.json({ ideas, counts, domains: [...domains] })
+  return NextResponse.json({ ideas, counts, fieldCounts, domains: [...domains] })
 }
 
 // TB thêm ý tưởng tay
@@ -73,6 +80,7 @@ export async function POST(req: NextRequest) {
     question?: string
     context?: string
     domain?: string
+    field?: string
     tags?: string[]
   } | null
   const question = (body?.question ?? "").trim()
@@ -81,18 +89,24 @@ export async function POST(req: NextRequest) {
   }
   const domain = ["formal", "life", "social", "applied"].includes(body?.domain ?? "") ? body!.domain! : "formal"
   const tags = (body?.tags ?? []).map((t) => String(t).toLowerCase().trim()).filter(Boolean).slice(0, 3)
+  // Lĩnh vực cụ thể: TB chọn trong dialog, hoặc để "Tự động" — heuristic đoán
+  // miễn phí từ chính câu hỏi + bối cảnh + nhãn (src/lib/idea-field.ts)
+  const field = isIdeaField(body?.field)
+    ? body!.field
+    : classifyIdeaField({ question, context: body?.context ?? null, tags })
   const idea = await db.idea.create({
     data: {
       id: uuidv4(),
       question,
       context: (body?.context ?? "").trim() || null,
       domain,
+      field,
       status: "new",
       origin: "tb",
       tags: tags.length > 0 ? tags : undefined,
     },
   })
-  return NextResponse.json({ id: idea.id })
+  return NextResponse.json({ id: idea.id, field })
 }
 
 // ── "ĐÃ THÀNH ĐỀ TÀI" — sinh charter THẬT ở Cổng 1 (TB duyệt như đề tài Scout) ──
@@ -115,6 +129,7 @@ export async function PATCH(req: NextRequest) {
     status?: string
     question?: string
     context?: string
+    field?: string
   } | null
   if (!body?.id) return NextResponse.json({ error: "Thiếu id" }, { status: 400 })
   const data: Record<string, string | null> = {}
@@ -126,6 +141,13 @@ export async function PATCH(req: NextRequest) {
   }
   if (typeof body.question === "string") data.question = body.question.trim()
   if (typeof body.context === "string") data.context = body.context.trim() || null
+  // Đổi phân loại lĩnh vực cụ thể tay (menu trên card)
+  if (typeof body.field === "string") {
+    if (!isIdeaField(body.field)) {
+      return NextResponse.json({ error: "Lĩnh vực không hợp lệ" }, { status: 400 })
+    }
+    data.field = body.field
+  }
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Không có gì để cập nhật" }, { status: 400 })
 
   // Chuyển thành đề tài: nếu CHƯA có charter (convertedProjectId null) thì tạo mới
