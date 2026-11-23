@@ -62,85 +62,123 @@ export async function draftArticle(project: {
   }
   const tbSpecBlock = tbSpec.length > 0 ? `\n\n=== CHỈ ĐỊNH CỦA TỔNG BIÊN TẬP (bắt buộc tuân theo) ===\n${tbSpec.join("\n\n")}` : ""
 
-  const raw = await llm({
-    projectId: project.id,
-    messages: [
-      {
-        role: "assistant",
-        content:
-          "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
-          "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
-          "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
-          `Khung độ dài ${tierGuide}. ` +
-          "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
-          "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
-          "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI (KHÔNG viết mục AI disclosure — đã bỏ theo quyết định của Tổng biên tập 17/11/2026). " +
-          "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh) và danh mục dataset/metric. KHÔNG đưa câu hỏi mở/câu hỏi nghiên cứu tiếp theo vào bài — module Ý tưởng của hệ thống tự tổng hợp riêng. " +
-          // FIX 23/11/2026: GLM từng bọc cả bài trong "```markdown … ```" (bài RAGS-01
-          //   "Why LLM-Generated Document Embeddings…" hiện dạng Markdown thô ở Cổng 2)
-          //   — cấm ngay trong prompt, và lớp lột fence ở dưới là bảo hiểm.
-          "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), BẮT ĐẦU trực tiếp bằng dòng '# Tiêu đề' — KHÔNG bọc cả bài trong code fence (không có ```markdown hay ``` bao quanh), sau dòng ===CLAIMS=== xuất JSON: " +
-          '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
-      },
-      {
-        role: "user",
-        content:
-          `Đề tài: ${project.code} (domain ${project.domain})\nCâu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\n\nDàn ý (bắt buộc theo):\n${JSON.stringify(outline, null, 2)}\n\nNguồn đã kiểm:\n${sourceList}${tbSpecBlock}`,
-      },
-    ],
-  })
+  // FIX 23/11/2026 (HEALTH-2026-11 + CSS lượt 5): GLM thỉnh thoảng sinh TIÊU ĐỀ xong
+  // nhảy thẳng sang ===CLAIMS=== mà bỏ mất toàn bộ thân bài (bản 12–13 từ vẫn
+  // "done" → tạo bài rác trong DB + đốt chuỗi phía sau). Tự THỬ LẠI ngay trong
+  // cùng step tối đa 3 lượt (rẻ hơn để step fail chờ chạy lại cả chuỗi); hết
+  // lượt → throw → step machine tự chạy lại lượt research sau.
+  const messages: { role: "user" | "assistant"; content: string }[] = [
+    {
+      role: "assistant",
+      content:
+        "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
+        "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
+        "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
+        `Khung độ dài ${tierGuide}. ` +
+        "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
+        "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
+        "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI (KHÔNG viết mục AI disclosure — đã bỏ theo quyết định của Tổng biên tập 17/11/2026). " +
+        "Kết thúc bằng phụ lục '## Research Appendix': 5–10 nguồn chú giải (mỗi nguồn 2–3 câu tiếng Anh) và danh mục dataset/metric. KHÔNG đưa câu hỏi mở/câu hỏi nghiên cứu tiếp theo vào bài — module Ý tưởng của hệ thống tự tổng hợp riêng. " +
+        // FIX 23/11/2026: GLM từng bọc cả bài trong "```markdown … ```" (bài RAGS-01
+        //   "Why LLM-Generated Document Embeddings…" hiện dạng Markdown thô ở Cổng 2)
+        //   — cấm ngay trong prompt, và lớp lột fence ở dưới là bảo hiểm.
+        "\n\nXuất kết cấu: bài viết Markdown đầy đủ (chỉ markdown thuần, không HTML), BẮT ĐẦU trực tiếp bằng dòng '# Tiêu đề' — KHÔNG bọc cả bài trong code fence (không có ```markdown hay ``` bao quanh), sau dòng ===CLAIMS=== xuất JSON: " +
+        '{"claims":[{"citationNo":1,"claimText":"<claim trong bài>","roleInArg":"<vai trò trong lập luận>"}]} với MỖI trích dẫn ít nhất 1 claim.',
+    },
+    {
+      role: "user",
+      content:
+        `Đề tài: ${project.code} (domain ${project.domain})\nCâu hỏi nghiên cứu: ${JSON.stringify(project.researchQuestions)}\n\nDàn ý (bắt buộc theo):\n${JSON.stringify(outline, null, 2)}\n\nNguồn đã kiểm:\n${sourceList}${tbSpecBlock}`,
+    },
+  ]
 
-  // FIX rà soát 11/2026: cắt chuỗi quanh marker ===CLAIMS=== bằng regex khoan dung
-  // (===CLAIMS===, === CLAIMS ===, ===== CLAIMS =====…) — trước đây indexOf cố định
-  // + slice(splitIdx + 11) lệch 1 ký tự "=" và đổ toàn bộ response thành content
-  // khi GLM viết marker có khoảng trắng → claims=[] → bài không trích dẫn nào.
-  // FIX BB 29: parse claims qua parseJsonLoose (sửa \n thô trong chuỗi + code fence
-  // + auto-close JSON cắt cụt) — JSON.parse strict hay fail khi GLM pretty-print.
-  const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
-  // FIX 23/11/2026 (bài RAGS-01 hiện Markdown thô ở Cổng 2): GLM đôi khi bọc cả bài
-  // trong fence "```markdown … ```" dù prompt đã cấm — lột wrapper ngay tại NGUỒN
-  // trước khi mọi tầng phía sau tiêu thụ (đồng bộ với lớp lột fence Translator).
-  const contentMd = stripWrapperFence(
-    (markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim(),
-  ).contentMd
-  let claims: DraftResult["claims"] = []
-  if (markerMatch?.index != null) {
-    try {
-      const jsonPart = raw.slice(markerMatch.index + markerMatch[0].length).trim()
-      const parsed = parseJsonLoose<{ claims?: DraftResult["claims"] }>(jsonPart)
-      claims = parsed.claims ?? []
-    } catch {
-      claims = []
+  // Tách 1 response thô → {contentMd, claims} (marker split + lột fence + khôi phục
+  // claims từ marker trong bài khi GLM trả claims JSON hỏng — FIX 15/11 RAGS-00)
+  const parseDraftResponse = (raw: string): { contentMd: string; claims: DraftResult["claims"] } => {
+    // FIX rà soát 11/2026: cắt chuỗi quanh marker ===CLAIMS=== bằng regex khoan dung
+    // (===CLAIMS===, === CLAIMS ===, ===== CLAIMS =====…) — trước đây indexOf cố định
+    // + slice(splitIdx + 11) lệch 1 ký tự "=" và đổ toàn bộ response thành content
+    // khi GLM viết marker có khoảng trắng → claims=[] → bài không trích dẫn nào.
+    // FIX BB 29: parse claims qua parseJsonLoose (sửa \n thô trong chuỗi + code fence
+    // + auto-close JSON cắt cụt) — JSON.parse strict hay fail khi GLM pretty-print.
+    const markerMatch = raw.match(/={2,}\s*CLAIMS\s*={2,}/)
+    // FIX 23/11/2026 (bài RAGS-01 hiện Markdown thô ở Cổng 2): GLM đôi khi bọc cả bài
+    // trong fence "```markdown … ```" dù prompt đã cấm — lột wrapper ngay tại NGUỒN
+    // trước khi mọi tầng phía sau tiêu thụ (đồng bộ với lớp lột fence Translator).
+    const md = stripWrapperFence((markerMatch?.index != null ? raw.slice(0, markerMatch.index) : raw).trim()).contentMd
+    let out: DraftResult["claims"] = []
+    if (markerMatch?.index != null) {
+      try {
+        const jsonPart = raw.slice(markerMatch.index + markerMatch[0].length).trim()
+        const parsed = parseJsonLoose<{ claims?: DraftResult["claims"] }>(jsonPart)
+        out = parsed.claims ?? []
+      } catch {
+        out = []
+      }
     }
+    // Khôi phục CƠ KHÍ từ chính marker trong bài khi claims JSON hỏng/cắt cụt —
+    // mỗi [n] hợp lệ sinh 1 link, claimText = câu chứa marker (xác định, miễn phí).
+    if (out.length === 0) {
+      const seen = new Set<number>()
+      const MARK_RE = /\[(\d{1,2})\]/g
+      let m: RegExpExecArray | null
+      while ((m = MARK_RE.exec(md)) !== null) {
+        const n = Number(m[1])
+        if (n < 1 || n > sources.length || seen.has(n)) continue
+        seen.add(n)
+        const sentStart = Math.max(0, md.lastIndexOf(".", m.index) + 1)
+        const rel = md.slice(m.index).search(/[.!?](\s|$)/)
+        const sentEnd = rel === -1 ? m.index + 220 : m.index + rel + 1
+        const sentence = md.slice(sentStart, sentEnd).replace(/\s+/g, " ").trim()
+        out.push({
+          citationNo: n,
+          claimText: (sentence || `Claim trích nguồn [${n}]`).slice(0, 500),
+          roleInArg: "",
+        })
+      }
+    }
+    return { contentMd: md, claims: out }
   }
-  // FIX 15/11/2026 (RAGS-00): GLM hay trả claims JSON hỏng/cắt cụt → claims=[]
-  // trong khi bản thân bài vẫn đầy đủ marker [n] — pipeline mất toàn bộ link
-  // trích dẫn, fact_check báo oan "bài không có trích dẫn". Khôi phục CƠ KHÍ từ
-  // chính marker trong bài: mỗi [n] hợp lệ sinh 1 link, claimText = câu chứa
-  // marker — xác định, miễn phí, không cần gọi LLM lại.
-  if (claims.length === 0) {
-    const seen = new Set<number>()
-    const MARK_RE = /\[(\d{1,2})\]/g
-    let m: RegExpExecArray | null
-    while ((m = MARK_RE.exec(contentMd)) !== null) {
-      const n = Number(m[1])
-      if (n < 1 || n > sources.length || seen.has(n)) continue
-      seen.add(n)
-      const sentStart = Math.max(0, contentMd.lastIndexOf(".", m.index) + 1)
-      const rel = contentMd.slice(m.index).search(/[.!?](\s|$)/)
-      const sentEnd = rel === -1 ? m.index + 220 : m.index + rel + 1
-      const sentence = contentMd.slice(sentStart, sentEnd).replace(/\s+/g, " ").trim()
-      claims.push({
-        citationNo: n,
-        claimText: (sentence || `Claim trích nguồn [${n}]`).slice(0, 500),
-        roleInArg: "",
+
+  let contentMd = ""
+  let claims: DraftResult["claims"] = []
+  let wordCount = 0
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    // Lượt thử lại kèm TIN NHẮN SỬA LỖI (gửi lại nguyên xi prompt cũ thì GLM hay
+    // lặp đúng lỗi bỏ thân bài — nhắc cụ thể điểm sai đổi được hành vi model).
+    const retryNote =
+      attempt > 1
+        ? [
+            {
+              role: "user" as const,
+              content:
+                `Lượt trước em chỉ trả tiêu đề và ===CLAIMS=== (${wordCount} từ) mà THIẾU HOÀN TOÀN phần thân bài. ` +
+                `Viết LẠI từ đầu: dòng '# Tiêu đề', TIẾP THEO NGAY là bài viết Markdown ĐẦY ĐỦ tối thiểu 2400 từ (thân bài nhiều section '## …'), ` +
+                `và CHỈ SAU KHI toàn bộ bài viết xong mới đến dòng ===CLAIMS=== cùng JSON claims cuối cùng. Tuyệt đối không bỏ phần thân bài.`,
+            },
+          ]
+        : []
+    const raw = await llm({ projectId: project.id, messages: [...messages, ...retryNote] })
+    const parsed = parseDraftResponse(raw)
+    contentMd = parsed.contentMd
+    claims = parsed.claims
+    wordCount = countWords(contentMd)
+    if (wordCount >= 150) break
+    if (attempt < 3) {
+      await logAgentRun({
+        agentRole: "writer",
+        action: "draft_en_retry",
+        projectId: project.id,
+        resultSummary: `GLM trả bài cụt (${wordCount} từ — thiếu thân bài) — thử lại lượt ${attempt + 1}/3 kèm tin nhắn sửa lỗi`,
       })
     }
+  }
+  if (wordCount < 150) {
+    throw new Error(`GLM trả bài cụt cả 3 lượt (${wordCount} từ ở lượt cuối — thiếu thân bài) → step fail để lượt research sau sinh lại`)
   }
 
   const titleMatch = contentMd.match(/^#\s+(.+)$/m)
   const subtitleMatch = contentMd.match(/^##\s+(.+)$/m)
-  const wordCount = countWords(contentMd)
   const lengthCheck = checkLength(wordCount, project.productType, opts?.lengthOverride)
   const viLeak = hasVietnamese(contentMd)
 

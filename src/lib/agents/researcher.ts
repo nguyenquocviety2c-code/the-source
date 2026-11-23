@@ -12,10 +12,12 @@ import { logAgentRun, llmJson } from "./llm"
 import { tierOf } from "../standards"
 import { pubYear } from "../utils"
 import { config } from "../config"
+import { cosine, parseEmbed } from "../embed"
 import {
   retrieveForQuestions,
   shadowV1ForQuestions,
   logShadow,
+  embedQueryCached,
   type PerQuestionResult,
 } from "../retrieval"
 
@@ -268,14 +270,25 @@ async function collectSourcesV2(
     researchQuestions: unknown
     productType?: string
     domain?: string
+    keywords?: unknown
   },
   opts?: { jobId?: string },
 ): Promise<RetrievedSource[]> {
   const questions = (project.researchQuestions as { q: string; type?: string }[]) || []
   const domain = project.domain ?? null
 
+  // FIX 23/11 (HEALTH-2026-11): câu hỏi nghiên cứu bằng tiếng Việt không chia sẻ
+  // từ khoá nào với văn liệu Anh ("tín hiệu cảm biến thụ động" vs "passive sensing")
+  // → dense/FTS bắt sai nguồn medical-ML chung chung. Charter có sẵn keywords tiếng
+  // Anh — ghép thành 1 CÂU TRUY VẤN BỔ SUNG cho tầng retrieval (đúng tinh thần
+  // query-expansion; grader/rerank/outline vẫn dùng câu hỏi THẬT).
+  const kwAll = (Array.isArray(project.keywords) ? project.keywords : []) as string[]
+  const kwEn = kwAll.filter((k) => /^[\x20-\x7E]+$/.test(k.trim()) && k.trim().length > 2).slice(0, 6)
+  const retrievalQuestions =
+    kwEn.length >= 2 ? [...questions, { q: kwEn.join(" "), type: "mô tả" as const }] : questions
+
   // ── TIER 0–1 (thuần, không LLM): router mềm theo type + RRF fuse mọi danh sách
-  const { perQuestion, aggregate, nodeIdBySource } = await retrieveForQuestions(questions, { domain })
+  const { perQuestion, aggregate, nodeIdBySource } = await retrieveForQuestions(retrievalQuestions, { domain })
 
   // ── RB 8.4 — SHADOW MODE (chỉ TIER 0–1): khi v2 đang bật, chạy song song đường
   // v1 thuần + ghi cả hai vào RetrievalEval (retention 30 ngày) — chất liệu so sánh
@@ -359,6 +372,53 @@ async function collectSourcesV2(
           score: 0,
           rrf: aggregate.get(r.id) ?? 0,
         })
+      }
+    }
+  }
+
+  // ── RELEVANCE GATE (23/11 — bài học CSS-2026-11-3): RRF/kgpath/global trộn nguồn
+  // lệch hẳn chủ đề vào pool (bài "Algorithmic fairness" lọt vào đề tài Rescorla-
+  // Wagner) → Writer cite phải → R1/R3 chặn "trích dẫn không liên quan". Lọc CƠ KHÍ
+  // trước rerank: cosine giữa vector câu hỏi (max qua các câu) và vector node của
+  // nguồn — chỉ bỏ ứng viên lệch HOÀN TOÀN (< 0.35 với mọi câu hỏi). Nguồn không
+  // đo được (thiếu node/embed) được giữ nguyên. Chỉ áp khi pool còn đủ dày (≥ 8 sau
+  // lọc hoặc lọc giữ nguyên nếu làm pool xuống dưới 6) — không phá project nguồn mỏng.
+  {
+    const gated = [...cands]
+    const withNodeId = gated.filter((c) => c.nodeId)
+    if (withNodeId.length > 0) {
+      const nodes = await db.graphNode.findMany({
+        where: { id: { in: withNodeId.map((c) => c.nodeId) }, kind: "paper" },
+        select: { id: true, embed: true },
+      })
+      const embedByNode = new Map(nodes.map((n) => [n.id, parseEmbed(n.embed)]))
+      const qvs = await Promise.all(questions.map((q) => embedQueryCached(q.q)))
+      const kept: typeof gated = []
+      for (const c of gated) {
+        const nv = c.nodeId ? embedByNode.get(c.nodeId) : null
+        if (!nv) {
+          kept.push(c) // không đo được — không chặn
+          continue
+        }
+        const best = Math.max(...qvs.map((qv) => cosine(qv, nv)))
+        if (best >= 0.35) kept.push(c)
+      }
+      if (kept.length >= 6 || kept.length === gated.length) {
+        const dropped = gated.length - kept.length
+        if (dropped > 0) {
+          cands.length = 0
+          cands.push(...kept)
+          try {
+            await logAgentRun({
+              agentRole: "researcher",
+              action: "relevance_gate",
+              projectId: project.id,
+              resultSummary: `Relevance gate: bỏ ${dropped} ứng viên lệch chủ đề (cosine < 0.35 với mọi câu hỏi) — còn ${kept.length}`,
+            })
+          } catch {
+            /* log không chặn */
+          }
+        }
       }
     }
   }

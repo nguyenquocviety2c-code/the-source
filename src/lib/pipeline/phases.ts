@@ -42,6 +42,16 @@ function slugify(s: string): string {
 async function phaseIngest(runner: StepRunner): Promise<PhaseSummary> {
   const revived = await reviveStaleSteps()
   const summary = await runIngestion(runner)
+  // FIX 23/11/2026: node mới ingest chỉ có embed JSON — cột vec (pgvector) trước đây
+  // chờ CONSOLIDATE đêm sau mới đồng bộ; khi cron bị gỡ (chạy tay) node mới TÀNG HÌNH
+  // với dense search suốt nhiều ngày (CSS/HEALTH 23/11 retrieval không thấy nguồn vừa
+  // nạp). Đồng bộ ngay khi ingest xong — 1 câu UPDATE, best-effort không chặn pha.
+  try {
+    const synced = await syncVectorColumn()
+    if (synced.synced && synced.rows > 0) console.log(`[ingest] vec đồng bộ thêm ${synced.rows} node mới`)
+  } catch {
+    /* pgvector chưa dựng (SQLite dev) — bỏ qua */
+  }
   return { revivedSteps: revived, ...summary }
 }
 
@@ -118,7 +128,19 @@ async function finishArticleChain(
   const packaged = await runner.runStep("research:gate2_package", `${prefix}:package`, async () => {
     if (!rev.pass) {
       await db.article.update({ where: { id: articleId }, data: { status: "revision" } })
-      return { packaged: false, reason: `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2` }
+      // FIX 23/11: chuỗi cũ ghi "avg X < 8" kể cả khi avg ≥ 8 nhưng 1 reviewer dưới
+      // ngưỡng (vụ CSS lượt 9: avg 8.43 bị ghi oan "8.43 < 8") — nêu đúng lý do.
+      const weak = (reviewed.result as unknown as { reviews: { reviewer: string; total: number; verdict: boolean }[] })
+        .reviews.filter((r) => !r.verdict)
+        .map((r) => `${r.reviewer}=${r.total}`)
+        .join(", ")
+      return {
+        packaged: false,
+        reason:
+          weak.length > 0
+            ? `avg ${rev.avg} đạt nhưng reviewer chưa đồng thuận (${weak} < 8) — bị gác, viết lại`
+            : `avg ${rev.avg} < 8 — bị gác, không lên Cổng 2`,
+      }
     }
     let illus: Record<string, unknown> | undefined
     try {
@@ -135,8 +157,12 @@ async function finishArticleChain(
   return (packaged.result as Record<string, unknown>) ?? { articleId }
 }
 
-async function phaseResearch(runner: StepRunner): Promise<PhaseSummary> {
-  const projects = await db.project.findMany({ where: { status: "active" } })
+async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promise<PhaseSummary> {
+  // projectId (từ POST /api/pipeline) → chỉ xử lý 1 đề tài — chạy tay sau khi TB duyệt
+  // charter ở Cổng 1 mà không quét cả hàng đợi (đề tài khác có thể sắp hết budget).
+  const projects = await db.project.findMany({
+    where: onlyProjectId ? { id: onlyProjectId, status: "active" } : { status: "active" },
+  })
   const results: Record<string, unknown>[] = []
   for (const project of projects) {
     const articles = await db.article.findMany({
@@ -710,7 +736,7 @@ export async function runPhase(phase: PhaseName, opts?: { projectId?: string }):
         summary = await phaseScout(runner)
         break
       case "research":
-        summary = await phaseResearch(runner)
+        summary = await phaseResearch(runner, opts?.projectId)
         break
       case "review":
         summary = await phaseReview(runner)

@@ -81,8 +81,11 @@ export async function vectorTopK(query: string, k = 6, opts?: { kind?: string; q
   }
 
   // chậm (đủ cho MVP): quét + cosine trong TS
+  // FIX 23/11/2026: cap cũ take 5000 từ thời đồ thị ~5k node — nay kho 19.8k node
+  // khiến quét fallback CHỈ THẤY 5000 node cũ nhất (node mới tàng hình hoàn toàn
+  // khi cột vec bị drop giữa chừng). Nới theo quy mô đồ thị hiện tại.
   const where = opts?.kind ? { kind: opts.kind } : {}
-  const nodes = await db.graphNode.findMany({ where, take: 5000 })
+  const nodes = await db.graphNode.findMany({ where, take: 20000 })
   const scored: ScoredNode[] = []
   for (const n of nodes) {
     const v = parseEmbed(n.embed)
