@@ -119,7 +119,14 @@ async function finishArticleChain(
   })
   if (!reviewed.result) throw new Error(`review skip: ${reviewed.skipReason}`)
   const rev = reviewed.result as unknown as { avg: number; pass: boolean }
-  await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
+  // FIX 24/11 (replay idempotent): khi step review bị SKIP (chạy lại cùng ngày — kết quả
+  // cũ theo dateKey), KHÔNG lật board_review nữa — trạng thái cuối của lượt chạy cũ đã
+  // do gate2_package đặt (revision nếu pass=false, pending_gate2 nếu pass). Lật vô điều
+  // kiện sẽ đưa bài pass=false kẹt nhầm ở board_review — phase research hôm sau skip
+  // đề tài (inFlight), chỉ review phase chấm lại nội dung cũ thay vì viết lại.
+  if (!reviewed.skipped) {
+    await db.article.update({ where: { id: articleId }, data: { status: "board_review" } })
+  }
 
   // 6) gate2_package — ≥ 8/10 mới lên Cổng 2 (BB 26.1 siết từ 7)
   // UI-ILL · BB 28: minh hoạ bài trước khi lên Cổng 2 — TB duyệt TRỌN GÓI
