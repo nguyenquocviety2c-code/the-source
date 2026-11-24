@@ -266,6 +266,7 @@ Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ th�
 | **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; baseline golden 50/80 câu đã chạy (bảng dưới) — còn bù 30 câu khi hạn mức GLM nguội |
 | **P1 (đã code + bật 15/11, xem baseline)** | CRAG-lite + KG path mode (RB 5.2) + **đã sửa F13: láng giềng hop thật** | Code xong trong `retrieval.ts` + `researcher.ts`; đo đầy đủ sau khi qrels đủ 80 câu + shadow tích luỹ ≥ 1 tuần; ngưỡng chốt SAU số liệu đó (RB 10) |
 | **P2 (đã code + bật 15/11 — v5)** | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Code xong (`digest.ts` + router dự báo + `lexicalFts` + cột fts/GIN); router dự báo đã kiểm chứng với digest tổng hợp (hit mode đầu ngay); digest LLM thật chờ hạn mức GLM nguội — chạy `bun scripts/domain-digest-run.ts` hoặc pha CONSOLIDATE (giờ chạy tay); tiêu chí "≤ 5 call/đêm ổn định 7 ngày" đếm từ khi cron bật lại |
+| **RG-1+RG-2 (đã triển khai + bật 24/11 — xem 10.4)** | RG-1 PPR trong kgpath + gate từng node; RG-2 HyDE có điều kiện trong CRAG-lite (từ 2 bài RAGS-01/02) | RG-1: 0 LLM, eval trùng BFS trên kho sao-hình-stub (không giảm — đạt); RG-2: A/B offline nhóm mô tả +7.7pp (tiêu chí ≥ +2pp) — vượt; rollback flag riêng `RETRIEVAL_KG`/`RETRIEVAL_HYDE` |
 | P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
 
 P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam kết triển khai.
@@ -359,6 +360,57 @@ ngưỡng P1/P2** — chờ qrels đủ 80 câu + shadow ≥ 1 tuần (RB 10).
 **Còn nợ GLM 429 (hạn mức theo cửa sổ dài):** digest LLM thật (chưa có dữ liệu —
 router dự báo dùng fallback community cho tới khi có), qrels 30 câu applied.
 Cả hai tự hoàn tất khi hạn mức nguội — chạy tay hoặc bật lại cron.
+
+### 10.4 Nhật ký triển khai RG-1 + RG-2 (24/11/2026 — từ 2 bài RAGS-01/02)
+
+**Sự cố nền phát hiện khi đo lại (đã vá):** kho đang lẫn HAI THẾ HỆ vector trong cùng index —
+node cũ embed bằng NIM (khoảng 15/11, còn key) + node mới local-hash (NIM_API_KEY mất khỏi env
+sau reset sandbox ~23/11, `.env` mtime 23/11 10:24 không còn khoá) → query local-hash so với
+corpus NIM lệch miền tuyệt đối (cosine ~0.02) → tầng dense âm thầm suy sụp (golden v1 tụt
+69.3% → 1.3% khi đo thử). Vá theo đúng swap-provider: bỏ cờ `props.embedV2` toàn bộ rồi chạy
+`scripts/reembed-v2.ts` → **1.781/1.781 node re-embed một thế hệ (local-hash 2048) + vec đồng bộ**;
+cộng đồng Leiden vốn đã đồng nhất (cosine 1.000). Lưu ý: local-hash yếu hơn NIM (bag-of-words)
+— mọi số từ 24/11 là sàn trên nền embed local-hash; nếu NIM key trở lại thì đổi model =
+re-embed toàn kho một lần nữa (quy tắc GRAPHRAG-UPGRADE mục 3, đúng bài học F4).
+
+**RG-1 — Personalized PageRank trong `kgPathList` (RAGS-01):**
+- Thân BFS tách thành `kgPathListBfs` (rollback); mặc định `kgPathListPpr`: seed vectorTopK
+  trọng số 0.85^rank → nạp subgraph 2-hop bằng đúng truy vấn Prisma cũ (gom TOÀN BỘ cạnh,
+  không chỉ cây duyệt) → power iteration `p = 0.15·s + 0.85·Mᵀp` trên cạnh cites CÓ HƯỚNG
+  (hub được nhiều paper trong vùng trích → điểm dồn), 20 vòng / early-stop Δ<1e-6 → top 24 node
+  → **relevance gate từng node lan toả** (cosine ≥ 0.3 với câu hỏi — chống memory-induced
+  degradation tại nguồn; seed không gate vì đã qua xếp hạng dense) → ánh xạ sourceId.
+- Flag `RETRIEVAL_KG=ppr|bfs` (file-first như RETRIEVAL_MODE — RB 9.6); diag `kg` trong
+  `collect_v2_diag` lessons.
+- Đo BEFORE/AFTER trên golden (cùng snapshot coherence): nhân quả 34.1% → 34.1%, tổng thể
+  31.0% → 31.0% — **trùng tuyệt đối**. Nguyên nhân cấu trúc: đồ thị hiện là sao-hình — 91%
+  node là stub (chưa có nguồn thật, ~18k) và stub KHÔNG có cạnh ra (references chưa ingest) →
+  mở 2-hop thực chất dừng ở 1-hop, tập node-đúng-nguồn chạm được ≈ 4 seed → PPR và BFS quy
+  về cùng danh sách. Tiêu chí hồ sơ (rel@6 nhân quả KHÔNG GIẢM) đạt; cơ chế đúng và 0 chi phí —
+  phát huy dần khi độ phủ nguồn thật tăng (ingest + upsert refId nối stub → node thật).
+
+**RG-2 + RG-2b — HyDE có điều kiện trong CRAG-lite (RAGS-02):**
+- `hydeAbstracts()` (researcher.ts): 1 CALL GỘP cho mọi câu thiếu loại MÔ TẢ (RG-2b — nhân quả
+  đã có đồ thị, dự báo điểm gãy temporal) — sinh ~120 từ EN abstract giả định (bối cảnh →
+  phương pháp → kết quả → hệ quả). Chỉ gọi khi grader THIẾU + còn quỹ; lỗi thì bỏ danh sách
+  hyde lượt đó, không chặn CRAG. Số call giữ nguyên trần: grader 1 + rewrite 1 + hyde 1 =
+  3/vòng × ≤ 2 vòng + rerank 1 = 7 ≤ 8 (RB 7).
+- `retrieveForQuestions()` nhận `hydeText` theo câu → embed **input_type="passage"** (chi tiết
+  quyết định — tài liệu giả định cùng miền phân phối với corpus) → `vectorTopK` bằng chính
+  vector đó → **danh sách hyde RRF THỨ 6** (cộng tín hiệu, không thay dense/lex/kgpath);
+  `PerQuestionResult.lists.hyde` ghi vết; flag `RETRIEVAL_HYDE` (mặc định bật, `=0` tắt);
+  lessons `hyde: {used, rounds}` trong `collect_v2_diag`.
+- **Đo A/B offline nhóm mô tả (28 câu có qrels, cùng snapshot):** rel@6 **29.8% → 37.5%
+  (+7.7pp)** — vượt xa tiêu chí hồ sơ (≥ +2pp); grade-2 trong top-6 78.6% → 82.1%; 10 câu
+  cải thiện / 2 tụt. Sinh tài liệu qua GLM TRỰC TIẾP (không qua chargeLlm — call đo offline
+  không đếm budget charter), cache `docs/golden/hyde-docs.json` (idempotent), báo cáo
+  `docs/golden/hyde-ab-2026-11-24.md`. Metric "call/project tăng ≤ +1,5" theo dõi qua
+  shadow khi pipeline chạy lại (hồ sơ mục 3.5).
+
+**File đổi:** `src/lib/retrieval.ts` (PPR + gate + danh sách hyde), `src/lib/agents/researcher.ts`
+(`hydeAbstracts` + tích hợp CRAG + lessons), `src/lib/config.ts` (flag `retrievalKg`, `hydeOn`),
+`scripts/golden-hyde-eval.ts` (đo A/B offline), `docs/golden/hyde-docs.json` + `hyde-ab-2026-11-24.md`.
+RG-3 giữ nguyên P3 (không triển khai — hồ sơ RAGS-UPGRADES mục 4).
 
 ## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
 

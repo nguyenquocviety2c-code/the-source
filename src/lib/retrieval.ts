@@ -13,8 +13,9 @@
 // tại thì bỏ qua — không chặn). Fuse cuối cùng RRF mọi danh sách sẵn có.
 import { db } from "./db"
 import { vectorTopK, globalTopCommunities, communityPaperNodes, type ScoredNode } from "./graph"
-import { embedOne } from "./embed"
+import { embedOne, parseEmbed, cosine } from "./embed"
 import { lexicalRetrieveSources } from "./lexical"
+import { config } from "./config"
 
 export const Q_TYPES = ["mô tả", "nhân quả", "dự báo"] as const
 export type QType = (typeof Q_TYPES)[number]
@@ -63,11 +64,149 @@ export function nodeSourceId(n: { props: unknown }): string | null {
 }
 
 // ── RB 5.2 — KG PATH MODE (câu hỏi nhân quả) ─────────────────────────────
-// Seed: vectorTopK(q, 4) → duyệt cạnh CÓ HƯỚNG src→dst (cites/uses_method),
-// 2 hop, mỗi node mở tối đa `degreeCap` cạnh (chống nổ đồ thị). Thu gom node
-// paper chạm được → ánh xạ sourceId. Thuần duyệt đồ thị — 0 LLM call.
-// Thứ tự trả về: seed (theo điểm vector) → hop 1 → hop 2 (mỗi hop theo weight giảm).
+// ── RG-1 (RAGS-01 · 24/11): PERSONALIZED PAGERANK thay duyệt BFS ──────────
+// BFS cũ trả danh sách theo thứ tự hop (seed → hop1 → hop2) — rrfFuse chấm
+// điểm THEO VỊ TRÍ trong list: node rìa hop-1 luôn đứng trên node hub hop-2
+// dù được trích dẫn gấp nhiều lần (đúng "memory-induced degradation" RAGS-01
+// mô tả). PPR thay thế: điểm dồn theo có bao nhiêu bằng chứng đồng thời từ
+// vùng seed trỏ tới node — hub được nhiều paper trích càng lên, node rìa
+// không ai nhắc rơi khỏi top.
+// Thiết kế (hồ sơ docs/RAGS-UPGRADES.md mục 2.3):
+//   1. seed vectorTopK (trọng số khởi đầu 0.85^rank — seed tốt kéo mạnh hơn)
+//   2. nạp subgraph 2-hop bằng ĐÚNG truy vấn Prisma của BFS cũ (take 2000
+//      cạnh/hop, bậc ≤ degreeCap) nhưng gom TOÀN BỘ cạnh → adjacency trong JS
+//   3. power iteration p = 0.15·s + 0.85·M·p trên cạnh cites CÓ HƯỚNG src→dst,
+//      20 vòng hoặc early-stop Δ < 1e-6 (≈ 400k phép cộng — mili-giây, 0 LLM)
+//   4. top ~24 node theo điểm PPR → relevance gate TỪNG NODE (cosine ≥ 0.3 với
+//      câu hỏi, chống lan toả trôi chủ đề TẠI NGUỒN — danh sách vào RRF sạch)
+//      → ánh xạ sourceId (bỏ stub).
+// Rollback: RETRIEVAL_KG=bfs (flag con độc lập — không động RETRIEVAL_MODE=v1).
+const KG_GATE_MIN = 0.3 // ngưỡng gate khởi đầu RG-2.4 — chốt sau số liệu (RB 10)
 export async function kgPathList(
+  query: string,
+  opts?: { qv?: number[]; seedK?: number; hops?: number; degreeCap?: number },
+): Promise<{ sourceIds: string[]; nodeIds: string[] }> {
+  if (config.retrievalKg === "bfs") return kgPathListBfs(query, opts)
+  return kgPathListPpr(query, opts)
+}
+
+// ── RG-1 · thân PPR (mặc định) ────────────────────────────────────────────
+async function kgPathListPpr(
+  query: string,
+  opts?: { qv?: number[]; seedK?: number; hops?: number; degreeCap?: number },
+): Promise<{ sourceIds: string[]; nodeIds: string[] }> {
+  const seedK = opts?.seedK ?? 4
+  const hops = opts?.hops ?? 2
+  const degreeCap = opts?.degreeCap ?? 10
+  const seeds = await vectorTopK(query, seedK, { kind: "paper", qv: opts?.qv })
+  if (seeds.length === 0) return { sourceIds: [], nodeIds: [] }
+  const seedIds = seeds.map((s) => s.id)
+
+  // (1) nạp subgraph 2-hop — cùng truy vấn Prisma của BFS cũ, gom hết cạnh
+  const frontier = [...seedIds]
+  const edgeList: { src: string; dst: string; w: number }[] = []
+  const seenEdge = new Set<string>()
+  const inGraph = new Set(seedIds)
+  for (let h = 0; h < hops; h++) {
+    if (frontier.length === 0) break
+    const edges = await db.graphEdge.findMany({
+      where: { srcId: { in: frontier }, rel: { in: ["cites", "uses_method"] } },
+      orderBy: [{ weight: "desc" }, { dstId: "asc" }],
+      take: 2000,
+    })
+    const perSrc = new Map<string, number>()
+    const next: string[] = []
+    for (const e of edges) {
+      const used = perSrc.get(e.srcId) ?? 0
+      if (used >= degreeCap) continue // giới hạn bậc (RB 5.2 #2)
+      perSrc.set(e.srcId, used + 1)
+      const key = `${e.srcId}>${e.dstId}`
+      if (!seenEdge.has(key)) {
+        seenEdge.add(key)
+        edgeList.push({ src: e.srcId, dst: e.dstId, w: e.weight })
+      }
+      if (!inGraph.has(e.dstId)) {
+        inGraph.add(e.dstId)
+        next.push(e.dstId)
+      }
+    }
+    frontier.length = 0
+    frontier.push(...next)
+  }
+
+  // (2) phân bố seed s (0.85^rank chuẩn hoá) + out-adjacency theo trọng số
+  const s = new Map<string, number>()
+  let sTotal = 0
+  seeds.forEach((sd, i) => {
+    const w = Math.pow(0.85, i)
+    s.set(sd.id, w)
+    sTotal += w
+  })
+  if (sTotal <= 0) sTotal = 1
+  for (const [k, v] of s) s.set(k, v / sTotal)
+
+  const outW = new Map<string, number>()
+  for (const e of edgeList) outW.set(e.src, (outW.get(e.src) ?? 0) + e.w)
+
+  // (3) power iteration: p' = 0.15·s + 0.85·Mᵀ·p trên cạnh có hướng src→dst
+  //     (paper B được nhiều A trong vùng trích dẫn → điểm B dồn — RAGS-01).
+  //     Node dangling (không có cạnh ra) mất khối lượng → chuẩn hoá lại tổng = 1
+  //     mỗi vòng (phân phối lại tỉ lệ — chỉ cần thứ hạng tương đối).
+  const DAMPING = 0.85
+  const p = new Map<string, number>(s)
+  for (let it = 0; it < 20 && edgeList.length > 0; it++) {
+    const np = new Map<string, number>()
+    for (const [k, v] of s) np.set(k, (1 - DAMPING) * v) // teleport theo seed
+    for (const e of edgeList) {
+      const wsrc = outW.get(e.src) || 1
+      np.set(e.dst, (np.get(e.dst) ?? 0) + DAMPING * (p.get(e.src) ?? 0) * (e.w / wsrc))
+    }
+    let total = 0
+    for (const v of np.values()) total += v
+    if (total <= 0) break
+    let delta = 0
+    for (const [k, v] of np) {
+      const nv = v / total
+      delta = Math.max(delta, Math.abs(nv - (p.get(k) ?? 0)))
+      p.set(k, nv)
+    }
+    if (delta < 1e-6) break // early-stop hội tụ
+  }
+
+  // (4) top ~24 node theo PPR → nạp rows → gate relevance từng node → sourceId
+  const ranked = [...p.entries()].sort((a, b) => b[1] - a[1]).slice(0, 24)
+  const rows = ranked.length
+    ? await db.graphNode.findMany({
+        where: { id: { in: ranked.map(([id]) => id) }, kind: "paper" },
+        select: { id: true, props: true, embed: true },
+      })
+    : []
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const qv = opts?.qv ?? (await embedQueryCached(query))
+  const seedSet = new Set(seedIds)
+  const finalNodeIds: string[] = []
+  const sourceIds: string[] = []
+  const seenSource = new Set<string>()
+  for (const [id] of ranked) {
+    const n = byId.get(id)
+    if (!n) continue
+    const sid = nodeSourceId(n)
+    if (!sid || seenSource.has(sid)) continue
+    const nv = parseEmbed(n.embed)
+    if (!nv) continue // không đo được → không vào danh sách đồ thị (an toàn)
+    // RG-1 gate: node LAN TOẢ phải còn liên quan câu hỏi (cosine ≥ 0.3 với
+    // vector câu hỏi — chống memory-induced degradation tại nguồn). Seed là
+    // gốc xuất phát (đã qua xếp hạng dense) — không gate lại.
+    if (!seedSet.has(id) && cosine(qv, nv) < KG_GATE_MIN) continue
+    seenSource.add(sid)
+    finalNodeIds.push(id)
+    sourceIds.push(sid)
+  }
+  return { sourceIds, nodeIds: finalNodeIds }
+}
+
+// ── RG-1 · thân BFS cũ (giữ làm rollback qua RETRIEVAL_KG=bfs) ───────────
+async function kgPathListBfs(
   query: string,
   opts?: { qv?: number[]; seedK?: number; hops?: number; degreeCap?: number },
 ): Promise<{ sourceIds: string[]; nodeIds: string[] }> {
@@ -234,7 +373,9 @@ export type PerQuestionResult = {
   cascaded: boolean
   rankedSourceIds: string[] // sau fuse RRF + lọc trust, giảm dần điểm
   scores: number[] // RRF tương ứng
-  lists: { dense: string[]; neighbors: string[]; lexical: string[]; kgpath: string[]; global: string[] }
+  // RG-2 (24/11) — hyde: danh sách khớp bằng vector TÀI LIỆU GIẢ ĐỊNH (RAGS-02) —
+  // rỗng khi câu không có hydeText (chỉ researcher sinh khi grader THIẾU).
+  lists: { dense: string[]; neighbors: string[]; lexical: string[]; kgpath: string[]; global: string[]; hyde: string[] }
 }
 
 export type RetrieveOutcome = {
@@ -245,7 +386,7 @@ export type RetrieveOutcome = {
 }
 
 export async function retrieveForQuestions(
-  questions: { q: string; type?: unknown }[],
+  questions: { q: string; type?: unknown; hydeText?: string }[],
   opts?: { domain?: string | null },
 ): Promise<RetrieveOutcome> {
   const domain = opts?.domain ?? null
@@ -276,6 +417,22 @@ export async function retrieveForQuestions(
     // (c) lexical k=20 (danh sách dài hơn dense để RRF có ý nghĩa hợp nhất — RB 4.1)
     const lex = await lexicalRetrieveSources([rq.q], 20, domain ? { domain } : undefined)
 
+    // (c2) RG-2 (RAGS-02 · 24/11) — HYPOTHETICAL DOCUMENT EMBEDDING (HyDE):
+    // câu hỏi có hydeText (tài liệu giả định ~120 từ EN do researcher sinh khi
+    // grader THIẾU) → embed input_type="passage" (CHI TIẾT QUYẾT ĐỊNH — embedding
+    // tài liệu giả định và corpus cùng miền passage, đối xứng phân phối — RAGS-02)
+    // → vectorTopK bằng chính vector đó → danh sách hyde tham gia RRF THỨ 6
+    // (CỘNG tín hiệu — không thay dense/lex/kgpath).
+    let hyde: string[] = []
+    if (rq.hydeText) {
+      const hv = await embedOne(rq.hydeText, "passage")
+      const hydeNodes = await vectorTopK(rq.hydeText, 6, { kind: "paper", qv: hv })
+      for (const n of hydeNodes) {
+        const sid = nodeSourceId(n)
+        if (sid) hyde.push(sid)
+      }
+    }
+
     // (d) mode theo type câu hỏi (router mềm RB 3)
     let kgpath: string[] = []
     let globalList: string[] = []
@@ -289,8 +446,9 @@ export async function retrieveForQuestions(
     const firstModeHit = [...new Set(firstList)].filter((id) => firstPass.has(id)).length >= 3
     const cascaded = !firstModeHit
 
-    // (e) RRF fuse MỌI danh sách sẵn có (router mềm — mode chính + local vẫn góp phần)
-    const fused = rrfFuse([kgpath, globalList, dense, neighbors, lex.map((h) => h.sourceId)].filter((l) => l.length > 0))
+    // (e) RRF fuse MỌI danh sách sẵn có (router mềm — mode chính + local vẫn góp phần;
+    // RG-2: hyde là danh sách thứ 6 khi có tài liệu giả định)
+    const fused = rrfFuse([kgpath, globalList, dense, neighbors, lex.map((h) => h.sourceId), hyde].filter((l) => l.length > 0))
     const ranked = [...fused.entries()].sort((a, b) => b[1] - a[1])
     const trustPass = await trustFilterSourceIds(ranked.map(([id]) => id))
     const kept = ranked.filter(([id]) => trustPass.has(id)).slice(0, 30)
@@ -313,6 +471,7 @@ export async function retrieveForQuestions(
         lexical: lex.map((h) => h.sourceId),
         kgpath,
         global: globalList,
+        hyde,
       },
     })
   }

@@ -263,6 +263,35 @@ async function rewriteQueries(missing: { q: string; what: string }[], projectId:
   return (out.queries ?? []).filter((r) => r.q && r.q.length > 8).slice(0, 5)
 }
 
+// ── RG-2 (RAGS-02 · 24/11) — HyDE: sinh TÀI LIỆU GIẢ ĐỊNH ──────────────
+// ~120 từ EN, cấu trúc như abstract thật (bối cảnh → phương pháp → kết quả →
+// hệ quả) — độ dài ≈ abstract trong kho → embedding input_type="passage" đối
+// xứng phân phối với corpus (đúng cơ chế RAGS-02 vượt embedding câu hỏi trực
+// tiếp). 1 CALL cho TẤT CẢ câu (gộp — tiết kiệm cap), chỉ gọi khi grader THIẾU
+// và còn quỹ call; lỗi → bỏ danh sách hyde lượt đó (không chặn CRAG).
+async function hydeAbstracts(queries: string[], projectId: string): Promise<string[]> {
+  const out = await llmJson<{ docs?: string[] }>({
+    projectId,
+    jsonMode: true,
+    messages: [
+      {
+        role: "assistant",
+        content:
+          "Với mỗi câu hỏi nghiên cứu dưới đây, viết 1 ABSTRACT GIẢ ĐỊNH của bài báo lý tưởng trả lời đúng câu đó — " +
+            "tiếng Anh, khoảng 120 từ, cấu trúc như abstract thật: bối cảnh (1–2 câu) → phương pháp/khía cạnh chính → " +
+            "kết quả định lượng cụ thể → hệ quả. Dùng thuật ngữ chuyên ngành chuẩn của lĩnh vực để văn phong và từ vựng " +
+            "khớp abstract trong kho tài liệu. Đây là tài liệu GIẢ ĐỊNH cho truy vấn — không cần đúng số liệu thật. " +
+            'Trả JSON: {"docs": ["abstract 1", "abstract 2", ...]} — đúng số lượng và thứ tự câu hỏi.',
+      },
+      {
+        role: "user",
+        content: queries.map((q, i) => `${i + 1}. ${q}`).join("\n"),
+      },
+    ],
+  })
+  return (out.docs ?? []).filter((d) => typeof d === "string" && d.length > 200).slice(0, 5)
+}
+
 async function collectSourcesV2(
   project: {
     id: string
@@ -321,8 +350,15 @@ async function collectSourcesV2(
 
   // ── TIER 3 (RB 5.1) — CRAG-lite loop: grader → rewrite → retrieve lại (thuần),
   // tối đa 2 vòng. Mọi vòng ghi vào AgentRun (lessons) để phân tích sau.
+  // RG-2 (24/11): vòng THIẾU thêm HyDE — sinh tài liệu giả định cho câu MÔ TẢ
+  // (RG-2b: nhân quả đã có đồ thị mạnh — không nhân call; dự báo điểm gãy
+  // temporal — digest+FTS đã lo) → re-retrieve kèm hydeText → danh sách hyde
+  // RRF thứ 6 trong retrieveForQuestions. Số call/vòng: grader 1 + rewrite 1
+  // + hyde 1 = 3 → tối đa 2 vòng ≤ 6, + rerank 1 = 7 ≤ 8 (RB 7 giữ nguyên).
   let spent = 0
   const graderLog: string[] = []
+  let hydeUsed = false
+  const hydeLog: string[] = []
   for (let round = 1; round <= 2; round++) {
     if (cands.length < 3) break // kho non — để fallback community lo phần còn thiếu
     if (spent + 1 > RESEARCHER_CALL_CAP - 1) break // chừa 1 call cho rerank cuối
@@ -346,8 +382,28 @@ async function collectSourcesV2(
       break
     }
     if (rewrites.length === 0) break
+    // ── RG-2 — HyDE có điều kiện (RG-2b): chỉ câu MÔ TẢ, gộp 1 call, trong cap
+    const descRw = rewrites.filter((r) => r.type === "mô tả")
+    let hydeByQ = new Map<string, string>()
+    if (config.hydeOn && descRw.length > 0 && spent + 1 <= RESEARCHER_CALL_CAP - 1 && (await budgetRemaining(project.id)) > BUDGET_RESERVE) {
+      try {
+        const docs = await hydeAbstracts(descRw.map((r) => r.q), project.id)
+        spent++
+        descRw.forEach((r, i) => {
+          if (docs[i]) hydeByQ.set(r.q, docs[i])
+        })
+        hydeUsed = hydeByQ.size > 0
+        hydeLog.push(`v${round}:${hydeByQ.size}/${descRw.length} tài liệu`) // v{round}:{n}/{m}
+      } catch {
+        hydeLog.push(`v${round}:lỗi-bỏ-qua`) // HyDE lỗi → không chặn CRAG — chỉ mất danh sách hyde
+      }
+    }
     // chạy lại tầng thuần với câu hỏi viết lại (0 LLM) → gộp điểm tốt nhất
-    const more = await retrieveForQuestions(rewrites, { domain })
+    // (RG-2: câu có tài liệu giả định mang kèm hydeText — danh sách thứ 6)
+    const more = await retrieveForQuestions(
+      rewrites.map((r) => ({ q: r.q, type: r.type, hydeText: hydeByQ.get(r.q) })),
+      { domain },
+    )
     for (const [sid, r] of more.aggregate) {
       if (r > (aggregate.get(sid) ?? 0)) aggregate.set(sid, r)
       const nid = more.nodeIdBySource.get(sid)
@@ -471,6 +527,10 @@ async function collectSourcesV2(
       lessons: {
         router: perQuestion.map((p: PerQuestionResult) => ({ q: p.question.slice(0, 120), type: p.qType, firstMode: p.firstMode, hit: p.firstModeHit, cascaded: p.cascaded })),
         crag: { rounds: graderLog, spent },
+        // RG-1 (24/11) — đường đồ thị đang dùng (ppr|bfs) để đọc chẩn đoán từ vết
+        kg: config.retrievalKg,
+        // RG-2 (24/11) — HyDE: {used, rounds} như hồ sơ mục 3.3
+        hyde: { used: hydeUsed, rounds: hydeLog },
         candidates: cands.length,
       },
     })

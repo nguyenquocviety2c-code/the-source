@@ -38,6 +38,20 @@ export const config = {
     return envVar("RETRIEVAL_MODE") === "v2" ? "v2" : "v1"
   },
 
+  // ── RG-1 (RAGS-01 · 24/11) — flag con đường đồ thị kgpath (trong v2):
+  // "ppr" = Personalized PageRank (mặc định, docs/RAGS-UPGRADES.md mục 2);
+  // "bfs" = duyệt hop cũ (rollback riêng không động RETRIEVAL_MODE).
+  get retrievalKg(): "ppr" | "bfs" {
+    return envVar("RETRIEVAL_KG") === "bfs" ? "bfs" : "ppr"
+  },
+
+  // ── RG-2 (RAGS-02 · 24/11) — flag HyDE có điều kiện trong CRAG-lite:
+  // RETRIEVAL_HYDE=0 tắt (mặc định bật) — chỉ sinh tài liệu giả định khi
+  // grader THIẾU + câu loại mô tả (RG-2b), trong cap researcher 8.
+  get hydeOn(): boolean {
+    return envVar("RETRIEVAL_HYDE") !== "0"
+  },
+
   // ── TB session
   get tbPassword(): string {
     return process.env.TB_PASSWORD || "thesource2026"
