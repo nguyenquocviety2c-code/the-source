@@ -45,6 +45,7 @@ import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Input } from "@/components/ui/input"
 import {
   BookOpen,
   Check,
@@ -109,6 +110,8 @@ type ViEntry = {
   review?: ViReviewInfo | null
   reviewError?: string | null
   phase?: "translating" | "reviewing"
+  // 24/11 — bản VI do TB tự biên tập (đã lưu qua vi-edit): bản CHÍNH — không soi lại
+  tbEdited?: boolean
 }
 type TranslateResponse = {
   ok: boolean
@@ -120,6 +123,7 @@ type TranslateResponse = {
   error?: string
   review?: ViReviewInfo | null
   reviewError?: string | null
+  tbEdited?: boolean
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -158,6 +162,21 @@ export function QueueScreen() {
   const [viEntries, setViEntries] = useState<Record<string, ViEntry>>({})
   // Chống gọi trùng 1 bài (bật/tắt nhanh): đánh dấu articleId đang dịch
   const viInFlight = useRef<Set<string>>(new Set())
+
+  // 24/11 — TB TỰ BIÊN TẬP BẢN DỊCH VI (dialog Song ngữ · Đọc toàn bài):
+  // bật chế độ sửa → gõ lại tiêu đề + nội dung bản VI → LƯU qua /vi-edit.
+  // Bản đã lưu = BẢN CHÍNH: bấm Duyệt ở Cổng 2, pha đăng dùng đúng bản TB
+  // đã sửa (contentVi) — không dịch lại, không soi tự động.
+  const [viEditing, setViEditing] = useState(false)
+  const [viEditTitle, setViEditTitle] = useState("")
+  const [viEditBody, setViEditBody] = useState("")
+  const [viEditDirty, setViEditDirty] = useState(false) // có thay đổi chưa Lưu
+  const [viEditSaving, setViEditSaving] = useState(false)
+  const [viEditError, setViEditError] = useState<string | null>(null)
+  // AlertDialog xác nhận khi cố đóng dialog/bỏ chế độ sửa còn thay đổi chưa lưu —
+  // ngữ cảnh quyết định hành động sau khi bỏ: quay lại chế độ đọc hay đóng cả dialog
+  const [viEditDiscardWarn, setViEditDiscardWarn] = useState(false)
+  const [viEditDiscardAction, setViEditDiscardAction] = useState<"cancel-edit" | "close-dialog">("cancel-edit")
 
   // FIX rà soát 11/2026: chống race out-of-order — đổi tab + phán quyết gần nhau
   // có thể ra 2 GET /api/gates chồng nhau, phản hồi cũ về sau đè dữ liệu mới.
@@ -220,6 +239,7 @@ export function QueueScreen() {
               contentMd: res.contentMd!,
               review: res.review ?? null,
               reviewError: res.reviewError ?? null,
+              tbEdited: res.tbEdited ?? false,
             },
           }))
           return
@@ -280,6 +300,74 @@ export function QueueScreen() {
     if (viEntries[readingArticle.articleId]) return // đã có (đang dịch / xong / lỗi) — không gọi lại
     void loadVi(readingArticle.articleId)
   }, [bilingual, readingArticle, viEntries, loadVi])
+
+  // 24/11 — đổi bài đang đọc / đóng dialog → reset chế độ sửa bản VI (không
+  // giữ editor dở của bài trước đè lên bài kế tiếp; mất thay đổi chưa lưu thì
+  // đã có AlertDialog chặn trước khi đóng).
+  useEffect(() => {
+    setViEditing(false)
+    setViEditDirty(false)
+    setViEditError(null)
+    setViEditDiscardWarn(false)
+  }, [readingArticle?.articleId])
+
+  // Bỏ thay đổi bản VI sau khi TB xác nhận (AlertDialog) — theo ngữ cảnh gọi
+  function discardViEdit(action: "cancel-edit" | "close-dialog") {
+    setViEditDirty(false)
+    setViEditing(false)
+    setViEditDiscardWarn(false)
+    if (action === "close-dialog") setReadingArticle(null)
+  }
+
+  // Bản dịch VI của bài đang đọc (undefined = chưa gọi — hiện placeholder đang dịch)
+  // — khai báo trước các handler dùng nó (startViEdit/saveViEdit)
+  const readingVi = readingArticle ? viEntries[readingArticle.articleId] : undefined
+
+  // Bật chế độ sửa bản VI — prefill từ bản hiện có (bản đã soát hoặc bản TB đã lưu)
+  function startViEdit() {
+    if (!readingVi || readingVi.status !== "done") return
+    setViEditTitle(readingVi.title ?? "")
+    setViEditBody(readingVi.contentMd ?? "")
+    setViEditDirty(false)
+    setViEditError(null)
+    setViEditing(true)
+  }
+
+  // LƯU bản VI TB đã sửa — xuống contentVi (bản CHÍNH). Sau khi lưu:
+  // · cache local cập nhật đúng bản mới (badge "TB biên tập", không còn báo cáo cũ)
+  // · pha đăng (bấm Duyệt Cổng 2) dùng đúng bản này — không dịch lại, không soi lại
+  async function saveViEdit() {
+    if (!readingArticle) return
+    setViEditSaving(true)
+    setViEditError(null)
+    try {
+      const res = await apiPost<{ ok: boolean; title: string; contentMd: string; tbEdited: boolean }>(
+        `/api/articles/${readingArticle.articleId}/vi-edit`,
+        { title: viEditTitle, contentMd: viEditBody },
+      )
+      setViEntries((prev) => ({
+        ...prev,
+        [readingArticle.articleId]: {
+          status: "done",
+          title: res.title,
+          contentMd: res.contentMd,
+          review: null, // báo cáo soát cũ không còn đúng cho văn bản mới
+          reviewError: null,
+          tbEdited: true,
+        },
+      }))
+      setViEditDirty(false)
+      setViEditing(false)
+      toast({
+        title: "Đã lưu bản dịch TB biên tập",
+        description: "Bấm Duyệt tại Cổng 2 — pha đăng sẽ dùng đúng bản tiếng Việt này (không dịch lại, không soát tự động).",
+      })
+    } catch (e) {
+      setViEditError((e as Error).message)
+    } finally {
+      setViEditSaving(false)
+    }
+  }
 
   // UI-27 — áp settings vừa lưu vào đúng thẻ trong state gates (không refetch /api/gates);
   // categories (cờ lĩnh vực — tab Blogger) cũng được cập nhật luôn trên thẻ
@@ -425,9 +513,6 @@ export function QueueScreen() {
   const emptyDesc =
     "Pipeline tự chạy theo cron 8 lượt/ngày giờ VN — khi charter/bài mới sẵn sàng sẽ hiện tại đây để TB duyệt."
 
-  // Bản dịch VI của bài đang đọc (undefined = chưa gọi — hiện placeholder đang dịch)
-  const readingVi = readingArticle ? viEntries[readingArticle.articleId] : undefined
-
   return (
     <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4 md:gap-4">
@@ -521,7 +606,20 @@ export function QueueScreen() {
       {/* UI-27: nút Song ngữ EN|VI — bản VI để TB đọc duyệt, bản EN là bản đăng */}
       {/* FIX rà soát 11/2026: DialogContent thêm max-h + cuộn được — chế độ song
           ngữ mobile xếp 2 pane dọc từng tràn viewport, đầu/đuôi bài không đọc tới */}
-      <Dialog open={readingArticle !== null} onOpenChange={(o) => (!o ? setReadingArticle(null) : undefined)}>
+      <Dialog
+        open={readingArticle !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            // 24/11 — còn thay đổi bản VI chưa Lưu → chặn đóng, hiện AlertDialog xác nhận
+            if (viEditDirty) {
+              setViEditDiscardAction("close-dialog")
+              setViEditDiscardWarn(true)
+              return
+            }
+            setReadingArticle(null)
+          }
+        }}
+      >
         <DialogContent className={(bilingual ? "w-[95vw] sm:max-w-6xl" : "max-w-3xl") + " max-h-[92dvh] overflow-y-auto"}>
           <DialogHeader className="text-left">
             <DialogTitle className="leading-snug">{readingArticle?.title}</DialogTitle>
@@ -546,7 +644,7 @@ export function QueueScreen() {
               <Languages className="size-4" aria-hidden />
               Song ngữ EN | VI
             </Button>
-            <p className="text-xs text-muted-foreground">Bản tiếng Việt để TB đọc duyệt — bản gốc tiếng Anh là bản đăng.</p>
+            <p className="text-xs text-muted-foreground">Bản tiếng Việt để TB đọc duyệt — TB có thể tự biên tập bản VI (bản đã Lưu là bản đăng VI). Bản gốc tiếng Anh là bản đăng Medium.</p>
           </div>
           {bilingual ? (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -561,8 +659,16 @@ export function QueueScreen() {
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
-                  {/* 23/11 — badge TRANSLATION-REVIEWER + nút soát lại */}
-                  {readingVi?.status === "done" && readingVi.review ? (
+                  {/* 24/11 — badge bản VI do TB tự biên tập: bản CHÍNH, không bị soi/vá tự động */}
+                  {readingVi?.status === "done" && readingVi.tbEdited ? (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
+                      title="Bản dịch này do TB tự biên tập và đã Lưu — pha đăng dùng đúng bản này (không dịch lại, không soát tự động)."
+                    >
+                      <SquarePen className="size-3" aria-hidden />
+                      Bản VI do TB biên tập
+                    </span>
+                  ) : readingVi?.status === "done" && readingVi.review ? (
                     <span
                       className={cn(
                         "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
@@ -585,7 +691,7 @@ export function QueueScreen() {
                     </span>
                   ) : null}
                 </div>
-                {readingVi?.status === "done" && (readingVi.review || readingVi.reviewError) && (
+                {readingVi?.status === "done" && !viEditing && !readingVi.tbEdited && (readingVi.review || readingVi.reviewError) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
@@ -601,7 +707,66 @@ export function QueueScreen() {
                     )}
                   </div>
                 )}
-                {readingVi?.status === "done" ? (
+                {/* 24/11 — nút bật chế độ TB tự biên tập bản VI (luôn sẵn khi đã có bản dịch) */}
+                {readingVi?.status === "done" && !viEditing && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2 text-xs" onClick={startViEdit}>
+                      <SquarePen className="size-3.5" aria-hidden />
+                      {readingVi.tbEdited ? "Chỉnh sửa lại bản VI" : "Chỉnh sửa bản dịch"}
+                    </Button>
+                  </div>
+                )}
+                {readingVi?.status === "done" && viEditing ? (
+                  /* 24/11 — EDITOR TB BIÊN TẬP BẢN VI: sửa tiêu đề + nội dung Markdown,
+                     Lưu xuống contentVi (bản chính — pha đăng dùng đúng bản này) */
+                  <div className="space-y-2" role="group" aria-label="Chỉnh sửa bản dịch tiếng Việt">
+                    <Input
+                      value={viEditTitle}
+                      onChange={(e) => {
+                        setViEditTitle(e.target.value)
+                        setViEditDirty(true)
+                      }}
+                      placeholder="Tiêu đề bản tiếng Việt"
+                      aria-label="Tiêu đề bản dịch tiếng Việt"
+                    />
+                    <Textarea
+                      value={viEditBody}
+                      onChange={(e) => {
+                        setViEditBody(e.target.value)
+                        setViEditDirty(true)
+                      }}
+                      placeholder="Nội dung bản tiếng Việt (Markdown)"
+                      aria-label="Nội dung bản dịch tiếng Việt (Markdown)"
+                      className="h-[48dvh] resize-y font-mono text-[13px] leading-relaxed"
+                      spellCheck={false}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" className="gap-1.5" onClick={() => void saveViEdit()} disabled={!viEditDirty || viEditSaving}>
+                        {viEditSaving ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
+                        Lưu bản dịch đã sửa
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (viEditDirty) {
+                            setViEditDiscardAction("cancel-edit")
+                            setViEditDiscardWarn(true)
+                            return
+                          }
+                          setViEditing(false)
+                        }}
+                      >
+                        Huỷ
+                      </Button>
+                      {viEditDirty && (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">Có thay đổi chưa lưu — bấm Duyệt ở thẻ bài sẽ dùng bản ĐÃ LƯU.</p>
+                      )}
+                      {!viEditDirty && <p className="text-xs text-muted-foreground">Sửa ở trên rồi bấm Lưu — bản VI đã lưu là bản đăng VI.</p>}
+                    </div>
+                    {viEditError && <p className="text-xs text-destructive" role="alert">{viEditError}</p>}
+                  </div>
+                ) : readingVi?.status === "done" ? (
                   <ScrollArea className="max-h-[62dvh] rounded-lg border bg-paper px-4 py-3">
                     <Reader contentMd={readingVi.contentMd ?? ""} className="reader-queue" />
                   </ScrollArea>
@@ -644,6 +809,24 @@ export function QueueScreen() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* ── AlertDialog bỏ thay đổi chưa lưu (24/11 — editor bản VI) ─────────── */}
+      <AlertDialog open={viEditDiscardWarn} onOpenChange={(o) => (!o ? setViEditDiscardWarn(false) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Bỏ thay đổi bản dịch chưa lưu?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bản tiếng Việt đang sửa có thay đổi chưa Lưu. Tiếp tục sẽ MẤT các chỉnh sửa vừa gõ — bản VI giữ nguyên phiên bản đã lưu gần nhất.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Tiếp tục chỉnh</AlertDialogCancel>
+            <AlertDialogAction onClick={() => discardViEdit(viEditDiscardAction)}>
+              {viEditDiscardAction === "close-dialog" ? "Bỏ và đóng" : "Bỏ chỉnh sửa"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* ── Dialog Cài đặt bài (UI-27 · BB 27) — spec riêng từng bài tại Cổng 2 ── */}
       <ArticleSettingsDialog

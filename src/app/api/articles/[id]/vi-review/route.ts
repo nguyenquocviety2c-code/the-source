@@ -23,6 +23,13 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
       return Response.json({ error: "Bài chưa có bản dịch — bấm Song ngữ để dịch trước" }, { status: 400 })
     }
 
+    // 24/11 — BẢN VI DO TB BIÊN TẬP: bản CHÍNH, không soi tự động lại —
+    // reviewer "tự vá" sẽ ghi đè văn bản TB đã tự sửa/duyệt. Muốn chỉnh nữa
+    // thì TB bấm "Chỉnh sửa bản dịch" (vi-edit) tại dialog Song ngữ.
+    if ((article.settings as Record<string, unknown> | null)?.viEditedByTb) {
+      return Response.json({ error: "Bản dịch VI đã do TB tự biên tập — đây là bản chính, không soát tự động lại" }, { status: 400 })
+    }
+
     // Job (dịch hoặc soát) đang chạy → báo tiến độ
     const cur = getViJob(id)
     if (cur?.running) {

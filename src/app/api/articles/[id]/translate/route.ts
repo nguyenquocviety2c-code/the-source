@@ -31,6 +31,20 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
     // Bản dịch chỉ hết hiệu lực khi contentMd đổi — và mọi luồng đổi contentMd
     // (revision-rewrite) đều xoá contentVi → cứ CÓ là còn tươi (status bump không ảnh hưởng).
+    // 24/11 — BẢN VI DO TB BIÊN TẬP (vi-edit): trả cache NGAY, KHÔNG sanitize lại
+    // (văn bản TB đã lưu là bản chính — TB thấy lại đúng kí tự mình đã lưu), KHÔNG
+    // soi lại tự động (nhánh viReviewedAt dưới không áp — viReviewedAt đã xoá khi lưu).
+    if (article.contentVi && article.titleVi && (article.settings as Record<string, unknown> | null)?.viEditedByTb) {
+      return Response.json({
+        ok: true,
+        cached: true,
+        status: "done",
+        title: article.titleVi,
+        contentMd: article.contentVi,
+        review: null,
+        tbEdited: true,
+      })
+    }
     if (article.contentVi && article.titleVi && article.viReviewedAt) {
       // SANITIZE khi trả cache (chỉ thị TB 17/11): bản cache dịch TRƯỚC ngày bỏ
       // caption/disclosure vẫn sạch khi TB đọc — không cần dịch lại.
