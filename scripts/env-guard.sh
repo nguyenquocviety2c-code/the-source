@@ -148,6 +148,26 @@ protect_consent() {
   done
 }
 
+# FIX 24/11 — bảo vệ NIM_API_KEY (provider embed "nim"): mất key sau daemon revert
+# → embedTexts() im lặng sink về local-hash → query sai THẾ HỆ vector với kho NIM
+# (sự cố 23/11: dense golden sụp 69.3% → 1.3%). Live có → gieo backup chuẩn;
+# live mất + backup có → khôi phục. Parity với protectNimKey() bản TS (chạy thật).
+protect_nim_key() {
+  local live backup
+  live=$(env_get "$ENV_DIR/.env" "NIM_API_KEY")
+  [ -n "$live" ] || live=$(env_get "$ENV_DIR/.env.local" "NIM_API_KEY")
+  if [ -n "$live" ]; then
+    backup_set_var "NIM_API_KEY" "$live"
+    return 0
+  fi
+  backup=$(env_get "$GOOD" "NIM_API_KEY")
+  if [ -n "$backup" ]; then
+    set_live_var "$ENV_DIR/.env" "NIM_API_KEY" "$backup"
+    set_live_var "$ENV_DIR/.env.local" "NIM_API_KEY" "$backup"
+    log "NIM_API_KEY mất khỏi env sống → khôi phục từ backup chuẩn"
+  fi
+}
+
 needs_fix() {
   grep -q "$OLD_CID" "$ENV_DIR/.env" 2>/dev/null && return 0
   grep -q "$OLD_CID" "$ENV_DIR/.env.local" 2>/dev/null && return 0
@@ -188,6 +208,7 @@ restart_server() {
 if [ "${TS_GUARD_ONCE:-0}" = "1" ]; then
   sync_vars
   protect_consent
+  protect_nim_key
   needs_fix && fix_files
   echo "guard: single cycle done"
   exit 0
@@ -196,6 +217,7 @@ fi
 while true; do
   sync_vars
   protect_consent
+  protect_nim_key
   if needs_fix; then fix_files; fi
   NOW=$(date +%s)
   if [ $((NOW - LAST_RESTART)) -gt 300 ] && pgrep -f "next dev|next-server" >/dev/null 2>&1; then

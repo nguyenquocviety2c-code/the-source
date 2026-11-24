@@ -70,12 +70,25 @@ async function nimEmbed(texts: string[], type: EmbedInputType): Promise<number[]
   return out
 }
 
+// CẢNH BÁO mất key khi provider=nim (bài học 23/11): không khoá → embedTexts im
+// lặng sink về local-hash → query sai THẾ HỆ vector với kho NIM, tầng dense âm
+// thầm suy sụp (golden v1 69.3% → 1.3%). In đúng 1 lần/lượt process để dev.log
+// soi được; guard (protectNimKey) sẽ tự khôi phục key trong 15s.
+let nimKeyWarned = false
+
 export async function embedTexts(
   texts: string[],
   type: EmbedInputType = "passage",
 ): Promise<number[][]> {
-  if (config.embed.provider === "nim" && config.embed.nimKey) {
-    return nimEmbed(texts, type)
+  if (config.embed.provider === "nim") {
+    if (config.embed.nimKey) return nimEmbed(texts, type)
+    if (!nimKeyWarned) {
+      nimKeyWarned = true
+      console.warn(
+        "[embed] EMBED_PROVIDER=nim nhưng thiếu NIM_API_KEY — tạm sink local-hash. " +
+          "Nếu kho đang mang vector NIM, tầng dense sai thế hệ (bài học 23/11) — kiểm .env/.env.local + guard.",
+      )
+    }
   }
   const dim = config.embed.dim
   return texts.map((t) => localEmbed(t, dim))

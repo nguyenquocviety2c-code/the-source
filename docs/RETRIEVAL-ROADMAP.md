@@ -266,7 +266,7 @@ Digest đêm (RB 6) không tính vào budget project — chạy ở pha hệ th�
 | **P0 (đã triển khai + bật 15/11)** | RRF + rerank gộp + re-embed prefix + lexical chống tràn | Code + re-embed + pgvector + bật v2 + E2E xác minh xong; baseline golden 50/80 câu đã chạy (bảng dưới) — còn bù 30 câu khi hạn mức GLM nguội |
 | **P1 (đã code + bật 15/11, xem baseline)** | CRAG-lite + KG path mode (RB 5.2) + **đã sửa F13: láng giềng hop thật** | Code xong trong `retrieval.ts` + `researcher.ts`; đo đầy đủ sau khi qrels đủ 80 câu + shadow tích luỹ ≥ 1 tuần; ngưỡng chốt SAU số liệu đó (RB 10) |
 | **P2 (đã code + bật 15/11 — v5)** | Digest 2 tầng + router dự báo + chuyển lexical sang Postgres FTS | Code xong (`digest.ts` + router dự báo + `lexicalFts` + cột fts/GIN); router dự báo đã kiểm chứng với digest tổng hợp (hit mode đầu ngay); digest LLM thật chờ hạn mức GLM nguội — chạy `bun scripts/domain-digest-run.ts` hoặc pha CONSOLIDATE (giờ chạy tay); tiêu chí "≤ 5 call/đêm ổn định 7 ngày" đếm từ khi cron bật lại |
-| **RG-1+RG-2 (đã triển khai + bật 24/11 — xem 10.4)** | RG-1 PPR trong kgpath + gate từng node; RG-2 HyDE có điều kiện trong CRAG-lite (từ 2 bài RAGS-01/02) | RG-1: 0 LLM, eval trùng BFS trên kho sao-hình-stub (không giảm — đạt); RG-2: A/B offline nhóm mô tả +7.7pp (tiêu chí ≥ +2pp) — vượt; rollback flag riêng `RETRIEVAL_KG`/`RETRIEVAL_HYDE` |
+| **RG-1+RG-2 (đã triển khai + bật 24/11 — xem 10.4/10.5)** | RG-1 PPR trong kgpath + gate từng node; RG-2 HyDE có điều kiện trong CRAG-lite (từ 2 bài RAGS-01/02) | RG-1: 0 LLM, PPR ≡ BFS trên kho sao-hình-stub ở CẢ HAI nền (local-hash lẫn NIM sau khôi phục key — không giảm, đạt); RG-2: A/B +7.7pp trên nền local-hash yếu → **−1.2pp trên nền NIM thật** (10.5 — lợi ích hôm trước phần lớn là của nền embed yếu) — chờ số shadow pipeline thật rồi TB chốt, flag `RETRIEVAL_HYDE` rollback 1 biến |
 | P3 | Spike ColPali fulltext eupmc | Báo cáo đánh giá: chi phí lưu trữ/benchmark — quyết định mới sau spike |
 
 P3 chỉ là **spike nghiên cứu** (thử nghiệm thời hạn), không cam kết triển khai.
@@ -411,6 +411,69 @@ re-embed toàn kho một lần nữa (quy tắc GRAPHRAG-UPGRADE mục 3, đúng
 (`hydeAbstracts` + tích hợp CRAG + lessons), `src/lib/config.ts` (flag `retrievalKg`, `hydeOn`),
 `scripts/golden-hyde-eval.ts` (đo A/B offline), `docs/golden/hyde-docs.json` + `hyde-ab-2026-11-24.md`.
 RG-3 giữ nguyên P3 (không triển khai — hồ sơ RAGS-UPGRADES mục 4).
+
+### 10.5 Nhật ký khôi phục NIM sau khi TB cấp lại key (24/11 — buổi chiều)
+
+**Cấu hình key bền 4 lớp** (gốc rễ sự cố 23/11: key không nằm ở BẤT KỲ lớp nào trong 4):
+1. `.env` + `.env.local` (mirror chống daemon ghi đè `.env`)
+2. `.env-guard-backup` — nguồn khôi phục chuẩn của guard
+3. `scripts/ts-env-restore.sh` `ENV_KEYS` — hạt giống sống sót recycle (đây chính là chỗ sót
+   key lần trước: script re-seed không mang NIM_API_KEY nên backup bị xoá là mất key vĩnh viễn)
+4. Guard tự chữa mỗi 15s: hàm mới `protectNimKey()` trong `src/lib/env-guard.ts` (+ parity
+   `scripts/env-guard.sh`) — env sống mất key + backup có → khôi phục NGAY, không chờ boot
+   reseed; live đổi giá trị → gieo backup. Muốn xoá/đổi key CHỦ ĐÍCH: sửa đồng thời 3 file trên.
+   Kèm: `src/lib/embed.ts` in cảnh báo đúng 1 lần khi `provider=nim` mà thiếu key — vá chỗ
+   sink im lặng xuống local-hash khiến sự cố 23/11 âm thầm tới 1 ngày sau mới phát hiện.
+
+**Re-embed toàn kho về MỘT thế hệ NIM 2048** (quy tắc GRAPHRAG-UPGRADE mục 3, bài học F4):
+- Vá lỗi khi đang chạy (kịp trước khi tạo thế hệ lỗi): `reembed-nim.ts` dựng text theo format
+  BB 21.1 cũ (`title — venue năm`) ≠ ingest hiện tại RB 4.3 (`[domain · venue · năm] title`) →
+  re-embed theo script cũ sẽ tạo 2 thế hệ FORMAT trong cùng index (node ingest từ 15/11 đều
+  mang prefix). Đã sửa script khớp kì tự ingest rồi chạy lại từ đầu: **1.770/1.781 node ok**;
+  11 node bị NIM content filter 422 chặn oan (đúng hiện tượng 15/11 — 9 node); node lỗi để
+  `embed=NULL` → mọi đường đọc (dense/PPR gate) bỏ qua, an toàn.
+- Phát hiện lỗ hổng thứ 2 (ai cũng bỏ sót): 289 vector cộng đồng Leiden + 5 domain digest vẫn
+  là thế hệ local-hash (chấm 17/11 — cosine 1.0000 với local-hash tái tạo) → router `dự báo`
+  sẽ sai thế hệ NGAY khi query chuyển NIM. Viết `scripts/reembed-nim-aux.ts`: 286/289 cộng
+  đồng + 5/5 digest re-embed NIM; 3 cộng đồng bị 422 → xoá vector stale (globalTopCommunities
+  đã bỏ qua embed null — hành vi xác định thay vì sai thế hệ âm thầm).
+- `pgvector-upgrade.ts` chạy lại: cột vec halfvec(2048) backfill 1.770 node + HNSW + fts/GIN
+  nguyên vẹn (fts không phụ thuộc embed).
+
+**Đo lại trên kho NIM (cùng ngày, cùng qrels rubric-3muc-v1 · 50 câu đã chấm):**
+- RG-1: PPR ≡ BFS tuyệt đối lần nữa (rel@6 v2 51.0%, nhân quả 52.4% — giống hệt nhau trong
+  `baseline-2026-11-24-nim-{ppr,bfs}.md`) → đồ thị sao-hình quanh node stub (91% không có cạnh
+  ra) chưa cho PPR phát huy; tiêu chí "không giảm" giữ nguyên; cơ chế sẵn sàng khi độ phủ
+  nguồn thật tăng.
+- v1 tụt 69.3% (15/11) → 56.0% KHÔNG phải retrieval suy sụp: qrels đóng băng tại snapshot
+  1.086 nguồn trong khi kho đã 1.766 nguồn — 26% top-6 của v1 là nguồn mới CHƯA TỪNG ĐƯỢC
+  CHẤM (đã đếm trong RetrievalEval 2 run hôm nay) → tính 0 oan. Kiểm soát staleness (rel@6
+  chỉ trong vũ trụ nguồn đã chấm): **v1 56.0% / v2 61.0% (+5pp cho v2)** — đúng hình 15/11
+  (v2 nuôi pool lớn + grade-2 88% vs 86%).
+- HyDE A/B trên kho NIM (`hyde-ab-2026-11-24-nim.md`, cache hyde-docs.json — 0 call GLM):
+  50.6% → 49.4% (−1.2pp, 4↑/5↓; grade-2 92.9→85.7) — ngược với +7.7pp hôm trước trên kho
+  local-hash yếu: lợi ích HyDE hôm qua phần lớn là sản phẩm phụ của nền embed yếu. Cơ chế
+  pipeline là CÓ ĐIỀU KIỆN (chỉ sinh khi grader THIẾU — câu đã đủ nguồn không tốn call, không
+  thêm danh sách) nên A/B toàn corpus là thước bi quan. **Quyết định để TB**: giữ
+  `RETRIEVAL_HYDE=1` (mặc định) + theo dõi lessons `hyde` trong `collect_v2_diag` các lượt
+  pipeline thật; nếu không thấy giá trị → `RETRIEVAL_HYDE=0` (flag sẵn sàng, rollback 1 biến).
+- Việc kế tiếp để có baseline chính thức sạch: bù qrels 30 câu + re-grade các nguồn mới xuất
+  hiện trong top-6 (khi hạn mức GLM nguội) rồi chạy lại `golden-set-eval.ts` — đến lúc đó
+  69.x% và 56% mới so trực tiếp được.
+
+**Kiểm chứng sau triển khai:** dev server restart — NIM_API_KEY vào process env mọi worker
+(xác minh qua `/proc/*/environ`); smoke retrieval câu nhân quả khớp chủ đề (kgpath hit, top-6
+đúng đề tài); Agent Browser golden path: dashboard → hàng chờ → Cổng 2 (2 bài: RAGS-04 8.73 +
+Rescorla-Wagner) → dialog toàn bài → song ngữ → editor VI prefill khớp tuyệt đối contentVi
+22.108 ký tự (tính năng 9bc4750 nguyên vẹn sau nâng cấp guard/embed); footer sticky mobile
+(bottom = viewport); lint sạch. Ghi chú đo: 3 file baseline/hyde cũ của kho local-hash giữ
+tên đuôi `-localhash` để đối chiếu, không ghi đè.
+
+**File đổi:** `.env` + `.env.local` + `.env-guard-backup` (không vào git — .env* bị ignore),
+`scripts/ts-env-restore.sh`, `scripts/env-guard.sh`, `src/lib/env-guard.ts`, `src/lib/embed.ts`,
+`scripts/reembed-nim.ts` (vá format), `scripts/reembed-nim-aux.ts` (mới),
+`docs/golden/baseline-2026-11-24-nim-{ppr,bfs}.md`, `docs/golden/hyde-ab-2026-11-24-nim.md`,
+`docs/golden/hyde-ab-2026-11-24-localhash.md` (đổi tên từ bản hôm trước).
 
 ## 11. Danh sách KHÔNG xây (và lý do — dùng cho series)
 

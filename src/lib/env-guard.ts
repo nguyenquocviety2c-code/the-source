@@ -176,6 +176,30 @@ function protectDatabase(): void {
   log("DATABASE_URL sai protocol và KHÔNG tìm thấy nguồn khôi phục hợp lệ")
 }
 
+// 3b. FIX 24/11 — bảo vệ NIM_API_KEY (provider embed "nim"): mất key sau daemon
+// revert → embedTexts() im lặng sink về local-hash → query sai THẾ HỆ vector với
+// kho NIM (sự cố 23/11: dense golden sụp 69.3% → 1.3%, tốn 1 ngày mổ xẻ).
+// Live có → gieo backup chuẩn; live mất + backup có → khôi phục ngay trong chu kỳ
+// 15s (không chờ boot reseed). Muốn XOÁ/ĐỔI key chủ đích: sửa cùng lúc .env,
+// .env.local và .env-guard-backup (giống quy ước xoá token consent).
+function protectNimKey(): void {
+  const live = readVars(FILES.env).NIM_API_KEY || readVars(FILES.envLocal).NIM_API_KEY || ""
+  if (live) {
+    const backup = readVars(FILES.backup).NIM_API_KEY || ""
+    if (live !== backup) {
+      setVar(FILES.backup, "NIM_API_KEY", live)
+      log("Đồng bộ NIM_API_KEY mới vào backup chuẩn (đã đổi)")
+    }
+    return
+  }
+  const backup = readVars(FILES.backup).NIM_API_KEY || ""
+  if (backup) {
+    setVar(FILES.env, "NIM_API_KEY", backup)
+    setVar(FILES.envLocal, "NIM_API_KEY", backup)
+    log("NIM_API_KEY mất khỏi env sống → khôi phục từ backup chuẩn")
+  }
+}
+
 // 4. Client cũ do daemon revert → khôi phục toàn bộ env chuẩn từ backup
 function fixOldClient(): void {
   if (!existsSync(FILES.backup)) return
@@ -256,6 +280,7 @@ function cycle(): void {
     syncVars()
     protectConsent()
     protectDatabase()
+    protectNimKey()
     fixOldClient()
   } catch {
     // guard không bao giờ được phép làm hỏng request đang chạy

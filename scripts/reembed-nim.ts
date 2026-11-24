@@ -60,9 +60,13 @@ async function main() {
   let fail = 0
   for (const n of targets) {
     const s = srcMap.get((n.props as Record<string, unknown>).sourceId as string)!
-    const year = s.pubDate ? ` ${s.pubDate.getUTCFullYear()}` : ""
-    // đúng chuẩn embedText() của ingest (BB 21.1): title — venue năm \n abstract[:1500]
-    const text = `${s.title}${s.venue ? ` — ${s.venue}${year}` : year}\n${(s.abstract || "").slice(0, 1500)}`
+    // FIX 24/11 — phải TRÙNG KÌ TỪ TỐNG ingest (RB 4.3): [domain · venue · năm] title \n
+    // abstract[:1500]. Bản cũ của script này dùng format BB 21.1 (không prefix domain)
+    // → re-embed sẽ tạo 2 thế hệ format trong cùng index (bài học F4 — node ingest sau
+    // 15/11 đều mang prefix). Giữ 2 chỗ đồng bộ khi sửa: pipeline/ingest.ts embedText().
+    const year = s.pubDate ? s.pubDate.getUTCFullYear() : ""
+    const parts = [s.domain, s.venue, year].filter(Boolean).join(" · ")
+    const text = `[${parts}] ${s.title}\n${(s.abstract || "").slice(0, 1500)}`
     try {
       const v = await nimOne(text)
       await db.graphNode.update({ where: { id: n.id }, data: { embed: JSON.stringify(v) } })
