@@ -12,6 +12,7 @@
 // Ngân sách: KHÔNG trừ ngân sách charter — đúng tinh thần phiếu dịch (BB C2
 // 17/11): reviewer chạy đúng ~1+N call/bản dịch, idempotent theo viReviewedAt,
 // không có rủi ro vòng lặp.
+import { Prisma } from "@prisma/client"
 import { db } from "../db"
 import { llmJson, logAgentRun } from "./llm"
 import { fixViTranslation } from "./writer"
@@ -200,7 +201,7 @@ export async function reviewViTranslation(articleId: string): Promise<ViReviewRe
     where: { id: article.id },
     data: {
       ...(report.changed ? { contentVi: newVi, titleVi } : {}),
-      viReview: report as unknown as Record<string, unknown>,
+      viReview: report as unknown as Prisma.InputJsonValue,
       viReviewedAt: new Date(),
     },
   })

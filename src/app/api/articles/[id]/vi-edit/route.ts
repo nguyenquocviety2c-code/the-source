@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server"
+import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 
@@ -43,7 +44,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         titleVi: title,
         contentViAt: now,
         // Báo cáo soát cũ hết hiệu lực — văn bản đã đổi tay TB; bản mới là bản CHÍNH
-        viReview: null,
+        // (DbNull: sentinel chuẩn Prisma khi xoá cột Json — null trần lỗi type InputJsonValue)
+        viReview: Prisma.DbNull,
         viReviewedAt: null,
         // Cờ "TB đã tự biên tập" (không đụng schema — settings là JSON free-form,
         // effectiveWriterSettings chỉ đọc lengthMin/lengthMax/questions/angles/notes
