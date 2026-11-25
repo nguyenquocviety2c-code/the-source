@@ -76,16 +76,22 @@ async function finishArticleChain(
   opts: { articleId: string; prefix: string; wordCount: number; lengthOverride?: LengthOverride | null; viLeak?: boolean },
 ): Promise<Record<string, unknown>> {
   const { articleId, prefix } = opts
-  // 3b) cưỡng chế khung độ dài BB 26.1 (hoặc khung TB tự chỉnh — BB 27) + bài EN phải thuần EN (TB 13/11).
-  // Lệch nhẹ → reviewer trừ c7; lệch nặng → revision viết lại; tiếng Việt lẫn → revision viết lại.
+  // 3b) cưỡng chế khung độ dài (BB 26.1 / khung TB tự chỉnh — BB 27) + bài EN phải thuần EN (TB 13/11).
+  // CHÍNH SÁCH ĐỘ DÀI TB 25/11 (BB 34.2 — vụ bài Rescorla-Wagner cụt giữa câu):
+  //  - MIN là SÀN CỨNG: thiếu min quá 10% → revision viết lại (không bao giờ chấp nhận thiếu).
+  //  - MAX chỉ là MỐC MỀM: bài vượt max để đủ nội dung là CHẤP NHẬN (writer đã được
+  //    chỉ thị "hoàn chỉnh > trần max"); chỉ chặn loạn sinh > 2× max.
+  // Lệch nhẹ quanh max → reviewer tự chấm c7/c8, không gác cơ khí nữa.
   const draftLength = checkLength(opts.wordCount, project.productType, opts.lengthOverride ?? null)
   const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
-  const tooLong = draftLength.verdict === "long" && draftLength.ratio > 1 + LENGTH_TOLERANCE * 2
+  const tooLong = draftLength.verdict === "long" && draftLength.ratio > 2
   if (tooShort || tooLong || opts.viLeak) {
     const reasons = [
-      tooShort || tooLong
-        ? `độ dài lệch khung ${draftLength.tier} (${draftLength.wordCount} từ, khung ${draftLength.min}–${draftLength.max})`
-        : null,
+      tooShort
+        ? `độ dài thiếu sàn cứng khung ${draftLength.tier} (${draftLength.wordCount} từ < ${Math.round(draftLength.min * (1 - LENGTH_TOLERANCE))})`
+        : tooLong
+          ? `độ dài loạn sinh (${draftLength.wordCount} từ > 2× max ${draftLength.max} của khung ${draftLength.tier})`
+          : null,
       opts.viLeak ? "phát hiện ký tự tiếng Việt lẫn trong bản EN (bài đăng phải thuần EN)" : null,
     ]
       .filter(Boolean)
