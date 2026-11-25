@@ -9,8 +9,11 @@
 //   · BEST-EFFORT: ảnh KHÔNG BAO GIỜ chặn pipeline — lỗi bất kỳ → bài vẫn lên Cổng 2
 //   · Tính trần LLM charter như mọi call mô hình khác (plan + QA; render charge 1/ảnh)
 //   · Idempotent: bài đã chứa /images/articles/<slug>/ → bỏ qua (an toàn khi step retry)
-//   · TOÀN VẸN NGHIÊP VỤ: KHÔNG sinh biểu đồ/số liệu giả — chỉ minh hoạ editorial trừu tượng
+//   · TOÀN VẸN NGHIÊP VỤ: KHÔNG sinh biểu đồ/số liệu giả — chỉ minh hoạ editorial CỤ THỂ gắn nội dung
 //   · 17/11/2026 (chỉ thị TB): KHÔNG chèn caption "Illustration: AI-generated…" dưới ảnh nữa
+//   · 25/11/2026 (chỉ thị TB — 2 lỗi): (a) ảnh còn trừu tượng, ít minh hoạ nội dung → concept CỤ THỂ
+//     neo vào trích đoạn mở đầu mỗi section (đưa thẳng vào prompt PLAN); (b) một số ảnh có CHỮ TRUNG
+//     (model ảnh mặc định gen CJK khi vẽ chữ) → cấm song ngữ EN+Hán ở prompt RENDER + QA VLM
 import fs from "fs/promises"
 import path from "path"
 import { db } from "../db"
@@ -26,10 +29,14 @@ export type IllustrateResult = {
 
 const IMG_DIR = path.join(process.cwd(), "public", "images", "articles")
 const STYLE_SUFFIX =
-  ". Editorial abstract minimal illustration for a machine learning and social science research publication. " +
-  "Strictly no text, no letters, no numbers, no labels, no charts, no graphs, no data visualizations. " +
+  ". Editorial illustration for a machine learning and social science research publication: " +
+  "depict the CONCRETE scene described above with specific recognizable subjects — NOT abstract shapes, NOT generic network or flow metaphors. " +
+  "If any text or labels appear in the image, they must be short, clear ENGLISH words only — " +
+  "absolutely NO Chinese characters, NO Japanese kana, NO Korean hangul, no garbled pseudo-text. " +
+  "No fabricated charts, graphs, axes or numeric data figures. " +
   "Muted academic palette of deep teal, ink navy and warm cream, clean geometric composition, " +
-  "soft depth of field, subtle paper grain, premium magazine quality."
+  "soft depth of field, subtle paper grain, premium magazine quality. " +
+  "画面若出现文字，必须是简短清晰的英文；绝对禁止中文汉字、日文假名、韩文谚文。"
 const COVER_SIZE = "1472x736" // 2:1 — hero/cover; API đòi mỗi chiều bội số 32, ≤ 2^22px
 const SECTION_SIZE = "1344x768" // 7:4 — minh hoạ section (bội số 32 hợp lệ)
 
@@ -49,6 +56,26 @@ function headingsOf(contentMd: string): { text: string; line: number }[] {
     .map(({ m, i }) => ({ text: m![1], line: i }))
 }
 
+// Trích đoạn ~420 ký tự đầu mỗi section (bỏ dòng ảnh) — neo concept vào NỘI DUNG THẬT (25/11)
+function sectionExcerpts(contentMd: string): { heading: string; excerpt: string }[] {
+  const lines = contentMd.split("\n")
+  return headingsOf(contentMd).map(({ text, line }) => {
+    let body = ""
+    for (let i = line + 1; i < lines.length; i++) {
+      if (/^##\s+/.test(lines[i])) break
+      body += lines[i] + "\n"
+    }
+    const excerpt = body
+      .split("\n")
+      .filter((l) => l.trim() && !IMAGE_LINE_RE.test(l.trim()))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 420)
+    return { heading: text, excerpt }
+  })
+}
+
 // ── Bước 1: PLAN — LLM chọn concept + alt (style do code ép, LLM không tự ý vẽ kiểu khác) ──
 type PlannedImage = { slot: "cover" | "section"; targetHeading?: string; conceptPrompt: string; alt: string }
 
@@ -56,10 +83,10 @@ async function planImages(input: {
   projectId: string | null
   title: string
   summary: string
-  headings: string[]
-  sections: number
+  sections: { heading: string; excerpt: string }[]
+  sectionCount: number
 }): Promise<PlannedImage[]> {
-  const quota = `Cần ${input.sections + 1} ảnh: 1 cover (slot "cover")${input.sections > 0 ? ` + ${input.sections} minh hoạ section (slot "section", kèm "targetHeading" CHÍNH XÁC trùng 1 heading trong danh sách)` : ""}.`
+  const quota = `Cần ${input.sectionCount + 1} ảnh: 1 cover (slot "cover")${input.sectionCount > 0 ? ` + ${input.sectionCount} minh hoạ section (slot "section", kèm "targetHeading" CHÍNH XÁC trùng 1 heading trong danh sách)` : ""}.`
   const out = await llmJson<{ images: PlannedImage[] }>({
     projectId: input.projectId,
     jsonMode: true,
@@ -67,15 +94,19 @@ async function planImages(input: {
       {
         role: "assistant",
         content:
-          "Bạn là ILLUSTRATOR của The Source (nghiên cứu ML × Xã hội). Chọn concept minh hoạ editorial TRỪU TƯỢNG cho bài nghiên cứu. " +
-          "KHÔNG mô tả biểu đồ, số liệu, chữ, logo hay người thật — chỉ ẩn dụ hình ảnh khái niệm (network, lưới dữ liệu, thang cân bằng, luồng, mảnh ghép…). " +
+          "Bạn là ILLUSTRATOR của The Source (nghiên cứu ML × Xã hội). Chọn concept minh hoạ CỤ THỂ, gắn TRỰC TIẾP với nội dung bài viết — người đọc nhìn ảnh là nhận ra đúng chủ đề. " +
+          "conceptPrompt (TIẾNG ANH, 1–2 câu) phải mô tả bối cảnh/đối tượng THẬT mà chính section đó viết tới: con người, động vật, thí nghiệm, công cụ, tình huống xã hội, cơ chế cụ thể " +
+          "(VD: 'a dog hearing a ringing bell beside an empty food bowl', 'a hiring manager comparing CVs ranked by an algorithm', 'researchers following arrows through a maze of survey data'). " +
+          "CẤM: concept mờ nhạt chung chung ('network of nodes', 'abstract flowing lines', 'data streams', 'glowing connections'), biểu đồ/số liệu giả, người thật có tên, logo thương hiệu. " +
+          "Ảnh cover phản ánh chủ đề tổng theo tiêu đề; ảnh section phản ánh đúng section tương ứng (dựa vào đoạn mở đầu). Mỗi ảnh một chủ đề khác biệt rõ ràng. " +
+          "Nếu ảnh có chữ thì chỉ là chữ ANH NGẮN — không tiếng Trung/Nhật/Hàn. " +
           `Trả JSON {"images":[{"slot":"cover","conceptPrompt":"<mô tả concept 1–2 câu TIẾNG ANH>","alt":"<alt text tiếng Anh 10–20 từ>"}` +
-          (input.sections > 0 ? `,{"slot":"section","targetHeading":"<heading gốc>","conceptPrompt":"…","alt":"…"}` : "") +
+          (input.sectionCount > 0 ? `,{"slot":"section","targetHeading":"<heading gốc>","conceptPrompt":"…","alt":"…"}` : "") +
           "]}.",
       },
       {
         role: "user",
-        content: `Tiêu đề: ${input.title}\nTóm tắt: ${input.summary}\nDanh sách heading (##):\n${input.headings.map((h) => `- ${h}`).join("\n")}\n\n${quota}`,
+        content: `Tiêu đề: ${input.title}\nTóm tắt: ${input.summary}\nCác section (heading + đoạn mở đầu):\n${input.sections.map((s) => `- ## ${s.heading}${s.excerpt ? `\n  ${s.excerpt}` : ""}`).join("\n")}\n\n${quota}`,
       },
     ],
   })
@@ -86,15 +117,15 @@ async function planImages(input: {
       typeof im.conceptPrompt === "string" &&
       im.conceptPrompt.trim().length > 10,
   )
-  return imgs.slice(0, input.sections + 1).map((im) => ({
+  return imgs.slice(0, input.sectionCount + 1).map((im) => ({
     slot: im.slot,
     targetHeading: typeof im.targetHeading === "string" ? im.targetHeading.trim() : undefined,
     conceptPrompt: im.conceptPrompt.replace(/\s+/g, " ").trim().slice(0, 500),
-    alt: (typeof im.alt === "string" ? im.alt : "Abstract editorial illustration for The Source").replace(/\s+/g, " ").trim().slice(0, 200),
+    alt: (typeof im.alt === "string" ? im.alt : "Editorial illustration for The Source").replace(/\s+/g, " ").trim().slice(0, 200),
   }))
 }
 
-// ── Bước 3: QA — VLM kiểm ảnh: text rác / biến dạng / đủ chuyên nghiệp ──
+// ── Bước 3: QA — VLM kiểm ảnh: chữ CJK (TQ/Nhật/Hàn) / text rác / biến dạng / biểu đồ giả (25/11) ──
 async function qaImage(zai: Awaited<ReturnType<typeof brain>>, fileBase64: string): Promise<{ ok: boolean; reason?: string }> {
   const res = await zai.chat.completions.createVision({
     messages: [
@@ -105,8 +136,10 @@ async function qaImage(zai: Awaited<ReturnType<typeof brain>>, fileBase64: strin
             type: "text",
             text:
               "You are QA-checking an AI-generated editorial illustration for a research publication. " +
-              "FAIL it if: (1) any visible garbled text, letters or numbers, (2) obviously broken/distorted geometry, " +
-              "(3) it looks like a fake chart or data figure (integrity risk). " +
+              "FAIL it if: (1) ANY Chinese characters, Japanese kana or Korean hangul appear anywhere in the image, " +
+              "(2) garbled or unreadable pseudo-text, (3) obviously broken/distorted geometry (melted faces, extra limbs), " +
+              "(4) it looks like a fake chart or data figure with fabricated numbers (integrity risk). " +
+              "Short readable ENGLISH labels are acceptable. " +
               'Answer ONLY JSON {"ok": true} or {"ok": false, "reason": "<short reason>"}',
           },
           { type: "image_url", image_url: { url: `data:image/png;base64,${fileBase64}` } },
@@ -137,7 +170,7 @@ async function renderAndQa(
     try {
       await chargeLlm(projectId) // render cũng là lệnh gọi mô hình — tính trần cho công bằng
       const prompt =
-        concept + STYLE_SUFFIX + (attempt > 1 ? " Absolutely no text or letterforms anywhere in the image, clean simple composition." : "")
+        concept + STYLE_SUFFIX + (attempt > 1 ? " Render a clean concrete scene matching the description. If any text appears it must be short readable English only — absolutely no Chinese characters. Simple uncluttered composition." : "")
       const res = await zai.images.generations.create({ prompt, size })
       const b64 = res.data?.[0]?.base64
       if (!b64) throw new Error("image API trả rỗng")
@@ -205,7 +238,7 @@ export async function illustrateArticle(articleId: string): Promise<IllustrateRe
     return { planned: 0, embedded: 0, dropped: 0, skipped: "tier không cần ảnh", notes }
   }
   const zai = await brain()
-  const headings = headingsOf(article.contentMd).map((h) => h.text)
+  const sections = sectionExcerpts(article.contentMd)
   // 1) PLAN
   let planned: PlannedImage[] = []
   try {
@@ -213,8 +246,8 @@ export async function illustrateArticle(articleId: string): Promise<IllustrateRe
       projectId: article.projectId,
       title: article.title,
       summary: article.summary ?? "",
-      headings,
-      sections: Math.min(quota.sections, headings.length > 0 ? quota.sections : 0),
+      sections,
+      sectionCount: sections.length > 0 ? quota.sections : 0,
     })
   } catch (e) {
     notes.push(`Plan lỗi: ${(e as Error).message.slice(0, 120)}`)
