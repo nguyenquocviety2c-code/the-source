@@ -49,6 +49,16 @@ export type LlmCall = {
   maxTokens?: number
 }
 
+// Phát hiện lỗi VĨNH VIỄN — HẾT QUOTA/hạn mức GLM (chỉ thị TB 25/11: "trừ trường
+// hợp hết quota thì không tính"). KHÁC với 429 "Too many requests" (rate-limit tạm
+// thời — chờ 1–2 phút gọi lại được): quota cạn thì chờ bao nhiêu cũng không hết —
+// retry backoff chỉ làm job dịch treo lâu rồi chết oan. Match cả message tiếng Anh
+// lẫn tiếng Trung mà API trả khi cạn hạn mức. Dùng chung: llm() (ném ngay, không
+// retry) + vi-reviewer (không nuốt vào issues — để job chết rõ ràng, TB thấy lý do).
+export function isPermanentLlmError(msg: string): boolean {
+  return /quota|欠费|arrears|insufficient|balance|billing|额度|配额|usage.?limit|exhausted/i.test(msg)
+}
+
 export async function llm(call: LlmCall): Promise<string> {
   await chargeLlm(call.projectId ?? null)
   const zai = await brain()
@@ -74,6 +84,12 @@ export async function llm(call: LlmCall): Promise<string> {
       return content
     } catch (e) {
       const msg = (e as Error).message || ""
+      // FIX 25/11 (TB: "trừ trường hợp hết quota thì không tính"): lỗi HẾT QUOTA/
+      // hạn mức là vĩnh viễn — ném NGAY không retry (quota message thường kèm mã
+      // 429 nhưng phải thắng check transient bên dưới — xét TRƯỚC).
+      if (isPermanentLlmError(msg)) {
+        throw new Error(`Hết hạn mức/quota GLM — dừng ngay, không thử lại: ${msg}`)
+      }
       // FIX 17/11/2026: "GLM trả lời rỗng" cũng là lỗi tạm thời (mô hình nghẽn/thở
       // nhanh) — trước đây ném ngay chết cả luồng dịch giữa chừng (vụ 500 ở giây 48).
       const transient =

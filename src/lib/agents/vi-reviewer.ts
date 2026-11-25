@@ -14,7 +14,7 @@
 // không có rủi ro vòng lặp.
 import { Prisma } from "@prisma/client"
 import { db } from "../db"
-import { llmJson, logAgentRun } from "./llm"
+import { isPermanentLlmError, llmJson, logAgentRun } from "./llm"
 import { fixViTranslation } from "./writer"
 
 export type ViReviewFix = { find: string; replace: string; reason: string; note: string }
@@ -141,6 +141,10 @@ export async function reviewViTranslation(articleId: string): Promise<ViReviewRe
       }
     }
   } catch (e) {
+    // FIX 25/11: lỗi HẾT QUOTA là vĩnh viễn — KHÔNG nuốt vào issues (nuốt thì job
+    // vẫn "xong" oan với cả đống cảnh báo mà TB không để ý). Ném lên để job chết
+    // rõ ràng, tầng API trả lỗi cho TB thấy lý do ("hết quota thì không tính").
+    if (isPermanentLlmError((e as Error).message)) throw e
     report.issues.push(`Soát tiêu đề lỗi: ${(e as Error).message}`)
   }
 
@@ -186,6 +190,8 @@ export async function reviewViTranslation(articleId: string): Promise<ViReviewRe
         }
       }
     } catch (e) {
+      // FIX 25/11: lỗi HẾT QUOTA — ném lên, không nuốt (xem chú thích catch tiêu đề)
+      if (isPermanentLlmError((e as Error).message)) throw e
       report.issues.push(`Mục ${i + 1} soát lỗi: ${(e as Error).message}`)
     }
     outSecs.push(vi)

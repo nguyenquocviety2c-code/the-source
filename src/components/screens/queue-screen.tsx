@@ -227,8 +227,14 @@ export function QueueScreen() {
     viInFlight.current.add(articleId)
     setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading" } }))
     try {
-      // tối đa 48 vòng × 5s = 240s (dịch 60–90s + soát 60–120s; kèm retry 429 có thể lâu hơn)
-      for (let round = 0; round < 48; round++) {
+      // KHÔNG GIỚI HẠN THỜI GIAN (chỉ thị TB 25/11 — vụ bài dài "Retrieval Units"
+      // 64k ký tự: dịch + soát chạy hết ~16 phút phía server, vượt mốc 240s cũ →
+      // TB thấy lỗi "chưa xong sau 240 giây" dù job vẫn chạy tới khi xong trọn vẹn).
+      // Vòng poll đi theo job tới khi XONG hoặc LỖI: job chết giữa chừng (server
+      // restart) → POST /translate tự mở lại job → vòng poll tự lành; server chết
+      // hẳn → fetch ném lỗi mạng → vòng thoát. LỖI QUOTA là vĩnh viễn — server trả
+      // status "error" kèm thông điệp → vòng dừng NGAY (llm.ts không retry quota).
+      for (;;) {
         const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
         if (res.contentMd && res.title) {
           setViEntries((prev) => ({
@@ -250,7 +256,6 @@ export function QueueScreen() {
         if (res.status === "error" && res.error) throw new Error(res.error)
         await new Promise((r) => setTimeout(r, 5000))
       }
-      throw new Error("Bản dịch chưa xong sau 240 giây — bấm Thử lại để tiếp tục (tiến trình phía server vẫn chạy)")
     } catch (e) {
       setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
     } finally {
@@ -265,7 +270,10 @@ export function QueueScreen() {
     viInFlight.current.add(articleId)
     setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading", phase: "reviewing" } }))
     try {
-      for (let round = 0; round < 48; round++) {
+      // KHÔNG GIỚI HẠN THỜI GIAN — cùng lý do loadVi (bài dài soát từng cặp mục
+      // EN↔VI có thể quá 240s; kèm retry 429 còn lâu hơn). Vòng poll đi theo job
+      // tới khi soát XONG/LỖI; lỗi quota là vĩnh viễn → server trả error → dừng ngay.
+      for (;;) {
         const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/vi-review`, {})
         if (res.status === "error" && res.error) throw new Error(res.error)
         if (res.status === "done") break
