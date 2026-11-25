@@ -70,7 +70,9 @@ async function phaseScout(runner: StepRunner): Promise<PhaseSummary> {
 // ── CHUỖI SAU-DRAFT CHUNG (BB 27 tách ra cho cả 2 luồng: bài mới + viết lại revision) ──
 // 3b) khung độ dài + thuần EN → 4) fact_check → 5) review → 6) gate2_package.
 // Trả về note để caller push vào summary; throw khi lỗi hệ thống.
-async function finishArticleChain(
+// Export (25/11): script cứu bài (run-chain-*.mts) tái dùng đúng chuỗi này với
+// cùng prefix step-key của lượt draft gốc.
+export async function finishArticleChain(
   runner: StepRunner,
   project: { id: string; code: string; productType: string },
   opts: { articleId: string; prefix: string; wordCount: number; lengthOverride?: LengthOverride | null; viLeak?: boolean },
@@ -79,19 +81,18 @@ async function finishArticleChain(
   // 3b) cưỡng chế khung độ dài (BB 26.1 / khung TB tự chỉnh — BB 27) + bài EN phải thuần EN (TB 13/11).
   // CHÍNH SÁCH ĐỘ DÀI TB 25/11 (BB 34.2 — vụ bài Rescorla-Wagner cụt giữa câu):
   //  - MIN là SÀN CỨNG: thiếu min quá 10% → revision viết lại (không bao giờ chấp nhận thiếu).
-  //  - MAX chỉ là MỐC MỀM: bài vượt max để đủ nội dung là CHẤP NHẬN (writer đã được
-  //    chỉ thị "hoàn chỉnh > trần max"); chỉ chặn loạn sinh > 2× max.
-  // Lệch nhẹ quanh max → reviewer tự chấm c7/c8, không gác cơ khí nữa.
+  //  - MAX chỉ là MỐC MỀM: bài vượt max để đủ nội dung là CHẤP NHẬN — không gác cơ khí,
+  //    reviewer tự chấm c7/c8 và TB phán quyết cuối tại Cổng 2.
   const draftLength = checkLength(opts.wordCount, project.productType, opts.lengthOverride ?? null)
   const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
-  const tooLong = draftLength.verdict === "long" && draftLength.ratio > 2
-  if (tooShort || tooLong || opts.viLeak) {
+  // MAX là MỐC MỀM TUYỆT ĐỐI (chỉ thị TB 25/11 — vụ RAGS-11 draft 7.769 từ trọn vẹn
+  // bị guard 2× gác oan): vượt max KHÔNG còn gác cơ khí — reviewer chấm c7/c8, TB
+  // phán quyết cuối tại Cổng 2. Chỉ sàn MIN mới là cứng.
+  if (tooShort || opts.viLeak) {
     const reasons = [
       tooShort
         ? `độ dài thiếu sàn cứng khung ${draftLength.tier} (${draftLength.wordCount} từ < ${Math.round(draftLength.min * (1 - LENGTH_TOLERANCE))})`
-        : tooLong
-          ? `độ dài loạn sinh (${draftLength.wordCount} từ > 2× max ${draftLength.max} của khung ${draftLength.tier})`
-          : null,
+        : null,
       opts.viLeak ? "phát hiện ký tự tiếng Việt lẫn trong bản EN (bài đăng phải thuần EN)" : null,
     ]
       .filter(Boolean)
@@ -167,7 +168,11 @@ async function finishArticleChain(
     })
     return { packaged: true, avg: rev.avg, illustration: illus }
   })
-  return (packaged.result as Record<string, unknown>) ?? { articleId }
+  const packagedResult = (packaged.result as Record<string, unknown>) ?? { articleId }
+  if (draftLength.verdict === "long") {
+    packagedResult.lengthNote = `bài ${draftLength.wordCount} từ vượt mốc max ${draftLength.max} (khung ${draftLength.tier}) — mốc mềm TB 25/11: cho qua, reviewer chấm c7/c8`
+  }
+  return packagedResult
 }
 
 async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promise<PhaseSummary> {
