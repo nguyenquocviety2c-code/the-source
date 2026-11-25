@@ -36,7 +36,7 @@ import { effectiveWriterSettings, sectionAngles } from "../article-settings"
 import { embedOne, serializeEmbed } from "../embed"
 import { pubYear } from "../utils"
 import { lexicalRetrieveSources } from "../lexical"
-import { countWords } from "./writer"
+import { countWords, articleLooksTruncated, completeTruncatedArticle, WRITER_MAX_TOKENS } from "./writer"
 import { stripWrapperFence } from "../article-sanitize"
 import { uuidv4 } from "../ids"
 import type { EnrichAuditDTO, EnrichEditDTO, EnrichReportDTO } from "../types"
@@ -668,7 +668,7 @@ async function rewriteArticle(
         "1. GIỮ những gì tốt: cấu trúc section hợp lý, lập luận đúng, trích dẫn [n] CŨ với ĐÚNG số hiệu ban đầu. DANH MỤCH NGUỒN chỉ chứa nguồn ĐƯỢC PHÉP dùng — nếu nhận xét kiểm định LIỆT KÊ nguồn bị LOẠI thì KHÔNG BAO GIỜ trích lại số hiệu đó, và References không chứa nguồn đã loại.\n" +
         "2. SỬA theo nhận xét kiểm định: đào sâu phân tích cơ chế (không liệt kê suông), tăng sức hút (hook thật, câu văn sống, không sáo rỗng/slop), bổ sung ĐẦY ĐỦ nội dung thiếu đã liệt kê.\n" +
         "3. NGUỒN: chỉ dùng nguồn trong danh sách (cũ + mới). Mọi claim mới phải gắn số [n] của nguồn tương ứng — nguồn mới ĐÃ ĐÁNH SỐ sẵn, KHÔNG tự bịa nguồn hay số hiệu.\n" +
-        `4. KHUNG SỐ TỰ: ${tierGuideText(article.tier || "quick", eff.lengthOverride)} — tính bằng từ tiếng Anh của thân bài.\n` +
+        `4. KHUNG SỐ TỰ: ${tierGuideText(article.tier || "quick", eff.lengthOverride)} — tính bằng từ tiếng Anh của thân bài. ĐỘ HOÀN CHỈNH ƯU TIÊN TRÊN KHUNG (chỉ thị TB 25/11): nếu nội dung đầy đủ cần vượt khung max thì ĐƯỢC PHÉP VƯỢT — KHÔNG cắt bớt phần cuối cho vừa khung, KHÔNG kết thúc giữa câu, KHÔNG ngắn hơn mức tối thiểu; bài chỉ xong khi đủ phần kết + '## References' + '## Research Appendix'.\n` +
         "5. ẢNH: GIỮ NGUYÊN chính xác từng dòng ảnh ![alt](/images/articles/...) nếu bài có — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
         "6. NGÔN NGỮ: 100% TIẾNG ANH — mọi heading, disclaimer, phụ lục đều tiếng Anh.\n" +
         "7. Cuối bài GIỮ ĐỦ: '## References' (cập nhật cả nguồn mới) và '## Research Appendix' (5–10 chú giải nguồn + danh mục dataset/metric). KHÔNG viết mục 'AI disclosure' (đã bỏ theo chỉ thị TB 17/11/2026) — nếu bài cũ có thì XOÁ khỏi bản viết lại. KHÔNG đưa câu hỏi mở vào bài — module Ý tưởng tự tổng hợp. Nếu bài cũ có mục câu hỏi mở thì XOÁ khỏi bản viết lại.\n" +
@@ -685,7 +685,7 @@ async function rewriteArticle(
     },
   ]
 
-  let raw = await llm({ projectId: project.id, messages: rewriteMessages })
+  let raw = await llm({ projectId: project.id, maxTokens: WRITER_MAX_TOKENS, messages: rewriteMessages })
   let parsed = extractArticleAndClaims(raw)
   let claimsSalvaged = false
   if (parsed.claims.length === 0) {
@@ -693,6 +693,7 @@ async function rewriteArticle(
     // báo buộc lại đúng 1 LẦN DUY NHẤT trước khi từ bỏ (bài cũ vẫn an toàn)
     raw = await llm({
       projectId: project.id,
+      maxTokens: WRITER_MAX_TOKENS,
       messages: [
         ...rewriteMessages,
         {
@@ -704,6 +705,40 @@ async function rewriteArticle(
       ],
     })
     parsed = extractArticleAndClaims(raw)
+  }
+
+  // BB 34.2 (25/11 — bài Rescorla-Wagner cụt giữa câu ở Cổng 2): viết lại cả bài
+  // 1 call cũng đụng trần output token — bài đứt giữa câu, mất phần kết +
+  // References/Research Appendix (chính là vụ này). Tiếp nối từ đúng chỗ đứt
+  // TRƯỚC khi cứu vọt claims: khối JSON ở cuối output bị cắt cụt cùng bài →
+  // salvage marker phía dưới quét TOÀN BÀI ĐÃ HOÀN CHỈNH cho ánh xạ đầy đủ.
+  if (articleLooksTruncated(parsed.contentMd)) {
+    const done = await completeTruncatedArticle({
+      projectId: project.id,
+      contentMd: parsed.contentMd,
+      writerSystem: rewriteMessages[0].content,
+      buildBrief: (md) =>
+        `Hoàn tất phần còn thiếu của bài theo cùng chỉ dẫn lượt viết lại gốc ở trên (giữ nguồn đúng số hiệu, đào sâu theo nhận xét kiểm định).` +
+        (!/^##\s+References\b/m.test(md) ? " Bài hiện CHƯA có '## References' — phải có (liệt kê nguồn trong DANH SÁCH NGUỒN theo đúng số hiệu)." : "") +
+        (!/^##\s+Research\s+Appendix\b/m.test(md) ? " Bài hiện CHƯA có '## Research Appendix' — phải có (5–10 chú giải nguồn + danh mục dataset/metric)." : "") +
+        `\n\n=== DANH SÁCH NGUỒN (chỉ trích các số hiệu này) ===\n${lines.join("\n")}`,
+      validCitationNos: [...sourceMap.keys()],
+    })
+    const mdFull = done.contentMd
+    // JSON claims lượt gốc có thể parse được một phần (auto-close) — gộp nốt số
+    // hiệu CHƯA có mặt từ marker trong bài hoàn chỉnh (đủ ánh xạ ArticleSource).
+    const have = new Set(parsed.claims.map((c) => c.citationNo))
+    for (const m of mdFull.matchAll(/\[([0-9]{1,3})\]/g)) {
+      const n = Number(m[1])
+      if (sourceMap.has(n) && !have.has(n)) {
+        const before = mdFull.slice(Math.max(0, (m.index ?? 0) - 400), m.index ?? 0)
+        const sentence = (before.split(/(?<=[.!?])\s+/).pop() ?? "").trim()
+        parsed.claims.push({ citationNo: n, claimText: `${sentence} [${n}]`.trim().slice(0, 500) })
+        have.add(n)
+        claimsSalvaged = true
+      }
+    }
+    parsed = { ...parsed, contentMd: mdFull }
   }
   // BB 33 — CỨU VỢT (bỏ hẳn lỗi "không xuất JSON claims" hay tái phát): bài viết
   // thường ĐẦY ĐỦ, chỉ khối claims JSON bị quên/hỏng — trước đây bỏ cả lượt khiến

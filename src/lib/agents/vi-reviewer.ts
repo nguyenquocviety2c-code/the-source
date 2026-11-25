@@ -64,14 +64,20 @@ const REVIEWER_SYSTEM =
   "cấm bịa từ không tồn tại; nếu không chắc từ thay thế chuẩn ra sao thì đừng vá.\n" +
   "Mỗi lỗi = đúng 1 bản vá: \"find\" là chuỗi CON SAI copy NGUYÊN VĂN từ bản Việt (đủ dài để chỉ xuất hiện ở chỗ đó), " +
   "\"replace\" là chuỗi sau khi sửa (chỉ khác chỗ sai, giữ nguyên phần còn lại). Không đưa lỗi trùng lặp.\n" +
+  // FIX 25/11 (phát hiện khi soát lại bài Rescorla-Wagner): GLM nhét nháy kép THÔ vào
+  // find/note (vd 'là "thực nghiệm", không phải…') — nháy đứng trước dấu phẩy bị lớp
+  // vá parseJsonLoose hiểu nhầm là nháy ĐÓNG → hỏng cả khối JSON, mất sạch bản vá của mục.
+  // Cấm ngay ở nguồn: trích từ/cụm bằng NHÁY ĐƠN '…' thay vì nháy kép.
+  "QUY TẮC JSON (BẮT BUỘC): KHÔNG dùng dấu nháy kép THÔ bên trong giá trị chuỗi — khi cần trích 1 từ/cụm trong find/replace/note, dùng NHÁY ĐƠN '…' (vd \"note\":\"thuật ngữ chuẩn là 'thực nghiệm', không phải 'thực nghiệm chuẩn đoán'\"). " +
   'Trả JSON NÉN 1 DÒNG: {"fixes":[{"find":"...","replace":"...","reason":"typo|term|grammar|meaning","note":"giải thích ngắn tiếng Việt"}],"issues":["cảnh báo không vá được"]}. ' +
-  'Không có lỗi: {"fixes":[],"issues":[]}.'
+  'Không có lỗi: {"fixes":[],"issues":[]}. '
 
 const TITLE_REVIEWER_SYSTEM =
   "Bạn là TRANSLATION-REVIEWER của The Source — soát TIÊU ĐỀ bản dịch tiếng Việt (VIẾT HOA TOÀN BỘ theo quy ước) của bài nghiên cứu, đối chiếu tiêu đề tiếng Anh chuẩn. " +
   "Chỉ sửa lỗi DỨNG THẮN: chính tả/đánh máy (vd \"TÌ KIẾM\" → \"TÌM KIẾM\"), thuật ngữ sai chuẩn, nghĩa méo so với bản tiếng Anh. " +
   "Giữ nguyên quy ước viết hoa toàn bộ và các từ tiếng Anh chuẩn (LLM, RAG, EMBEDDING…). KHÔNG viết lại theo ý thích. " +
   'Trả JSON NÉN 1 DÒNG: {"fixes":[{"find":"chuỗi con sai copy nguyên văn","replace":"chuỗi đã sửa","reason":"typo|term|meaning","note":"giải thích ngắn"}]}. ' +
+  "QUY TẮC JSON: KHÔNG dùng nháy kép THÔ trong giá trị chuỗi — trích từ/cụm bằng nháy đơn '…'. " +
   'Không có lỗi: {"fixes":[]}.'
 
 // Tách thân bài thành các mục theo ranh giới ## (heading mang theo mục)

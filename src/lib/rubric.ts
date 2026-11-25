@@ -19,7 +19,7 @@ export const DEFAULT_RUBRIC: RubricCriterion[] = [
   { key: "c4", title: "Cấu trúc, mạch lạc", weight: 1, desc: "Cấu trúc rõ, mạch lạc" },
   { key: "c5", title: "Đúng chuẩn nền tảng đích", weight: 1, desc: "Đúng chuẩn định dạng nền tảng đích" },
   { key: "c6", title: "Không trùng bài cũ", weight: 1, desc: "Không trùng lặp bài cũ (so embedding)" },
-  { key: "c7", title: "Disclosure AI + độ dài", weight: 1, desc: "Disclosure AI + độ dài hợp lý khung quick 1.600–2.200 / deep 2.400–3.200 từ" },
+  { key: "c7", title: "Disclosure AI + độ dài", weight: 1, desc: "Độ dài theo khung quick 1.600–2.200 / deep 2.400–3.200 từ — chính sách TB 25/11: NGẮN HƠN MỨC TỐI THIỂU là trừ nặng/không chấp nhận; VƯỢT KHUNG MAX KHÔNG trừ chỉ vì vượt (TB chấp nhận dài hơn để bài hoàn chỉnh — chỉ trừ khi phình rỗng: đoạn đệm, lặp, liệt kê vô nghĩa). Bài phải kết thúc trọn vẹn, không đứt giữa câu" },
   { key: "c8", title: "Văn phong & sức hút", weight: 1, desc: "Giọng nhà nghiên cứu giải thích; mở bài nêu được vấn đề thật; câu văn sống, không sáo rỗng, không slop; giữ chân người đọc thông minh" },
 ]
 

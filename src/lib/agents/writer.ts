@@ -36,6 +36,164 @@ export function countWords(md: string): number {
     .filter(Boolean).length
 }
 
+// ── BB 34.2 (25/11 — bài Rescorla-Wagner cụt giữa câu ở Cổng 2) ────────────────
+// Writer viết CẢ BÀI 1 call (~24k ký tự ≈ ~6k token output) đụng trần output
+// token mặc định của SDK → bài đứt MỘT CÂU giữa section 5/8, mất luôn phần kết +
+// '## References' + '## Research Appendix' mà step machine vẫn ghi done (guard
+// wordCount >= 150 không bắt được: bài "đủ dài" nhưng CHƯA XONG). Cùng bản chất
+// lỗi BB 34.1 đã chữa cho Translator bằng dịch chunk; với Writer không chia nhỏ
+// lúc viết (mất mạch toàn bài) mà: (a) trần output cao 16k token, (b) phát hiện
+// cụt CƠ KHÍ, (c) TIẾP TỤC TỪ ĐÚNG CHỖ ĐỨT cho đến khi bài trọn vẹn.
+// Chỉ thị TB 25/11: "ưu tiên hoàn thành đầy đủ của bài viết hơn giới hạn cao
+// nhất — chấp nhận dài hơn max, KHÔNG chấp nhận ngắn hơn min; KHÔNG được cắt cụt
+// phần cuối cho vừa khung". → prompt Writer + reviewer c7 đều mang chính sách này.
+
+// Trần output cho mọi lượt viết/viết lại cả bài (đã đo: SDK chấp nhận, nhỏ hơn
+// trần model; 16k token ≈ ~11k từ tiếng Anh — dư dả cho tier deep ~3,2k từ).
+export const WRITER_MAX_TOKENS = 16384
+
+// Bài dở giữa câu? Dòng cuối không kết bằng dấu chấm/hỏi/ch-than ngoặc — trừ
+// heading/separator/dòng bảng (đoạn tốt vẫn có thể kết bằng ':' trong list).
+export function endsMidSentence(md: string): boolean {
+  const lines = md.trimEnd().split("\n")
+  const last = (lines[lines.length - 1] || "").trim()
+  if (!last) return true
+  if (/^#{1,6}\s/.test(last) || /^[-*>`|]/.test(last)) return false
+  return !/[.!?"')\]”]$/.test(last.replace(/\*+$/, ""))
+}
+
+// Bài viết xong phải có đủ 2 mục chốt '## References' + '## Research Appendix'
+// (charter Writer) — thiếu 1 trong 2 hoặc dở giữa câu = bị cắt cụt.
+export function articleLooksTruncated(md: string): boolean {
+  return !/^##\s+References\b/m.test(md) || !/^##\s+Research\s+Appendix\b/m.test(md) || endsMidSentence(md)
+}
+
+// Ghép phần tiếp nối vào text cũ: khử trùng mối nối (GLM hay lặp lại đoạn cuối
+// của text cũ ở đầu output) + quy tắc khoảng trắng theo kiểu tiếp nối.
+export function joinContinuation(cur: string, cont: string): string {
+  let c = cont.trim()
+  const maxCheck = Math.min(600, cur.length, c.length)
+  for (let k = maxCheck; k >= 40; k--) {
+    if (cur.endsWith(c.slice(0, k))) {
+      c = c.slice(k).trim()
+      break
+    }
+  }
+  if (!c) return cur
+  if (c.startsWith("#")) return cur.replace(/\s+$/, "") + "\n\n" + c
+  return cur.replace(/\s+$/, "") + " " + c
+}
+
+// Cứu vặt claim CƠ KHÍ từ marker [n] trong thân bài (khi khối ===CLAIMS=== bị
+// cắt cụt cùng bài) — tách khỏi parseDraftResponse để TIẾP NỐI cũng dùng được.
+export function salvageClaimsFromMarkers(
+  md: string,
+  validMax: number,
+): { citationNo: number; claimText: string; roleInArg: string }[] {
+  const out: { citationNo: number; claimText: string; roleInArg: string }[] = []
+  const seen = new Set<number>()
+  const MARK_RE = /\[(\d{1,2})\]/g
+  let m: RegExpExecArray | null
+  while ((m = MARK_RE.exec(md)) !== null) {
+    const n = Number(m[1])
+    if (n < 1 || n > validMax || seen.has(n)) continue
+    seen.add(n)
+    const sentStart = Math.max(0, md.lastIndexOf(".", m.index) + 1)
+    const rel = md.slice(m.index).search(/[.!?](\s|$)/)
+    const sentEnd = rel === -1 ? m.index + 220 : m.index + rel + 1
+    const sentence = md.slice(sentStart, sentEnd).replace(/\s+/g, " ").trim()
+    out.push({
+      citationNo: n,
+      claimText: (sentence || `Claim trích nguồn [${n}]`).slice(0, 500),
+      roleInArg: "",
+    })
+  }
+  return out
+}
+
+// Quy tắc RIÊNG chế độ tiếp nối (đi kèm system prompt gốc của lượt viết).
+const CONTINUATION_RULES =
+  "CONTINUATION MODE — the article above was cut off mid-stream by a technical output-token limit. Your ONLY job now: continue it exactly from where it stopped and bring it to a complete finish.\n" +
+  "1. Output ONLY the continuation — NEVER repeat, restate or rewrite existing text; start mid-sentence exactly where the provided text stops.\n" +
+  "2. Citation IDs: use ONLY the numbers in the provided source list — never invent new sources or IDs.\n" +
+  "3. 100% ENGLISH. NO 'AI disclosure' section. NO open-questions section at the end.\n" +
+  "4. COMPLETENESS BEATS LENGTH CAPS (editor-in-chief directive): the article may run past the nominal length frame — never truncate or compress the ending to fit; never end mid-sentence. Undershooting the minimum is NOT acceptable.\n" +
+  "5. The article is finished ONLY when '## References' and '## Research Appendix' are both complete."
+
+// Rò tiếng Việt THẬT gần như luôn chứa 1 trong ăâđêôơư (không có trong Anh/TBN) —
+// hard-reject. VI_RE 1 ký tự (standards.ts) bắt cả tên riêng "Pellón" → chỉ cảnh báo.
+const VI_HARD_RE = /[ăĂâÂđĐêÊôÔơƠưƯ]/
+
+// Tiếp tục bài bị cắt: mỗi round 1 call (trần 16k), QA cứng (tiếng Việt lẫn /
+// trích dẫn ngoài danh mục / mở bằng lời dẫn — thử lại kèm phản hồi lỗi, tối đa 2
+// lượt/round), ghép mối nối, lặp tối đa 4 round cho đến khi bài trọn vẹn.
+export async function completeTruncatedArticle(input: {
+  projectId: string
+  contentMd: string
+  writerSystem: string // system prompt của lượt viết gốc (giữ vai + quy tắc)
+  buildBrief: (md: string) => string // chỉ dẫn phần còn thiếu (dàn ý + danh nguồn)
+  validCitationNos: number[] // số hiệu trích dẫn hợp lệ
+}): Promise<{ contentMd: string; rounds: number }> {
+  const valid = new Set(input.validCitationNos)
+  let md = input.contentMd
+  let rounds = 0
+  for (let round = 1; round <= 4; round++) {
+    if (!articleLooksTruncated(md)) break
+    rounds++
+    const tail = md.slice(-9000)
+    const lastWords = md.trim().slice(-90)
+    const endsCut = endsMidSentence(md)
+    const userMsg =
+      `=== ARTICLE WRITTEN SO FAR (final portion) ===\n${tail}\n\n` +
+      `=== CURRENT STOP POINT — the text is cut ${endsCut ? "MID-SENTENCE" : "here"} at: "...${lastWords}" ===\n\n` +
+      (endsCut
+        ? `TASK: begin your reply with the exact words that COMPLETE this interrupted sentence ("...${lastWords} ______"), then continue seamlessly.\n`
+        : "TASK: continue the article from the next paragraph.\n") +
+      `${input.buildBrief(md)}\n\n` +
+      `Continue now. Output the continuation ONLY — no preamble, no code fence, no repetition of existing text.`
+    let cont = ""
+    let why = ""
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const corrective =
+        attempt > 1 && why ? `\n\n=== PREVIOUS ATTEMPT REJECTED: ${why}. Fix exactly that and try again. ===` : ""
+      const raw = await llm({
+        projectId: input.projectId,
+        maxTokens: WRITER_MAX_TOKENS,
+        messages: [
+          { role: "assistant", content: `${input.writerSystem}\n\n${CONTINUATION_RULES}` },
+          { role: "user", content: userMsg + corrective },
+        ],
+      })
+      const cand = stripWrapperFence(raw).contentMd
+      const badCites = [...cand.matchAll(/\[(\d{1,2})\]/g)]
+        .map((m) => Number(m[1]))
+        .filter((n) => !valid.has(n))
+      why = ""
+      if (VI_HARD_RE.test(cand)) why = "contains Vietnamese characters — must be 100% English"
+      else if (badCites.length > 0) why = `cites invalid source numbers ${[...new Set(badCites)].join(",")} — only the listed numbers exist`
+      else if (endsCut && /^[#>]/.test(cand)) why = "started with a heading instead of completing the interrupted sentence"
+      else if (/^Here (is|'s)|^I'll|^I will|^Certainly|^Sure,|^Okay,/i.test(cand.slice(0, 12)))
+        why = "opened with meta/preamble text instead of continuing the article"
+      if (!why) {
+        cont = cand
+        break
+      }
+    }
+    if (!cont) throw new Error(`Tiếp nối bài cụt bị QA chặn 2 lượt (${why}) — step fail để chạy lại`)
+    md = joinContinuation(md, cont)
+    await logAgentRun({
+      agentRole: "writer",
+      action: "complete_truncated",
+      projectId: input.projectId,
+      resultSummary: `Bài bị cắt cụt giữa chừng → tiếp nối round ${round}: +${cont.length} ký tự, tổng ${md.length} ký tự, hoàn chỉnh=${!articleLooksTruncated(md)}`,
+    })
+  }
+  if (articleLooksTruncated(md)) {
+    throw new Error(`Sau 4 round tiếp nối bài vẫn chưa trọn vẹn (thiếu References/Appendix hoặc dở giữa câu)`)
+  }
+  return { contentMd: md, rounds }
+}
+
 export async function draftArticle(project: {
   id: string
   code: string
@@ -75,6 +233,10 @@ export async function draftArticle(project: {
         "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
         "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
         `Khung độ dài ${tierGuide}. ` +
+        // Chỉ thị TB 25/11 (BB 34.2 — vụ bài Rescorla-Wagner cụt giữa câu): hoàn
+        // chỉnh bài > trần max — CHÍNH SÁCH: dưới min không chấp nhận; vượt max để
+        // đủ nội dung được chấp nhận; không bao giờ cắt phần cuối cho vừa khung.
+        "ĐỘ HOÀN CHỈNH ƯU TIÊN TRÊN MỌI KHUNG: nếu nội dung đầy đủ cần vượt khung max thì ĐƯỢC PHÉP VƯỢT — tuyệt đối KHÔNG cắt bớt phần cuối cho vừa khung, KHÔNG kết thúc giữa câu, KHÔNG ngắn hơn mức tối thiểu. Bài chỉ hoàn thành khi đủ phần kết + '## References' + '## Research Appendix'. " +
         "CẤU TRÚC PHÂN TÍCH CHIỀU SÂU (bắt buộc thể hiện rõ trong bài): mở bài nêu VẤN ĐỀ và tại sao quan trọng (hook thật, không giật tít); mỗi section phải đi sâu vào 1 ĐIỂM NHẤN — vấn đề được giải quyết là gì, cơ chế vì sao hoạt động/không hoạt động, bằng chứng số liệu [n]; so sánh nhiều góc nhìn, nêu điểm bất đồng trong văn liệu; kết bài nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG thực tế + giới hạn còn tồn tại. " +
         "VĂN PHONG: giọng nhà nghiên cứu giải thích cho độc giả thông minh; câu văn sống, đa dạng cấu trúc; KHÔNG sáo rỗng, KHÔNG slop, KHÔNG liệt kê khô khan — phân tích là chính, liệt kê chỉ để minh họa. " +
         "Cuối bài bắt buộc: mục '## References' liệt kê [n] + DOI (KHÔNG viết mục AI disclosure — đã bỏ theo quyết định của Tổng biên tập 17/11/2026). " +
@@ -119,23 +281,7 @@ export async function draftArticle(project: {
     // Khôi phục CƠ KHÍ từ chính marker trong bài khi claims JSON hỏng/cắt cụt —
     // mỗi [n] hợp lệ sinh 1 link, claimText = câu chứa marker (xác định, miễn phí).
     if (out.length === 0) {
-      const seen = new Set<number>()
-      const MARK_RE = /\[(\d{1,2})\]/g
-      let m: RegExpExecArray | null
-      while ((m = MARK_RE.exec(md)) !== null) {
-        const n = Number(m[1])
-        if (n < 1 || n > sources.length || seen.has(n)) continue
-        seen.add(n)
-        const sentStart = Math.max(0, md.lastIndexOf(".", m.index) + 1)
-        const rel = md.slice(m.index).search(/[.!?](\s|$)/)
-        const sentEnd = rel === -1 ? m.index + 220 : m.index + rel + 1
-        const sentence = md.slice(sentStart, sentEnd).replace(/\s+/g, " ").trim()
-        out.push({
-          citationNo: n,
-          claimText: (sentence || `Claim trích nguồn [${n}]`).slice(0, 500),
-          roleInArg: "",
-        })
-      }
+      out = salvageClaimsFromMarkers(md, sources.length)
     }
     return { contentMd: md, claims: out }
   }
@@ -158,7 +304,7 @@ export async function draftArticle(project: {
             },
           ]
         : []
-    const raw = await llm({ projectId: project.id, messages: [...messages, ...retryNote] })
+    const raw = await llm({ projectId: project.id, maxTokens: WRITER_MAX_TOKENS, messages: [...messages, ...retryNote] })
     const parsed = parseDraftResponse(raw)
     contentMd = parsed.contentMd
     claims = parsed.claims
@@ -175,6 +321,43 @@ export async function draftArticle(project: {
   }
   if (wordCount < 150) {
     throw new Error(`GLM trả bài cụt cả 3 lượt (${wordCount} từ ở lượt cuối — thiếu thân bài) → step fail để lượt research sau sinh lại`)
+  }
+
+  // BB 34.2 (25/11 — bài Rescorla-Wagner): bài ĐỦ DÀI nhưng ĐỨT GIỮA CÂU, mất
+  // References/Research Appendix vì 1 call viết cả bài đụng trần output token —
+  // tiếp nối từ đúng chỗ đứt cho đến khi bài trọn vẹn (mỗi round 1 call 16k token).
+  if (articleLooksTruncated(contentMd)) {
+    const buildBrief = (md: string) => {
+      const missing = outline.sections.filter((s) => !md.includes(s.heading))
+      const sectionBlock =
+        missing.length > 0
+          ? `REMAINING OUTLINE SECTIONS (must appear, in this order, unless already present):\n${missing
+              .map((s) => `## ${s.heading}\n${s.points.map((p) => `- ${p}`).join("\n")}`)
+              .join("\n\n")}`
+          : "All planned sections are present."
+      return (
+        `${sectionBlock}\n\n=== SOURCE LIST (cite ONLY these numbers) ===\n${sourceList}\n\n` +
+        "After all sections: write '## References' listing every cited source [n] with full citation (authors, year, title, venue, DOI), then '## Research Appendix' (5–10 annotated sources of the list, 2–3 sentences each, plus a short catalog of datasets/metrics/paradigms). Finish the Appendix cleanly — that is the true end of the article."
+      )
+    }
+    const done = await completeTruncatedArticle({
+      projectId: project.id,
+      contentMd,
+      writerSystem: messages[0].content,
+      buildBrief,
+      validCitationNos: sources.map((_, i) => i + 1),
+    })
+    contentMd = done.contentMd
+    // Claims: khối JSON gốc thường bị cắt cụt cùng bài → gộp số hiệu chưa có mặt
+    // từ marker trong bài hoàn chỉnh (đủ ánh xạ ArticleSource cho fact-check).
+    const have = new Set(claims.map((c) => c.citationNo))
+    for (const s of salvageClaimsFromMarkers(contentMd, sources.length)) {
+      if (!have.has(s.citationNo)) {
+        claims.push(s)
+        have.add(s.citationNo)
+      }
+    }
+    wordCount = countWords(contentMd)
   }
 
   const titleMatch = contentMd.match(/^#\s+(.+)$/m)

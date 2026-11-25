@@ -49,8 +49,8 @@ export type LlmCall = {
   maxTokens?: number
 }
 
-export async function llm({ messages, projectId, jsonMode }: LlmCall): Promise<string> {
-  await chargeLlm(projectId ?? null)
+export async function llm(call: LlmCall): Promise<string> {
+  await chargeLlm(call.projectId ?? null)
   const zai = await brain()
   // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff 5s/15s/30s/60s/90s,
   // tối đa 5 lần thử (cửa sổ nghẽn quan sát được ~1–2 phút). Chuyển dịch chunk
@@ -61,8 +61,12 @@ export async function llm({ messages, projectId, jsonMode }: LlmCall): Promise<s
   let lastErr: unknown = null
   for (let attempt = 0; attempt <= BACKOFFS.length; attempt++) {
     try {
+      // BB 34.2 (25/11 — vụ bài Rescorla-Wagner cụt giữa câu): mặc định SDK cắt
+      // output ở trần token thấp → lượt viết CẢ BÀI 1 call đứt giữa câu. Caller
+      // viết/ viết lại bài truyền maxTokens cao (16k) — các lượt khác giữ mặc định.
       const completion = await zai.chat.completions.create({
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        messages: call.messages.map((m) => ({ role: m.role, content: m.content })),
+        ...(call.maxTokens ? { max_tokens: call.maxTokens } : {}),
         thinking: { type: "disabled" },
       })
       const content = completion.choices[0]?.message?.content

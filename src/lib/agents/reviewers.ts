@@ -33,7 +33,7 @@ const ROLE_CHARTERS: Record<"R1" | "R2" | "R3", { name: string; duty: string }> 
   R3: {
     name: "Reviewer 3 — Giáo dung & nền tảng",
     duty:
-      "Bạn là R3, biên tập viên HIỆN ĐẠI: soi cấu trúc, mạch lạc, đúng chuẩn nền tảng Medium (tiêu đề con, đoạn ngắn, dễ theo). Soi VĂN PHONG & SỨC HÚT: mở bài có nêu được vấn đề thật, giữ chân người đọc không? Câu văn có sống, đa dạng, không sáo rỗng/slop không? Có disclosure AI, độ dài hợp lý khung quick 1.600–2.200 / deep 2.400–3.200 từ.",
+      "Bạn là R3, biên tập viên HIỆN ĐẠI: soi cấu trúc, mạch lạc, đúng chuẩn nền tảng Medium (tiêu đề con, đoạn ngắn, dễ theo). Soi VĂN PHONG & SỨC HÚT: mở bài có nêu được vấn đề thật, giữ chân người đọc không? Câu văn có sống, đa dạng, không sáo rỗng/slop không? Độ dài theo chính sách TB 25/11: KHÔNG chấp nhận ngắn hơn mức tối thiểu (quick 1.600 / deep 2.400 từ) — trừ c7 nặng; VƯỢT mức tối đa (2.200 / 3.200) KHÔNG trừ chỉ vì vượt — TB chấp nhận dài hơn để bài hoàn chỉnh, chỉ trừ khi phình rỗng (đoạn đệm/lặp/liệt kê vô nghĩa); bài kết thúc phải trọn vẹn, không đứt giữa câu.",
   },
 }
 
@@ -49,7 +49,12 @@ async function runOneReviewer(
   const viLeak = hasVietnamese(article.contentMd)
   const lengthNote =
     `Độ dài: ${article.wordCount} từ — khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")} từ ` +
-    `(chuẩn BB 26.1${article.lengthOverride ? " · TB tự chỉnh cho bài này" : ""}): ${lengthCheck.verdict === "ok" ? "ĐÚNG KHUNG" : lengthCheck.verdict === "short" ? "NGẮN HƠN KHUNG — trừ c7 tương ứng mức lệch" : "DÀI HƠN KHUNG — trừ c7 nếu phình rỗng"}.` +
+    `(chuẩn BB 26.1${article.lengthOverride ? " · TB tự chỉnh cho bài này" : ""}): ` +
+    (lengthCheck.verdict === "ok"
+      ? "ĐÚNG KHUNG"
+      : lengthCheck.verdict === "short"
+        ? "NGẮN HƠN MỨC TỐI THIỂU — chính sách TB 25/11 KHÔNG chấp nhận: trừ c7 nặng theo mức lệch"
+        : "DÀI HƠN KHUNG — chính sách TB 25/11: KHÔNG trừ c7 chỉ vì vượt max (TB chấp nhận dài hơn để bài hoàn chỉnh); CHỈ trừ c7 nếu phình rỗng (đoạn đệm, lặp, liệt kê vô nghĩa)") + `. Bài phải kết thúc trọn vẹn (đủ phần kết + References + Research Appendix, không đứt giữa câu) — kết cụt là khuyết tật nghiêm trọng, trừ nặng cả c7 và nêu rõ vào notes.` +
     (viLeak
       ? " CẢNH BÁO NGÔN NGỮ (cơ khí): phát hiện ký tự tiếng Việt lẫn trong bản EN — bài đăng nền tảng phải 100% tiếng Anh → trừ nặng c8, ghi rõ vào notes; nếu cả đoạn/heading tiếng Việt → fatal."
       : "")
