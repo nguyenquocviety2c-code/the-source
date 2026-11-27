@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
-<!-- THE SOURCE v7 - anh dai dien (firstImageUrl) + doan trich (snippet) cho the bai, an widget rac con lai tu theme Simple - 2026-11-13 -->
+<!-- THE SOURCE v8 - danh sach 10 bai/trang o moi tab, render tu feed JSON phia client - khac phuc phan trang loi cua Blogger voi bai duoc cap nhat theo cap (EN/VI cung phut) - 2026-11-28 -->
 <html b:version='2' class='v2' dir='ltr' lang='vi' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
 <head>
 <meta charset='UTF-8'/>
@@ -16,8 +16,9 @@
 <link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/>
 <b:skin><![CDATA[
 /* ==========================================================
-   THE SOURCE v6 - theme song ngu (EN/VI) + 4 tab chu de
+   THE SOURCE v8 - theme song ngu (EN/VI) + 4 tab chu de
    Footer da xoa. Widget dung 100% cau truc template chuan.
+   v8: danh sach bai render tu feed JSON - 10 bai/trang.
    ========================================================== */
 :root{
   --paper:#faf9f7;
@@ -133,6 +134,8 @@ a{color:var(--green-deep)}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:48rem;margin:30px auto 0;flex-wrap:wrap}
 .pager-link{display:inline-block;padding:10px 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
 .pager-link:hover{border-color:var(--green);color:var(--green-deep)}
+.pager-info{padding:10px 6px;color:var(--ink-faint);font-size:13.5px;font-weight:600;letter-spacing:.02em}
+.ts-loading{opacity:.4;transition:opacity .15s ease;pointer-events:none}
 
 /* ---------- Responsive & in an ---------- */
 @media (max-width:860px){
@@ -186,7 +189,7 @@ a{color:var(--green-deep)}
     <b:section class='main-section' id='main' showaddelement='no'>
       <b:widget id='Blog1' locked='true' title='Blog Posts' type='Blog' version='1'>
         <b:includable id='main' var='top'>
-          <div class='ts-alive' style='display:none'>TSW4</div>
+          <div class='ts-alive' style='display:none'>TSW5</div>
 
           <b:if cond='data:blog.pageType == &quot;item&quot;'>
             <!-- ===== Trang bai viet ===== -->
@@ -522,9 +525,10 @@ a{color:var(--green-deep)}
 
   /* ---------- Trang chu tu chuyen huong theo ngon ngu ua thich ---------- */
   function maybeRedirect() {
-    if (location.pathname !== '/' && location.pathname !== '/index.html') return;
-    if (/[?&](q|preview|zx)=/.test(location.search)) return;
+    if (location.pathname !== '/' && location.pathname !== '/index.html') return false;
+    if (/[?&](q|preview|zx)=/.test(location.search)) return false;
     location.replace(withMobile(labelUrl(pref())));
+    return true;
   }
 
   /* ---------- An h1 trung lap neu noi dung bai da co tieu de cap 1 ---------- */
@@ -553,12 +557,216 @@ a{color:var(--green-deep)}
     }
   }
 
+  /* ============================================================
+     DANH SACH BAI 10 BAI/TRANG (v8)
+     Phan trang server cua Blogger loi voi blog nay (bai cap nhat
+     theo cap EN/VI cung phut chi hien 2-4 bai/trang, lap/thieu
+     bai, bo qua max-results o trang dau) -> render the bai tu
+     feed JSON phia client theo published-date, on dinh.
+     ============================================================ */
+  var PER_PAGE = 10;
+
+  function getQueryParam(name) {
+    var parts = location.search.replace(/^\?/, '').split('&'), i, kv;
+    for (i = 0; i < parts.length; i++) {
+      kv = parts[i].split('=');
+      if (decodeURIComponent(kv[0].replace(/\+/g, ' ')) === name) {
+        return decodeURIComponent(kv.slice(1).join('=').replace(/\+/g, ' '));
+      }
+    }
+    return null;
+  }
+  function pageFromUrl() {
+    var p = parseInt(getQueryParam('p'), 10);
+    return p > 0 ? p : 1;
+  }
+  function pageUrl(n) {
+    var params = [];
+    if (n > 1) params.push('p=' + n);
+    var q = getQueryParam('q');
+    if (q) params.push('q=' + encodeURIComponent(q));
+    if (/[?&]m=1/.test(location.search)) params.push('m=1');
+    return location.pathname + (params.length ? '?' + params.join('&') : '');
+  }
+  function feedUrl(page) {
+    var labels = urlLabels();
+    var path = '/feeds/posts/summary';
+    if (labels.length) path += '/-/' + labels.map(encodeURIComponent).join('/');
+    var params = ['alt=json', 'max-results=' + PER_PAGE, 'start-index=' + ((page - 1) * PER_PAGE + 1)];
+    var q = getQueryParam('q');
+    if (q) params.push('q=' + encodeURIComponent(q));
+    return path + '?' + params.join('&');
+  }
+  function isListPage() {
+    if (document.querySelector('.post-full')) return false;
+    if (!document.querySelector('.post-list')) return false;
+    if (location.pathname.indexOf('/p/') === 0) return false;
+    if (/^\/\d{4}\/\d{2}\/?$/.test(location.pathname)) return false;
+    return true;
+  }
+  function fetchJson(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms);
+      fetch(url, { credentials: 'omit' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        if (!done) { done = true; clearTimeout(timer); resolve(j); }
+      }).catch(function (e) {
+        if (!done) { done = true; clearTimeout(timer); reject(e); }
+      });
+    });
+  }
+  function mkEl(tag, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    return e;
+  }
+  function postUrl(entry) {
+    var links = entry.link || [], i;
+    for (i = 0; i < links.length; i++) if (links[i].rel === 'alternate') return links[i].href;
+    return '#';
+  }
+  function upscaleThumb(u) {
+    return u.replace(/=s\d+(-c)?$/, '=s640');
+  }
+  function clipText(s, n) {
+    s = (s || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= n) return s;
+    var cut = s.slice(0, n), sp = cut.lastIndexOf(' ');
+    if (sp > n * 0.6) cut = cut.slice(0, sp);
+    return cut.replace(/[,;:.\u2013\u2014-]+$/, '') + '\u2026';
+  }
+  function buildCard(entry) {
+    var url = postUrl(entry);
+    var labels = (entry.category || []).map(function (c) { return c.term; });
+    var card = mkEl('article', 'post-card');
+    var hidden = mkEl('div', 'ts-labels');
+    hidden.style.display = 'none';
+    labels.forEach(function (t) { var s = mkEl('span', 'ts-l'); s.textContent = t; hidden.appendChild(s); });
+    card.appendChild(hidden);
+    var thumb = entry.media$thumbnail && entry.media$thumbnail.url;
+    if (thumb) {
+      var ta = mkEl('a', 'card-thumb'); ta.href = url;
+      var img = document.createElement('img');
+      img.src = upscaleThumb(thumb); img.alt = entry.title.$t; img.loading = 'lazy';
+      ta.appendChild(img); card.appendChild(ta);
+    }
+    var meta = mkEl('div', 'card-meta');
+    var dt = mkEl('span', 'post-date');
+    dt.setAttribute('title', entry.published.$t);
+    dt.setAttribute('data-iso', entry.published.$t);
+    dt.textContent = entry.published.$t.slice(0, 10);
+    meta.appendChild(dt);
+    var chips = mkEl('span', 'card-chips');
+    labels.forEach(function (t) {
+      var c = mkEl('a', 'cat-chip');
+      c.href = '/search/label/' + encodeURIComponent(t);
+      c.textContent = t;
+      chips.appendChild(c);
+    });
+    meta.appendChild(chips);
+    var badge = mkEl('span', 'lang-badge'); badge.textContent = 'EN';
+    meta.appendChild(badge);
+    card.appendChild(meta);
+    var h3 = mkEl('h3', 'card-title');
+    var a = document.createElement('a'); a.href = url; a.textContent = entry.title.$t;
+    h3.appendChild(a); card.appendChild(h3);
+    var sn = mkEl('p', 'card-snippet');
+    sn.textContent = clipText(cleanSnippetText((entry.summary && entry.summary.$t) || ''), 165);
+    card.appendChild(sn);
+    var rm = mkEl('a', 'read-more'); rm.href = url;
+    rm.setAttribute('data-en', 'Read article \u2192');
+    rm.setAttribute('data-vi', '\u0110\u1ecdc b\u00e0i vi\u1ebft \u2192');
+    rm.textContent = '\u0110\u1ecdc b\u00e0i vi\u1ebft \u2192';
+    card.appendChild(rm);
+    return card;
+  }
+  function renderCards(list, entries) {
+    list.textContent = '';
+    entries.forEach(function (e) { list.appendChild(buildCard(e)); });
+  }
+  function pagerLinkEl(n, viText, enText) {
+    var a = mkEl('a', 'pager-link');
+    a.href = pageUrl(n);
+    a.setAttribute('data-page', String(n));
+    a.setAttribute('data-en', enText);
+    a.setAttribute('data-vi', viText);
+    a.textContent = viText;
+    return a;
+  }
+  function renderPager(pager, page, pages) {
+    if (!pager) return;
+    if (pages <= 1) { pager.style.display = 'none'; pager.textContent = ''; return; }
+    pager.style.display = '';
+    pager.textContent = '';
+    if (page > 1) pager.appendChild(pagerLinkEl(page - 1, '\u2190 M\u1edbi h\u01a1n', '\u2190 Newer'));
+    var info = mkEl('span', 'pager-info');
+    info.setAttribute('data-en', 'Page ' + page + ' / ' + pages);
+    info.setAttribute('data-vi', 'Trang ' + page + ' / ' + pages);
+    info.textContent = 'Trang ' + page + ' / ' + pages;
+    pager.appendChild(info);
+    if (page < pages) pager.appendChild(pagerLinkEl(page + 1, 'C\u0169 h\u01a1n \u2192', 'Older \u2192'));
+  }
+  function setLoading(on) {
+    var list = document.querySelector('.post-list'), pager = document.querySelector('.pager');
+    if (list) { if (on) list.className += ' ts-loading'; else list.className = list.className.replace(/\s*ts-loading\b/g, ''); }
+    if (pager) { if (on) pager.className += ' ts-loading'; else pager.className = pager.className.replace(/\s*ts-loading\b/g, ''); }
+  }
+  function loadList() {
+    var list = document.querySelector('.post-list');
+    if (!list || !isListPage()) return;
+    var pager = document.querySelector('.pager');
+    var page = pageFromUrl();
+    setLoading(true);
+    fetchJson(feedUrl(page), 12000).then(function (data) {
+      var entries = (data && data.feed && data.feed.entry) || [];
+      var total = parseInt(((data && data.feed && data.feed.openSearch$totalResults && data.feed.openSearch$totalResults.$t) || '0'), 10) || 0;
+      var pages = Math.ceil(total / PER_PAGE) || 1;
+      if (page > pages) {
+        history.replaceState(pageUrl(pages), '', pageUrl(pages));
+        loadList();
+        return;
+      }
+      renderCards(list, entries);
+      renderPager(pager, page, pages);
+      setLoading(false);
+      updateChrome();
+    }).catch(function () {
+      /* loi feed: giu nguyen danh sach + phan trang mac dinh cua Blogger (fallback) */
+      setLoading(false);
+    });
+  }
+  function initList() {
+    loadList();
+    var pagerEl = document.querySelector('.pager');
+    if (pagerEl) pagerEl.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== pagerEl) {
+        if (t.getAttribute && t.getAttribute('data-page')) {
+          ev.preventDefault();
+          var n = parseInt(t.getAttribute('data-page'), 10);
+          if (n > 0) {
+            history.pushState(pageUrl(n), '', pageUrl(n));
+            loadList();
+            window.scrollTo(0, 0);
+          }
+          return;
+        }
+        t = t.parentNode;
+      }
+    });
+    window.addEventListener('popstate', function () { if (isListPage()) loadList(); });
+  }
+
   /* ---------- Khoi dong ---------- */
   function init() {
-    maybeRedirect();
+    var leaving = maybeRedirect();
     dedupeTitle();
     updateChrome();
     cleanSnippets();
+    if (!leaving) initList();
     var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
     if (bE) bE.addEventListener('click', function () { switchTo('en'); });
     if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
