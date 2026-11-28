@@ -1,4 +1,6 @@
 // GET /api/pipeline — jobs + steps (step machine giám sát) · POST — chạy pha ngay (cron hoặc tay)
+// 28/11 — AUTO-VI: pha research sau chỉnh sửa đã tự mở job dịch + soát VI cho bài
+// đạt ≥ 8 khi đóng gói lên Cổng 2 (xem gate2_package trong lib/pipeline/phases.ts).
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"

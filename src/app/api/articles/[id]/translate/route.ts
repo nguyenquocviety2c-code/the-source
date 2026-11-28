@@ -1,10 +1,8 @@
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
-import { translateArticle } from "@/lib/agents/writer"
-import { reviewViTranslation } from "@/lib/agents/vi-reviewer"
 import { sanitizeArticleMd } from "@/lib/article-sanitize"
-import { getViJob, setViJob, deleteViJob } from "@/lib/translate-job"
+import { getViJob, deleteViJob, startViTranslationJob } from "@/lib/translate-job"
 import type { ViReviewReport } from "@/lib/agents/vi-reviewer"
 
 export const dynamic = "force-dynamic"
@@ -87,44 +85,17 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
       return Response.json({ ok: false, cached: false, status: "error", error: cur.error }, { status: 500 })
     }
 
-    // BẮT ĐẦU job nền — response trả NGAY, dịch + soát chạy sau
-    setViJob(id, { running: true, phase: "translating", error: null, startedAt: Date.now() })
-    void (async () => {
-      try {
-        let art = await db.article.findUnique({ where: { id } })
-        if (!art) throw new Error("Bài không còn tồn tại")
-        if (!art.contentVi || !art.titleVi) {
-          const t = await translateArticle({
-            projectId: art.projectId ?? "",
-            title: art.title,
-            contentMd: art.contentMd!,
-            canonicalUrl: null, // preview duyệt — KHÔNG gắn canonical Medium vào bản preview
-          })
-          await db.article.update({
-            where: { id },
-            data: { contentVi: t.contentMd, titleVi: t.title, contentViAt: new Date() },
-          })
-        } else {
-          // bản dịch có sẵn nhưng chưa từng soát — nhảy thẳng tới bước soát
-          setViJob(id, { running: true, phase: "reviewing", error: null, startedAt: Date.now() })
-        }
-        // TRANSLATION-REVIEWER — soát bản dịch (tự update contentVi nếu có vá)
-        setViJob(id, { running: true, phase: "reviewing", error: null, startedAt: Date.now() })
-        await reviewViTranslation(id)
-        setViJob(id, { running: false, phase: "reviewing", error: null, startedAt: Date.now() })
-      } catch (e) {
-        // Nếu bản dịch ĐÃ CÓ (chỉ bước soát hỏng) → prefix "review:" để tầng
-        // API trả bản chưa soát thay vì chặn TB.
-        const art = await db.article.findUnique({ where: { id }, select: { contentVi: true, titleVi: true } })
-        const isReviewFailure = !!(art?.contentVi && art?.titleVi)
-        setViJob(id, {
-          running: false,
-          phase: "reviewing",
-          error: (isReviewFailure ? "review:" : "") + (e as Error).message,
-          startedAt: Date.now(),
-        })
-      }
-    })()
+    // BẮT ĐẦU job nền — response trả NGAY, dịch + soát chạy sau.
+    // 28/11 — tách logic job thành startViTranslationJob() dùng CHUNG với
+    // pipeline (AUTO-VI: bài đạt ≥ 8 lên Cổng 2 tự mở cùng job này) — mô
+    // hình job không đổi: 1 job/bài, idempotent qua getViJob.
+    const started = await startViTranslationJob(id)
+    if (started === "cached") {
+      // hiếm — hết hiệu lực giữa check đầu route và đây (điều kiện giống hệt
+      // nhánh cache phía trên; trả lại nhánh cache cho an toàn)
+      const clean = sanitizeArticleMd(article.contentVi!).contentMd
+      return Response.json({ ok: true, cached: true, status: "done", title: article.titleVi, contentMd: clean, review: null })
+    }
     return Response.json({ ok: true, cached: false, status: "started" })
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 })

@@ -62,12 +62,14 @@ export function isPermanentLlmError(msg: string): boolean {
 export async function llm(call: LlmCall): Promise<string> {
   await chargeLlm(call.projectId ?? null)
   const zai = await brain()
-  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff 5s/15s/30s/60s/90s,
-  // tối đa 5 lần thử (cửa sổ nghẽn quan sát được ~1–2 phút). Chuyển dịch chunk
-  // (BB 34.1) làm tăng nhịp gọi — cần chịu nghẽn thay vì chết cả luồng.
+  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff tăng dần,
+  // tối đa 7 lần thử. FIX 28/11: bão 429 hôm nay kéo dài >3 phút đã giết chết
+  // cả bước review (206s retry hết sạch) lẫn job dịch giữa chừng — nới cửa sổ
+  // chịu nghẽn từ ~200s lên ~500s: luồng dài (dịch từng cặp mục, review 3 người)
+  // chờ qua bão thay vì chết oan. Quota vĩnh viễn vẫn ném NGAY (check trước).
   // FIX 17/11: lượt chờ đầu rút xuống 5s (đo thực tế: sau ~5s là gọi được lại) —
   // tránh giữ worker 20s vì một cơn nghẽn chớp nhoáng.
-  const BACKOFFS = [5000, 15000, 30000, 60000, 90000]
+  const BACKOFFS = [5000, 15000, 30000, 60000, 90000, 120000, 180000]
   let lastErr: unknown = null
   for (let attempt = 0; attempt <= BACKOFFS.length; attempt++) {
     try {

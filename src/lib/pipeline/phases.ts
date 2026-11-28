@@ -18,6 +18,7 @@ import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
 import { checkLength, hasVietnamese, LENGTH_TOLERANCE, tierOf, type LengthOverride } from "../standards"
 import { effectiveWriterSettings } from "../article-settings"
+import { startViTranslationJob, getViJob } from "../translate-job"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
 import { computeDomainDigests } from "../digest"
@@ -166,7 +167,17 @@ export async function finishArticleChain(
     await db.gateDecision.create({
       data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}` },
     })
-    return { packaged: true, avg: rev.avg, illustration: illus }
+    // AUTO-VI (chỉ thị TB 28/11): bài EN hoàn thành với điểm ≥ 8 (đóng gói lên Cổng 2)
+    // → TỰ ĐỘNG mở job dịch + soát VI ngay, không đợi TB bấm Song ngữ. Job chạy nền
+    // theo đúng mô hình job của route translate (idempotent — có sẵn/đang chạy thì bỏ).
+    // Best-effort: lỗi mở job không bao giờ chặn bài lên cổng (TB bấm Song ngữ là chạy tay).
+    let autoVi: string = "?"
+    try {
+      autoVi = await startViTranslationJob(articleId)
+    } catch (e) {
+      autoVi = `lỗi: ${(e as Error).message.slice(0, 120)}`
+    }
+    return { packaged: true, avg: rev.avg, autoVi, illustration: illus }
   })
   const packagedResult = (packaged.result as Record<string, unknown>) ?? { articleId }
   if (draftLength.verdict === "long") {
@@ -201,6 +212,25 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
     const revisionArt = [...articles].reverse().find((a) => a.status === "revision")
     if (revisionArt) {
       const eff = effectiveWriterSettings(revisionArt.settings)
+      // TB 28/11 — “điểm không trên 8 → xác định thiếu sót + đánh giá lại”: nạp
+      // nhận xét điểm trừ của 3 reviewer lượt chấm gần nhất (vẫn còn trong DB
+      // trước khi editorial_review xoá khi chấm lại) vào ghi chú Writer — viết
+      // lại nhắm thẳng vào chỗ bị trừ thay vì viết lại “mù”.
+      const prevReviews = await db.review.findMany({
+        where: { articleId: revisionArt.id },
+        orderBy: { reviewer: "asc" },
+      })
+      const deficiencyNotes = prevReviews
+        .map((r) => `- ${r.reviewer} (${r.total}/10${r.verdict ? "" : " · FAIL"}): ${r.notes}`)
+        .join("\n")
+      const rewriteNotes = [
+        eff.notes || null,
+        deficiencyNotes
+          ? `[THIẾU SÓT REVIEWER LƯỢT CHẤM TRƯỚC — bài bị gác vì chưa đạt ≥ 8/10. Ưu tiên sửa các điểm sau, KHÔNG lặp lại]:\n${deficiencyNotes}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
       const dateKey = new Date().toISOString().slice(0, 10)
       const prefix = `research:${project.code}:rev:${revisionArt.id.slice(0, 8)}:${dateKey}`
       try {
@@ -233,13 +263,13 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
             lengthOverride: eff.lengthOverride,
             questions: eff.questions,
             angles: eff.angles,
-            notes: eff.notes,
+            notes: rewriteNotes,
           })
           const writerRunId = await logAgentRun({
             agentRole: "writer",
             action: "rewrite_en",
             projectId: project.id,
-            resultSummary: `Viết lại "${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn${eff.lengthOverride ? " · khung TB tự chỉnh" : ""}${eff.notes ? " · theo ghi chú TB" : ""}`,
+            resultSummary: `Viết lại "${draft.title}" — ${draft.wordCount} từ, ${sources.length} nguồn${eff.lengthOverride ? " · khung TB tự chỉnh" : ""}${eff.notes ? " · theo ghi chú TB" : ""}${deficiencyNotes ? ` · theo ${prevReviews.length} nhận xét reviewer` : ""}`,
           })
           const embed = serializeEmbed(await embedOne(`${draft.title}\n${draft.subtitle}`, "passage"))
           await db.articleSource.deleteMany({ where: { articleId: revisionArt.id } })
@@ -453,6 +483,13 @@ async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
           await db.gateDecision.create({
             data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },
           })
+          // AUTO-VI (chỉ thị TB 28/11) — đồng bộ gate2_package của chuỗi research:
+          // bài đạt ≥ 8 lên Cổng 2 qua lưới an toàn cũng tự mở job dịch + soát VI.
+          try {
+            await startViTranslationJob(article.id)
+          } catch {
+            /* best-effort — TB bấm Song ngữ là chạy tay */
+          }
         } else {
           await db.article.update({ where: { id: article.id }, data: { status: "revision" } })
         }
@@ -480,10 +517,17 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
       const translated = await runner.runStep(`publish:${article.slug}:translate`, `publish:${article.id}:translate`, async () => {
         const existing = await db.article.findFirst({ where: { parentArticleId: article.id, lang: "vi" } })
         if (existing) return { viArticleId: existing.id, title: existing.title }
-        const cacheFresh = !!(article.contentVi && article.titleVi)
+        // AUTO-VI (TB 28/11): nếu job dịch tự động (mở lúc bài lên Cổng 2) còn
+        // đang chạy → ĐỢI nó xong rồi tái dùng cache, không dịch song song 2 lần.
+        for (let i = 0; i < 180 && getViJob(article.id)?.running; i++) {
+          await new Promise((r) => setTimeout(r, 5000))
+        }
+        // đổi contentMd (revision) xoá contentVi → đọc lại trạng thái MỚI NHẤT
+        const fresh = (await db.article.findUnique({ where: { id: article.id } })) ?? article
+        const cacheFresh = !!(fresh.contentVi && fresh.titleVi)
         let t: { title: string; contentMd: string }
         if (cacheFresh) {
-          t = { title: article.titleVi!, contentMd: article.contentVi! }
+          t = { title: fresh.titleVi!, contentMd: fresh.contentVi! }
         } else {
           t = await translateArticle({
             projectId: article.projectId ?? "",
