@@ -542,10 +542,14 @@ a{color:var(--green-deep)}
   /* ---------- Doan trich the bai: bo tien to thanh chuyen ngon ngu (langbar) ---------- */
   function cleanSnippetText(s) {
     s = (s || '').replace(/^\s+/, '');
-    s = s.replace(/^(Ng\u00f4n ng\u1ee7|Language)\s+/, '');
-    s = s.replace(/^(\u0110\u1ecdc b\u00e0i n\u00e0y b\u1eb1ng ti\u1ebfng Vi\u1ec7t|Read this article in English)[\s\u00a0]*/, '');
-    s = s.replace(/^[\u2192>\-\u2013\u2014]+\s*/, '');
-    return s.replace(/^\s+/, '');
+    var prev = null;
+    while (prev !== s) {
+      prev = s;
+      s = s.replace(/^(Ng\u00f4n ng\u1eef|Language)[\s\u00a0]*/, '');
+      s = s.replace(/^(\u0110\u1ecdc b\u00e0i n\u00e0y b\u1eb1ng ti\u1ebfng Vi\u1ec7t|Read this article in English)[\s\u00a0]*/, '');
+      s = s.replace(/^[\u2192>\-\u2013\u2014]+[\s\u00a0]*/, '');
+    }
+    return s.replace(/^[\s\u00a0]+/, '');
   }
   function cleanSnippets() {
     var els = document.querySelectorAll('.card-snippet'), i, el;
@@ -623,6 +627,12 @@ a{color:var(--green-deep)}
     if (cls) e.className = cls;
     return e;
   }
+  function decodeEntities(s) {
+    if (!s) return '';
+    var t = document.createElement('textarea');
+    t.innerHTML = s;
+    return t.value;
+  }
   function postUrl(entry) {
     var links = entry.link || [], i;
     for (i = 0; i < links.length; i++) if (links[i].rel === 'alternate') return links[i].href;
@@ -640,6 +650,7 @@ a{color:var(--green-deep)}
   }
   function buildCard(entry) {
     var url = postUrl(entry);
+    var title = decodeEntities(entry.title.$t);
     var labels = (entry.category || []).map(function (c) { return c.term; });
     var card = mkEl('article', 'post-card');
     var hidden = mkEl('div', 'ts-labels');
@@ -650,7 +661,7 @@ a{color:var(--green-deep)}
     if (thumb) {
       var ta = mkEl('a', 'card-thumb'); ta.href = url;
       var img = document.createElement('img');
-      img.src = upscaleThumb(thumb); img.alt = entry.title.$t; img.loading = 'lazy';
+      img.src = upscaleThumb(thumb); img.alt = title; img.loading = 'lazy';
       ta.appendChild(img); card.appendChild(ta);
     }
     var meta = mkEl('div', 'card-meta');
@@ -671,10 +682,10 @@ a{color:var(--green-deep)}
     meta.appendChild(badge);
     card.appendChild(meta);
     var h3 = mkEl('h3', 'card-title');
-    var a = document.createElement('a'); a.href = url; a.textContent = entry.title.$t;
+    var a = document.createElement('a'); a.href = url; a.textContent = title;
     h3.appendChild(a); card.appendChild(h3);
     var sn = mkEl('p', 'card-snippet');
-    sn.textContent = clipText(cleanSnippetText((entry.summary && entry.summary.$t) || ''), 165);
+    sn.textContent = clipText(decodeEntities(cleanSnippetText((entry.summary && entry.summary.$t) || '')), 165);
     card.appendChild(sn);
     var rm = mkEl('a', 'read-more'); rm.href = url;
     rm.setAttribute('data-en', 'Read article \u2192');
