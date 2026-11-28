@@ -90,11 +90,11 @@ export async function GET() {
           orderBy: { createdAt: "desc" },
           take: 10,
         }),
-        db.job.findMany({ include: { steps: true, project: true }, orderBy: { createdAt: "desc" }, take: 12 }),
+        db.job.findMany({ include: { steps: true, project: true }, orderBy: { createdAt: "desc" }, take: 10 }), // TB 28/11: mọi danh sách tab đều tối đa 10 mục
         db.source.findMany({
           where: { retracted: false },
           orderBy: [{ trustScore: "desc" }, { pubDate: "desc" }],
-          take: 8,
+          take: 10, // TB 28/11: 8 → 10 — cố định 10 mục/tab
           select: { id: true, title: true, venue: true, pubDate: true, trustScore: true, sourceKind: true, retracted: true, doi: true },
         }),
         db.source.count(),

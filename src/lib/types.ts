@@ -167,6 +167,53 @@ export type ProjectsResponse = {
   archived: ProjectCard[]
 }
 
+// ── GIÁ SÁCH (28/11/2026 · TB chỉ thị) — module Dự án = tập hợp các dự án có
+// kế hoạch chuyển thành sách. Một Book gom nhiều charter (mỗi charter = 1
+// chương); bấm sách → xem các chương (bài viết) đã tổng hợp để dựng cuốn sách.
+export type BookChapterArticle = {
+  id: string
+  slug: string
+  title: string
+  status: string
+  tier: string
+  lang: string
+  wordCount: number | null
+  avgScore: number | null // điểm hội đồng 3 reviewer — ngưỡng đạt: TRÊN 8
+  viReady: boolean // đã có bản VI đã soát (viReviewedAt) hoặc TB tự biên tập
+  createdAt: string
+}
+
+export type BookChapter = {
+  projectId: string
+  code: string
+  title: string | null
+  charterStatus: string // pending_gate1|active|delivered|...
+  approvedAt: string | null
+  // Bài "tốt nhất" của chương (ưu tiên đã xuất bản > chờ duyệt > đang viết > từ chối)
+  article: BookChapterArticle | null
+  extraVersions: number // số phiên bản khác của cùng chương
+}
+
+export type BookCard = {
+  id: string
+  slug: string
+  title: string
+  subtitle: string | null
+  description: string | null
+  domain: string
+  coverImage: string | null
+  status: string
+  createdAt: string
+  chapterCount: number // tổng số chương dự kiến (charter)
+  writtenCount: number // số chương đã có bài khả dụng
+  publishedCount: number // số chương đã xuất bản/lên lịch
+  chapters: BookChapter[]
+}
+
+export type BooksResponse = {
+  books: BookCard[]
+}
+
 export type ScheduleItem = {
   id: string
   articleId: string

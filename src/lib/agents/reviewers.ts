@@ -153,7 +153,11 @@ export async function editorialReview(
     }
   }
   const avg = Math.round((results.reduce((s, r) => s + r.total, 0) / results.length) * 100) / 100
-  const pass = results.every((r) => r.verdict) && avg >= 8 // BB 26.1: siết ngưỡng 7 → 8
+  // TB 28/11/2026 — "bài hoàn thành điểm TRÊN 8 (>8) mới tự động triển khai bản VI;
+  // điểm không trên 8 thì xác định thiếu sót + đánh giá lại": ngưỡng hội đồng siết
+  // từ >=8 thành >8 nghiêm ngặt (điểm 8.0 tròn = KHÔNG đạt → status revision, vòng
+  // viết lại nạp nhận xét trừ điểm của cả 3 reviewer rồi chấm lại).
+  const pass = results.every((r) => r.verdict) && avg > 8
 
   // xoá review cũ nếu chấm lại (revise-path), ghi lại bộ mới
   await db.review.deleteMany({ where: { articleId } })

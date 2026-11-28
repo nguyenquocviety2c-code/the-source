@@ -42,6 +42,7 @@ import {
   type IdeaField,
 } from "@/lib/idea-field"
 import { DomainBadge } from "@/components/app/badges"
+import { Pager, usePager } from "@/components/app/pager"
 import { relTime } from "@/components/app/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -229,6 +230,10 @@ export function IdeasScreen() {
           i.tags.some((t) => t.includes(needle))),
     )
   }, [data, status, domain, field, q])
+
+  // Phân trang 10 mục/trang (chỉ thị TB 28/11/2026) — đổi bộ lọc thì về trang 1
+  const filterKey = `${status}~${domain}~${field}~${q.trim()}`
+  const pager = usePager(filtered.length, filterKey)
 
   const counts = data?.counts ?? {}
   const fieldCounts = data?.fieldCounts ?? {}
@@ -468,8 +473,9 @@ export function IdeasScreen() {
       ) : filtered.length === 0 ? (
         <Empty hasFilter={hasFilter} />
       ) : (
-        <ul className="space-y-2.5" aria-label="Danh sách ý tưởng nghiên cứu">
-          {filtered.map((i) => (
+        <>
+          <ul className="space-y-2.5" aria-label="Danh sách ý tưởng nghiên cứu">
+          {filtered.slice(pager.start, pager.end).map((i) => (
             <li key={i.id}>
               <Card className="gap-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -615,6 +621,8 @@ export function IdeasScreen() {
             </li>
           ))}
         </ul>
+          <Pager page={pager.page} pages={pager.pages} total={pager.total} onPage={pager.setPage} />
+        </>
       )}
 
       {/* ── Dialog thêm ý tưởng tay ── */}

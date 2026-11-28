@@ -20,6 +20,23 @@ model Profile {
   settings Json? // rubric weights, prefs...
 }
 
+// ─── SÁCH (28/11/2026 · TB chỉ thị) — module Dự án = GIÁ SÁCH: tập hợp các dự án
+// có kế hoạch chuyển thành sách. Một Book gom nhiều charter (Project) — mỗi charter
+// sản xuất một chương (bài viết). Bấm sách → xem các chương đã tổng hợp để dựng cuốn sách.
+// Bài viết/đề tài thông thường KHÔNG nằm ở module Dự án (chúng ở Hàng chờ duyệt + Thư viện).
+model Book {
+  id          String    @id @default(uuid())
+  slug        String    @unique // vd ban-do-cac-he-thong-rag-hien-dai
+  title       String
+  subtitle    String?
+  description String?
+  domain      String    @default("formal") // formal|life|social|applied
+  coverImage  String? // /images/books/<slug>.jpg — ảnh bìa local
+  status      String    @default("active") // active|archived
+  createdAt   DateTime  @default(now())
+  projects    Project[]
+}
+
 // ─── DỰ ÁN = charter (BB 4.8) ───
 model Project {
   id               String    @id @default(uuid())
@@ -39,9 +56,12 @@ model Project {
   postmortem       String?
   charterNote      String? // đề xuất của Scout + lý do chọn đề tài
   settings         Json? // BB 27 · UI-28 — cài đặt đề tài TB lưu tại Cổng 1 (khung số từ, câu hỏi, ý, ghi chú)
+  bookId           String? // thuộc cuốn sách nào (null = đề tài thường, không thuộc sách)
+  chapterOrder     Int? // thứ tự chương trong sách — null → xếp theo code
   createdAt        DateTime  @default(now())
   approvedAt       DateTime?
   archivedAt       DateTime?
+  book              Book?     @relation(fields: [bookId], references: [id], onDelete: SetNull)
   articles         Article[]
   jobs             Job[]
   agentRuns        AgentRun[]

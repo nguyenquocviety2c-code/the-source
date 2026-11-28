@@ -66,9 +66,9 @@ export function PlatformBadge({ platform, className }: { platform: string; class
 }
 
 export function ScoreBadge({ score, total = 10, className }: { score: number; total?: number; className?: string }) {
-  // BB 26.1: ngưỡng đạt 8.0 — xanh khi đạt ngưỡng, vàng khi gần, đỏ khi thấp
+  // TB 28/11/2026: ngưỡng đạt của bài = TRÊN 8 (>8) — xanh khi vượt 8, vàng khi gần, đỏ khi thấp
   const tone =
-    score >= 8
+    score > 8
       ? "text-chart-2 border-chart-2/40 bg-chart-2/10"
       : score >= 6
         ? "text-chart-4 border-chart-4/40 bg-chart-4/10"

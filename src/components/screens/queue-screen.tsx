@@ -18,6 +18,7 @@ import { Reader } from "@/components/app/reader"
 import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
 import { CharterSettingsDialog } from "@/components/app/charter-settings-dialog"
 import { EnrichDialog } from "@/components/app/enrich-dialog"
+import { Pager, usePager } from "@/components/app/pager"
 import { fmtNumber, relTime } from "@/components/app/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -177,6 +178,11 @@ export function QueueScreen() {
   // ngữ cảnh quyết định hành động sau khi bỏ: quay lại chế độ đọc hay đóng cả dialog
   const [viEditDiscardWarn, setViEditDiscardWarn] = useState(false)
   const [viEditDiscardAction, setViEditDiscardAction] = useState<"cancel-edit" | "close-dialog">("cancel-edit")
+
+  // Phân trang 10 mục/trang (chỉ thị TB 28/11/2026) — đổi tab cổng thì về trang 1.
+  // Badge đếm (tab + CountBadge) vẫn dùng tổng số nguyên vẹn, chỉ danh sách được slice.
+  const g1Pager = usePager(gates?.gate1.length ?? 0, activeTab)
+  const g2Pager = usePager(gates?.gate2.length ?? 0, activeTab)
 
   // FIX rà soát 11/2026: chống race out-of-order — đổi tab + phán quyết gần nhau
   // có thể ra 2 GET /api/gates chồng nhau, phản hồi cũ về sau đè dữ liệu mới.
@@ -560,18 +566,21 @@ export function QueueScreen() {
         {/* ── CỔNG 1 · Charter đề tài ─────────────────────────────────────── */}
         <TabsContent value="gate1" className="space-y-4 md:space-y-4">
           {gates && gates.gate1.length > 0 ? (
-            gates.gate1.map((c) => (
-              <CharterCardItem
-                key={c.projectId}
-                charter={c}
-                busyId={busyId}
-                busyAction={busyAction}
-                onApprove={(t) => void decide(t, "approve")}
-                onRequestChanges={openChanges}
-                onReject={openReject}
-                onOpenSettings={() => setSettingsCharter(c)}
-              />
-            ))
+            <>
+              {gates.gate1.slice(g1Pager.start, g1Pager.end).map((c) => (
+                <CharterCardItem
+                  key={c.projectId}
+                  charter={c}
+                  busyId={busyId}
+                  busyAction={busyAction}
+                  onApprove={(t) => void decide(t, "approve")}
+                  onRequestChanges={openChanges}
+                  onReject={openReject}
+                  onOpenSettings={() => setSettingsCharter(c)}
+                />
+              ))}
+              <Pager page={g1Pager.page} pages={g1Pager.pages} total={g1Pager.total} onPage={g1Pager.setPage} />
+            </>
           ) : (
             <EmptyGate icon={ClipboardCheck} title="Cổng 1 — Không có gì chờ duyệt" desc={emptyDesc} />
           )}
@@ -580,20 +589,23 @@ export function QueueScreen() {
         {/* ── CỔNG 2 · Bài viết ───────────────────────────────────────────── */}
         <TabsContent value="gate2" className="space-y-4 md:space-y-4">
           {gates && gates.gate2.length > 0 ? (
-            gates.gate2.map((a) => (
-              <ArticleCardItem
-                key={a.articleId}
-                article={a}
-                busyId={busyId}
-                busyAction={busyAction}
-                onApprove={(t) => void decide(t, "approve")}
-                onRequestChanges={openChanges}
-                onReject={openReject}
-                onReadFull={() => setReadingArticle(a)}
-                onOpenSettings={() => setSettingsArticle(a)}
-                onEnrich={() => setEnrichArticle(a)}
-              />
-            ))
+            <>
+              {gates.gate2.slice(g2Pager.start, g2Pager.end).map((a) => (
+                <ArticleCardItem
+                  key={a.articleId}
+                  article={a}
+                  busyId={busyId}
+                  busyAction={busyAction}
+                  onApprove={(t) => void decide(t, "approve")}
+                  onRequestChanges={openChanges}
+                  onReject={openReject}
+                  onReadFull={() => setReadingArticle(a)}
+                  onOpenSettings={() => setSettingsArticle(a)}
+                  onEnrich={() => setEnrichArticle(a)}
+                />
+              ))}
+              <Pager page={g2Pager.page} pages={g2Pager.pages} total={g2Pager.total} onPage={g2Pager.setPage} />
+            </>
           ) : (
             <EmptyGate icon={Newspaper} title="Cổng 2 — Không có gì chờ duyệt" desc={emptyDesc} />
           )}

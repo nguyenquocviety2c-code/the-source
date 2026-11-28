@@ -5,6 +5,7 @@ import { Check, Clock, FlaskConical, Globe, Megaphone, RotateCcw, X } from "luci
 import { api, apiPatch } from "@/lib/api-client"
 import { useToast } from "@/hooks/use-toast"
 import { LangBadge, PlatformBadge, StatusBadge } from "@/components/app/badges"
+import { Pager, usePager } from "@/components/app/pager"
 import { fmtDateTimeVN } from "@/components/app/format"
 import type { ScheduleItem, ScheduleResponse } from "@/lib/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -63,6 +64,7 @@ function PlatformTable({
   editingId,
   editValue,
   saving,
+  resetKey,
   onStartEdit,
   onChangeEdit,
   onCancelEdit,
@@ -74,6 +76,7 @@ function PlatformTable({
   editingId: string | null
   editValue: string
   saving: boolean
+  resetKey?: number
   onStartEdit: (item: ScheduleItem) => void
   onChangeEdit: (v: string) => void
   onCancelEdit: () => void
@@ -83,6 +86,9 @@ function PlatformTable({
     .filter((i) => i.platform === platform)
     .slice()
     .sort((a, b) => a.plannedAt.localeCompare(b.plannedAt))
+
+  // Phân trang 10 dòng/trang (chỉ thị TB 28/11/2026) — nạp lại dữ liệu thì về trang 1
+  const pager = usePager(sorted.length, resetKey)
 
   return (
     <Card className="p-4 md:p-4 gap-4">
@@ -94,6 +100,7 @@ function PlatformTable({
       {sorted.length === 0 ? (
         <p className="text-sm text-muted-foreground py-4 text-center">Chưa có dòng lịch nào trên nền tảng này.</p>
       ) : (
+        <>
         <Table>
           <TableHeader>
             <TableRow>
@@ -106,7 +113,7 @@ function PlatformTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map((item) => (
+            {sorted.slice(pager.start, pager.end).map((item) => (
               <TableRow key={item.id} className={item.status === "blocked" ? "bg-destructive/5" : undefined}>
                 <TableCell className="max-w-[260px] whitespace-normal">
                   <div className="text-sm font-medium line-clamp-1">{item.articleTitle}</div>
@@ -196,6 +203,8 @@ function PlatformTable({
             ))}
           </TableBody>
         </Table>
+        <Pager page={pager.page} pages={pager.pages} total={pager.total} onPage={pager.setPage} />
+        </>
       )}
     </Card>
   )
@@ -319,6 +328,7 @@ export function ScheduleScreen() {
             editingId={editingId}
             editValue={editValue}
             saving={saving}
+            resetKey={reloadKey}
             onStartEdit={startEdit}
             onChangeEdit={setEditValue}
             onCancelEdit={() => setEditingId(null)}
@@ -331,6 +341,7 @@ export function ScheduleScreen() {
             editingId={editingId}
             editValue={editValue}
             saving={saving}
+            resetKey={reloadKey}
             onStartEdit={startEdit}
             onChangeEdit={setEditValue}
             onCancelEdit={() => setEditingId(null)}

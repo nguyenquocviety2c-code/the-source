@@ -1,4 +1,7 @@
-// Rubric Ban biên tập AI (BB 26.1) — thang 10, ≥8 mới lên Cổng 2 (siết từ ≥7 theo TB 26.0)
+// Rubric Ban biên tập AI (BB 26.1) — thang 10. Hội đồng (reviewers.ts): từng
+// reviewer ≥8 (isPass, sàn đồng thuận) VÀ điểm bài (avg 3 reviewer) PHẢI >8
+// — TB 28/11/2026: "điểm trên 8" nghiêm ngặt; avg ≤8 → revision (xác định
+// thiếu sót + viết lại + chấm lại), >8 → lên Cổng 2 + tự động dịch VI.
 // Điểm liệt (=0 toàn bài): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder
 import { db } from "./db"
 
@@ -43,7 +46,9 @@ export function computeTotal(scores: RubricScores, rubric: RubricCriterion[]): n
 }
 
 export function isPass(total: number, fatal: string[] | undefined): boolean {
-  return total >= 8 && !(fatal && fatal.length > 0) // BB 26.1: siết ngưỡng 7 → 8 theo UI + TB 26.0
+  // Sàn đồng thuận từng reviewer (BB 26.1 siết 7 → 8). Ngưỡng BÀI VIẾT (avg,
+  // quyết định lên Cổng 2 + auto-VI) là >8 nghiêm ngặt — xem reviewers.ts (TB 28/11/2026).
+  return total >= 8 && !(fatal && fatal.length > 0)
 }
 
 // Trọng số lưu trong profiles.settings.rubric (hiệu chỉnh theo phán quyết TB — 7 hình thức học)
