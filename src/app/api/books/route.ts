@@ -1,85 +1,67 @@
 // GET /api/books — GIÁ SÁCH (28/11/2026 · TB chỉ thị): module Dự án giờ là tập hợp
-// các DỰ ÁN SÁCH (dự án có kế hoạch chuyển thành sách). Mỗi Book gom nhiều charter
-// (Project) — mỗi charter sản xuất 1 chương (bài viết EN gốc). Bấm sách → xem các
-// chương đã tổng hợp để dựng cuốn sách. Bài/đề tài thông thường KHÔNG nằm ở đây
-// (chúng nằm ở Hàng chờ duyệt + Thư viện).
+// các DỰ ÁN SÁCH (dự án có kế hoạch chuyển thành sách). Bài/đề tài thông thường
+// KHÔNG nằm ở đây (chúng nằm ở Hàng chờ duyệt + Thư viện).
+// 29/11/2026 — v2 THEO CHƯƠNG THỰC SỰ: mỗi sách chia thành các chương chủ đề
+// (Chapter); bài phù hợp chương nào được gán thẳng vào chương đó
+// (Article.chapterId), một chương gom NHIỀU bài. Thống kê tổng từ + quy đổi
+// trang sách (@300 từ/trang) trả kèm để TB theo dõi tích luỹ trước khi biên tập.
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
-import type { BookCard, BookChapter, BookChapterArticle, BooksResponse } from "@/lib/types"
+import { WORDS_PER_PAGE, type BookCard, type BookChapter, type BookChapterArticle, type BooksResponse } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
-
-// Bài "tốt nhất" của mỗi chương: đã xuất bản > chờ duyệt > đang viết > từ chối
-const STATUS_RANK: Record<string, number> = {
-  published: 0,
-  scheduled: 1,
-  approved: 2,
-  pending_gate2: 3,
-  board_review: 4,
-  citation_checked: 5,
-  draft: 6,
-  revision: 7,
-  rejected: 8,
-}
 
 export async function GET() {
   const guard = await guardApi()
   if (guard) return guard
   try {
-    const books = await db.book.findMany({ orderBy: { createdAt: "asc" } })
+    const books = await db.book.findMany({
+      where: { status: { not: "archived" } },
+      orderBy: { createdAt: "asc" },
+      include: {
+        chapters: {
+          orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+          include: {
+            articles: {
+              where: { parentArticleId: null }, // chỉ bài EN gốc — bản VI mở qua trình đọc
+              include: { reviews: { select: { total: true } } },
+            },
+          },
+        },
+      },
+    })
     const out: BookCard[] = []
     for (const b of books) {
-      if (b.status === "archived") continue
-      const projects = await db.project.findMany({
-        where: { bookId: b.id },
-        orderBy: [{ chapterOrder: "asc" }, { code: "asc" }],
-      })
-      const chapters: BookChapter[] = []
-      for (const p of projects) {
-        // chỉ bài EN gốc — bản dịch VI là bài con, mở qua nút trong trình đọc
-        const arts = await db.article.findMany({
-          where: { projectId: p.id, parentArticleId: null },
-          include: { reviews: { select: { total: true } } },
-          orderBy: { createdAt: "desc" },
-        })
-        const ranked = [...arts].sort(
-          (x, y) => (STATUS_RANK[x.status] ?? 9) - (STATUS_RANK[y.status] ?? 9) || y.createdAt.getTime() - x.createdAt.getTime(),
+      const chapters: BookChapter[] = b.chapters.map((c) => {
+        const arts = [...c.articles].sort(
+          (x, y) => (x.chapterOrder ?? 999) - (y.chapterOrder ?? 999) || x.createdAt.getTime() - y.createdAt.getTime(),
         )
-        const best = ranked[0] ?? null
-        let article: BookChapterArticle | null = null
-        if (best) {
-          const avg = best.reviews.length
-            ? Math.round((best.reviews.reduce((s, r) => s + r.total, 0) / best.reviews.length) * 100) / 100
+        const mapped: BookChapterArticle[] = arts.map((a) => {
+          const avg = a.reviews.length
+            ? Math.round((a.reviews.reduce((s, r) => s + r.total, 0) / a.reviews.length) * 100) / 100
             : null
-          const viReady =
-            !!best.viReviewedAt || !!(best.settings as { viEditedByTb?: boolean } | null)?.viEditedByTb
-          article = {
-            id: best.id,
-            slug: best.slug,
-            title: best.title,
-            status: best.status,
-            tier: best.tier,
-            lang: best.lang,
-            wordCount: best.wordCount,
+          const viReady = !!a.viReviewedAt || !!(a.settings as { viEditedByTb?: boolean } | null)?.viEditedByTb
+          return {
+            id: a.id,
+            slug: a.slug,
+            title: a.title,
+            status: a.status,
+            tier: a.tier,
+            lang: a.lang,
+            wordCount: a.wordCount,
             avgScore: avg,
             viReady,
-            createdAt: best.createdAt.toISOString(),
+            createdAt: a.createdAt.toISOString(),
+            chapterOrder: a.chapterOrder,
           }
-        }
-        chapters.push({
-          projectId: p.id,
-          code: p.code,
-          title: p.title,
-          charterStatus: p.status,
-          approvedAt: p.approvedAt?.toISOString() ?? null,
-          article,
-          extraVersions: Math.max(0, arts.length - 1),
         })
-      }
-      const writtenCount = chapters.filter((c) => c.article && c.article.status !== "rejected").length
-      const publishedCount = chapters.filter(
-        (c) => c.article && ["published", "scheduled"].includes(c.article.status),
-      ).length
+        return { id: c.id, title: c.title, description: c.description, order: c.order, articles: mapped }
+      })
+      const all = chapters.flatMap((c) => c.articles)
+      const counted = all.filter((a) => a.status !== "rejected")
+      const published = counted.filter((a) => ["published", "scheduled"].includes(a.status))
+      const totalWords = counted.reduce((s, a) => s + (a.wordCount ?? 0), 0)
+      const totalWordsPublished = published.reduce((s, a) => s + (a.wordCount ?? 0), 0)
       out.push({
         id: b.id,
         slug: b.slug,
@@ -91,8 +73,11 @@ export async function GET() {
         status: b.status,
         createdAt: b.createdAt.toISOString(),
         chapterCount: chapters.length,
-        writtenCount,
-        publishedCount,
+        articleCount: counted.length,
+        publishedCount: published.length,
+        totalWords,
+        estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
+        totalWordsPublished,
         chapters,
       })
     }

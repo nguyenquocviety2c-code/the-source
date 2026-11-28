@@ -21,9 +21,12 @@ model Profile {
 }
 
 // ─── SÁCH (28/11/2026 · TB chỉ thị) — module Dự án = GIÁ SÁCH: tập hợp các dự án
-// có kế hoạch chuyển thành sách. Một Book gom nhiều charter (Project) — mỗi charter
-// sản xuất một chương (bài viết). Bấm sách → xem các chương đã tổng hợp để dựng cuốn sách.
+// có kế hoạch chuyển thành sách. Bấm sách → xem các chương đã tổng hợp để dựng cuốn sách.
 // Bài viết/đề tài thông thường KHÔNG nằm ở module Dự án (chúng ở Hàng chờ duyệt + Thư viện).
+// 29/11/2026 — tái cấu trúc THEO CHƯƠNG THỰC SỰ: mỗi sách chia thành các CHƯƠNG chủ đề
+// (Chapter); bài viết phù hợp chương nào được gán thẳng vào chương đó (Article.chapterId).
+// Một chương gom NHIỀU bài — khi đủ tích luỹ mới bước vào biên tập. Charter (Project.bookId)
+// vẫn giữ để pipeline biết charter đang sản xuất cho sách nào, nhưng không còn là cấu trúc chương.
 model Book {
   id          String    @id @default(uuid())
   slug        String    @unique // vd ban-do-cac-he-thong-rag-hien-dai
@@ -35,6 +38,24 @@ model Book {
   status      String    @default("active") // active|archived
   createdAt   DateTime  @default(now())
   projects    Project[]
+  chapters    Chapter[]
+}
+
+// ─── CHƯƠNG SÁCH (29/11/2026 · TB chỉ thị) — đơn vị tổ chức của cuốn sách: một
+// chương chủ đề gom nhiều bài viết cùng chủ đề (vd chương Fusion & Rerank gồm
+// bài RRF + các bài weighted RRF, cross-modal RRF sau này). Bài được gán thẳng
+// vào chương khi phù hợp; thứ tự chương + thứ tự bài trong chương do TB định.
+model Chapter {
+  id          String   @id @default(uuid())
+  bookId      String
+  title       String
+  description String? // phạm vi chủ đề — dẫn để TB/pipeline biết bài nào fits chương
+  order       Int      @default(0) // thứ tự chương trong sách (0 = mở đầu)
+  createdAt   DateTime @default(now())
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  articles    Article[]
+
+  @@index([bookId, order])
 }
 
 // ─── DỰ ÁN = charter (BB 4.8) ───
@@ -188,6 +209,11 @@ model Article {
   // (trừ khi TB bấm "Soát lại" hoặc bài được dịch lại → contentVi đổi).
   viReview     Json?
   viReviewedAt DateTime?
+  // CHƯƠNG SÁCH (29/11/2026) — bài thuộc chương nào của cuốn sách (null = bài
+  // thường, không nằm trong sách). Một chương gom nhiều bài; TB gán tay hoặc
+  // theo gợi ý từ khoá trong module Dự án.
+  chapterId     String?
+  chapterOrder  Int? // thứ tự bài trong chương — null → xếp theo createdAt
   // CỜ LĨNH VỰC (tab Blogger) — mảng khoá domain: social|life|applied|formal.
   // Mặc định = [project.domain] lúc tạo bài; TB chỉnh được nhiều cờ tại Cổng 2
   // (dialog Cài đặt bài) — publisher gắn nhãn EN tương ứng từng cờ để bài vào đúng tab.
@@ -196,6 +222,7 @@ model Article {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   project         Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  chapter         Chapter?  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   parentArticle   Article?  @relation("Translations", fields: [parentArticleId], references: [id], onDelete: SetNull)
   translations    Article[] @relation("Translations")
   writerRun       AgentRun? @relation("WrittenByAgent", fields: [writtenById], references: [id], onDelete: SetNull)
@@ -206,6 +233,7 @@ model Article {
   ideas           Idea[]
 
   @@index([status, createdAt])
+  @@index([chapterId, chapterOrder])
 }
 
 model Review {

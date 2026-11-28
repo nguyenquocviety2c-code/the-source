@@ -168,8 +168,10 @@ export type ProjectsResponse = {
 }
 
 // ── GIÁ SÁCH (28/11/2026 · TB chỉ thị) — module Dự án = tập hợp các dự án có
-// kế hoạch chuyển thành sách. Một Book gom nhiều charter (mỗi charter = 1
-// chương); bấm sách → xem các chương (bài viết) đã tổng hợp để dựng cuốn sách.
+// kế hoạch chuyển thành sách. 29/11/2026 — tái cấu trúc THEO CHƯƠNG THỰC SỰ:
+// mỗi sách chia thành các chương chủ đề (Chapter), bài phù hợp chương nào được
+// gán thẳng vào chương đó (Article.chapterId); một chương gom NHIỀU bài, khi đủ
+// tích luỹ mới bước vào biên tập. Thống kê tổng từ + quy đổi trang sách luôn sẵn.
 export type BookChapterArticle = {
   id: string
   slug: string
@@ -181,17 +183,26 @@ export type BookChapterArticle = {
   avgScore: number | null // điểm hội đồng 3 reviewer — ngưỡng đạt: TRÊN 8
   viReady: boolean // đã có bản VI đã soát (viReviewedAt) hoặc TB tự biên tập
   createdAt: string
+  chapterOrder: number | null
 }
 
 export type BookChapter = {
-  projectId: string
-  code: string
-  title: string | null
-  charterStatus: string // pending_gate1|active|delivered|...
-  approvedAt: string | null
-  // Bài "tốt nhất" của chương (ưu tiên đã xuất bản > chờ duyệt > đang viết > từ chối)
-  article: BookChapterArticle | null
-  extraVersions: number // số phiên bản khác của cùng chương
+  id: string
+  title: string
+  description: string | null
+  order: number
+  articles: BookChapterArticle[] // bài đã gán vào chương (xếp theo chapterOrder)
+}
+
+export type BookArticleCandidate = {
+  id: string
+  slug: string
+  title: string
+  status: string
+  wordCount: number | null
+  projectCode: string | null
+  summary: string | null
+  suggestScore: number // điểm gợi ý khớp chủ đề với chương đang gán (0–100)
 }
 
 export type BookCard = {
@@ -204,15 +215,22 @@ export type BookCard = {
   coverImage: string | null
   status: string
   createdAt: string
-  chapterCount: number // tổng số chương dự kiến (charter)
-  writtenCount: number // số chương đã có bài khả dụng
-  publishedCount: number // số chương đã xuất bản/lên lịch
+  chapterCount: number // tổng số chương
+  articleCount: number // số bài đã gán vào các chương (không tính từ chối)
+  publishedCount: number // số bài đã xuất bản/lên lịch
+  totalWords: number // tổng số từ của các bài đã gán (bỏ bài từ chối)
+  estimatedPages: number // quy đổi trang sách @300 từ/trang
+  totalWordsPublished: number // tổng số từ của riêng bài đã đăng
   chapters: BookChapter[]
 }
 
 export type BooksResponse = {
   books: BookCard[]
 }
+
+// WORDS_PER_PAGE — quy ước quy đổi trang sách: 1 trang sách kỹ thuật (~15×23cm)
+// chứa ~300 từ. Chỉ là ước lượng để lên kế hoạch, không phải bản dựng in thật.
+export const WORDS_PER_PAGE = 300
 
 export type ScheduleItem = {
   id: string
