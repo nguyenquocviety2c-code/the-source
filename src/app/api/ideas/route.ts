@@ -2,6 +2,10 @@
 // · PATCH (đổi trạng thái / sửa / đổi phân loại) · DELETE (xoá). TB yêu cầu 16/11/2026.
 // 22/11/2026 — phân loại lĩnh vực cụ thể (field): lọc theo field, đếm theo field,
 // TB thêm tay chọn "Tự động" hoặc lĩnh vực cụ thể; đổi tay mọi lúc qua PATCH.
+// 29/11/2026 — TB chỉ thị: ý tưởng ĐÃ THÀNH ĐỀ TÀI (status converted) phải BIẾN KHỎI
+// module Ý tưởng hoàn toàn — nó đã chuyển thành đề tài (charter) ở Cổng 1, không còn
+// là ý tưởng nữa. GET chỉ trả new|exploring|dismissed; PATCH vẫn nhận converted để
+// thực thi hành động "Đã thành đề tài" (sinh charter → ý tưởng rơi khỏi danh sách).
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
@@ -23,19 +27,19 @@ export type IdeaCard = {
   articleId: string | null
   articleTitle: string | null
   projectCode: string | null
-  convertedCode: string | null
-  convertedStatus: string | null
   createdAt: string
 }
 
 async function listIdeas(): Promise<IdeaCard[]> {
+  // Ý tưởng đã thành đề tài (converted) KHÔNG nằm ở đây nữa — theo dõi ở Hàng chờ
+  // (Cổng 1) và màn Dự án. Module Ý tưởng chỉ còn mỏ đề tài chưa khai thác.
   const ideas = await db.idea.findMany({
+    where: { status: { not: "converted" } },
     orderBy: { createdAt: "desc" },
     take: 400,
     include: {
       article: { select: { title: true } },
       project: { select: { code: true } },
-      convertedProject: { select: { code: true, status: true } },
     },
   })
   return ideas.map((i) => ({
@@ -50,8 +54,6 @@ async function listIdeas(): Promise<IdeaCard[]> {
     articleId: i.articleId,
     articleTitle: i.article?.title ?? null,
     projectCode: i.project?.code ?? null,
-    convertedCode: i.convertedProject?.code ?? null,
-    convertedStatus: i.convertedProject?.status ?? null,
     createdAt: i.createdAt.toISOString(),
   }))
 }
@@ -60,8 +62,9 @@ export async function GET() {
   const guard = await guardApi()
   if (guard) return guard
   const ideas = await listIdeas()
-  const counts: Record<string, number> = { all: ideas.length }
-  for (const s of IDEA_STATUSES) counts[s] = 0
+  // converted không trả về — bộ đếm không cần slot này nữa (giữ để PATCH vẫn hợp lệ)
+  const counts: Record<string, number> = { all: ideas.length, converted: 0 }
+  for (const s of IDEA_STATUSES) if (s !== "converted") counts[s] = 0
   const fieldCounts: Record<string, number> = {}
   const domains = new Set<string>()
   for (const i of ideas) {

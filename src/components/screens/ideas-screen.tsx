@@ -2,8 +2,11 @@
 // MÀN: Ý tưởng (module mới 16/11/2026) — ngân hàng câu hỏi mở nghiên cứu tiếp theo.
 // Nguồn: pipeline trích xuất sau mỗi bài (origin "article"), TB thêm tay ("tb"),
 // kế hoạch series ("series"). Câu hỏi mở KHÔNG còn nằm cuối bài viết.
-// Vòng đời: Mới → Đang khai thác → Đã thành đề tài (sinh charter vào hàng chờ
+// Vòng đời: Mới → Đang khai thác → ĐÃ THÀNH ĐỀ TÀI (sinh charter vào hàng chờ
 // CỔNG 1 — TB duyệt charter ở đó) hoặc gác lại.
+// 29/11/2026 — TB chỉ thị: ý tưởng đã bấm "Đã thành đề tài" BIẾN KHỎI module này
+// luôn — nó đã là đề tài ở Cổng 1 (theo dõi ở Hàng chờ / Dự án), không còn là ý
+// tưởng. Danh sách chỉ còn Mới | Đang khai thác | Đã gác lại.
 // 22/11/2026 — PHÂN LOẠI LĨNH VỰC CỤ THỂ (field): mỗi ý tưởng mang 1 nhãn lĩnh
 // vực tinh (Retrieval & RAG, Đồ thị tri thức, thị trường lao động…), pipeline tự
 // gắn bằng heuristic khi trích xuất; TB lọc theo lĩnh vực + đổi tay mọi lúc.
@@ -12,7 +15,6 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
-  ClipboardCheck,
   Lightbulb,
   Layers,
   Loader2,
@@ -23,7 +25,6 @@ import {
   X,
 } from "lucide-react"
 import { api, apiDelete, apiPatch, apiPost } from "@/lib/api-client"
-import { useAppStore } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
 import {
   DOMAIN_LABELS,
@@ -88,8 +89,6 @@ type IdeaCard = {
   articleId: string | null
   articleTitle: string | null
   projectCode: string | null
-  convertedCode: string | null
-  convertedStatus: string | null
   createdAt: string
 }
 
@@ -107,49 +106,16 @@ const STATUS_STYLES: Record<IdeaStatus, string> = {
   dismissed: "bg-muted text-muted-foreground border-border",
 }
 
+// Bộ trạng thái HIỂN THỊ ở module — "converted" không có slot: ý tưởng đã thành
+// đề tài biến khỏi module (TB chỉ thị 29/11/2026), charter sống ở Cổng 1.
+const VISIBLE_IDEA_STATUSES = IDEA_STATUSES.filter((s) => s !== "converted")
+
 function IdeaStatusBadge({ status }: { status: string }) {
   const s = (IDEA_STATUSES as readonly string[]).includes(status) ? (status as IdeaStatus) : "new"
   return (
     <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", STATUS_STYLES[s])}>
       {IDEA_STATUS_LABELS[s]}
     </span>
-  )
-}
-
-// Nhãn trạng thái đề tài được tạo từ ý tưởng — chip bấm được: chờ duyệt thì nhảy
-// sang Hàng chờ (Cổng 1), đã chạy thì sang Dự án
-function convertedStatusLabel(status: string | null): string {
-  switch (status) {
-    case "pending_gate1":
-      return "chờ duyệt Cổng 1"
-    case "active":
-      return "đang chạy"
-    case "in_review":
-      return "đang duyệt bài"
-    case "delivered":
-      return "hoàn tất"
-    case "paused":
-      return "tạm dừng"
-    case "rejected":
-      return "bị từ chối"
-    default:
-      return "đã lưu trữ"
-  }
-}
-
-function ConvertedChip({ code, status }: { code: string; status: string | null }) {
-  const setTab = useAppStore((s) => s.setTab)
-  const waiting = status === "pending_gate1" || status === "paused"
-  return (
-    <button
-      type="button"
-      onClick={() => setTab(waiting ? "queue" : "projects")}
-      title={waiting ? "Mở Hàng chờ duyệt để xem charter" : "Mở màn Dự án để xem tiến độ"}
-      className="inline-flex w-fit items-center gap-1 rounded-full border border-chart-5/30 bg-chart-5/10 px-2 py-0.5 text-[10px] font-semibold text-chart-5 transition-colors hover:bg-chart-5/20"
-    >
-      <ClipboardCheck className="size-3 shrink-0" aria-hidden />
-      Đề tài {code} · {convertedStatusLabel(status)}
-    </button>
   )
 }
 
@@ -366,11 +332,11 @@ export function IdeasScreen() {
         </Button>
       </div>
 
-      {/* ── Sơ đồ vòng đời — làm rõ "Đã thành đề tài" dẫn ĐẾN Cổng 1 ── */}
+      {/* ── Sơ đồ vòng đời — "Đã thành đề tài" = rời module này, sang Cổng 1 ── */}
       <div className="rounded-lg border border-dashed bg-muted/30 px-3 py-2 overflow-x-auto thin-scroll">
         <div className="flex min-w-max items-center gap-1 text-[11px] text-muted-foreground">
           <span className="font-medium text-foreground/70">Vòng đời:</span>
-          {["Mới", "Đang khai thác", "Đã thành đề tài"].map((s, i) => (
+          {["Mới", "Đang khai thác"].map((s, i) => (
             <span key={s} className="flex items-center gap-1">
               {i > 0 && <span aria-hidden>→</span>}
               <span className="rounded bg-background border px-1.5 py-0.5 font-medium">{s}</span>
@@ -391,9 +357,10 @@ export function IdeasScreen() {
         </div>
       </div>
 
-      {/* ── Bộ đếm theo trạng thái (bộ lọc luôn thấy) ── */}
+      {/* ── Bộ đếm theo trạng thái (bộ lọc luôn thấy) — "Đã thành đề tài" không có
+          slot: ý tưởng đã chuyển thành đề tài biến khỏi module (TB chỉ thị) ── */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", ...IDEA_STATUSES] as const).map((s) => {
+        {["all", ...VISIBLE_IDEA_STATUSES].map((s) => {
           const active = status === s
           const n = counts[s] ?? 0
           return (
@@ -526,7 +493,6 @@ export function IdeasScreen() {
                     </span>
                   ))}
                 </div>
-                {i.convertedCode && <ConvertedChip code={i.convertedCode} status={i.convertedStatus} />}
                 {(i.articleTitle || i.projectCode) && (
                   <p className="text-[11px] text-muted-foreground/80 truncate">
                     {i.projectCode ? `Đề tài ${i.projectCode}` : "Bài"}: {i.articleTitle ?? "—"} · {relTime(i.createdAt)}
@@ -591,18 +557,6 @@ export function IdeasScreen() {
                     >
                       <ArrowRightLeft className="size-3.5" aria-hidden />
                       Khôi phục
-                    </Button>
-                  )}
-                  {i.status === "converted" && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 gap-1 px-2.5 text-xs text-muted-foreground"
-                      disabled={busyId === i.id}
-                      onClick={() => void updateStatus(i.id, "exploring")}
-                    >
-                      <ArrowRightLeft className="size-3.5" aria-hidden />
-                      Mở lại
                     </Button>
                   )}
                   <Button
