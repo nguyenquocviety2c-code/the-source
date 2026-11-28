@@ -17,6 +17,7 @@ import { CATEGORY_LABELS, type CategoryKey } from "@/lib/labels"
 import { Reader } from "@/components/app/reader"
 import { ArticleSettingsDialog } from "@/components/app/article-settings-dialog"
 import { CharterSettingsDialog } from "@/components/app/charter-settings-dialog"
+import { CharterProjectDialog, type CharterBookAssignment } from "@/components/app/charter-project-dialog"
 import { EnrichDialog } from "@/components/app/enrich-dialog"
 import { Pager, usePager } from "@/components/app/pager"
 import { fmtNumber, relTime } from "@/components/app/format"
@@ -61,6 +62,7 @@ import {
   LoaderCircle,
   Microscope,
   Settings2,
+  BookMarked,
   ShieldCheck,
   SquarePen,
   Newspaper,
@@ -154,6 +156,9 @@ export function QueueScreen() {
   const [settingsArticle, setSettingsArticle] = useState<ArticleCard | null>(null)
   // UI-28 · BB 27 — dialog Cài đặt đề tài (spec riêng từng đề tài tại Cổng 1)
   const [settingsCharter, setSettingsCharter] = useState<CharterCard | null>(null)
+  // 29/11 — dialog DỰ ÁN SÁCH (nút Dự án tại Cổng 1): gán đề tài vào cuốn sách
+  // (+ chương tuỳ chọn) — bài duyệt Cổng 2 sẽ tự động vào chương cần thiết
+  const [projectCharter, setProjectCharter] = useState<CharterCard | null>(null)
   // BB 29 · UI-ENRICH — dialog Nghiên cứu bổ sung (agent ENRICHER chạy nền:
   // kiểm tra số từ/chiều sâu/hấp dẫn/thiếu sót/ảnh → tự viết lại + sinh ảnh + chấm lại)
   const [enrichArticle, setEnrichArticle] = useState<ArticleCard | null>(null)
@@ -405,6 +410,21 @@ export function QueueScreen() {
     )
   }
 
+  // 29/11 — áp gán sách vừa lưu (dialog Dự án) vào đúng thẻ Cổng 1 trong state gates
+  function applyProjectAssignment(projectId: string, assignment: CharterBookAssignment) {
+    setGates((prev) =>
+      prev
+        ? { ...prev, gate1: prev.gate1.map((c) => (c.projectId === projectId ? { ...c, ...assignment } : c)) }
+        : prev,
+    )
+    toast({
+      title: assignment.book ? "Đã gán đề tài vào dự án sách" : "Đã bỏ gán sách cho đề tài",
+      description: assignment.book
+        ? `${assignment.chapter ? `Chương "${assignment.chapter.title}"` : "Agent sẽ tự chọn chương khớp chủ đề"} của "${assignment.book.title}" — bài duyệt Cổng 2 sẽ tự động vào chương cần thiết.`
+        : "Đề tài trở lại bài thường — không nằm trong module Dự án.",
+    })
+  }
+
   // BB 29 · UI-ENRICH — lượt enrich xong: làm mới thẻ + xoá cache bản dịch VI
   // (nội dung bài đã đổi — bản dịch cũ hết hiệu lực, TB bấm Song ngữ sẽ dịch lại)
   function handleEnrichFinished(articleId: string) {
@@ -577,6 +597,7 @@ export function QueueScreen() {
                   onRequestChanges={openChanges}
                   onReject={openReject}
                   onOpenSettings={() => setSettingsCharter(c)}
+                  onOpenProject={() => setProjectCharter(c)}
                 />
               ))}
               <Pager page={g1Pager.page} pages={g1Pager.pages} total={g1Pager.total} onPage={g1Pager.setPage} />
@@ -862,6 +883,13 @@ export function QueueScreen() {
         onSaved={applyProjectSettings}
       />
 
+      {/* ── Dialog DỰ ÁN SÁCH (29/11) — nút Dự án tại Cổng 1: gán đề tài vào cuốn sách ── */}
+      <CharterProjectDialog
+        charter={projectCharter}
+        onOpenChange={(o) => (!o ? setProjectCharter(null) : undefined)}
+        onSaved={applyProjectAssignment}
+      />
+
       {/* ── Dialog Nghiên cứu bổ sung (BB 29 · UI-ENRICH) — agent ENRICHER chạy nền ── */}
       <EnrichDialog
         article={enrichArticle}
@@ -1049,6 +1077,7 @@ function CharterCardItem({
   onRequestChanges,
   onReject,
   onOpenSettings,
+  onOpenProject,
 }: {
   charter: CharterCard
   busyId: string | null
@@ -1057,6 +1086,7 @@ function CharterCardItem({
   onRequestChanges: (t: DecisionTarget) => void
   onReject: (t: DecisionTarget) => void
   onOpenSettings: () => void
+  onOpenProject: () => void
 }) {
   const llmPct = charter.llmBudget > 0 ? Math.min(100, (charter.llmUsed / charter.llmBudget) * 100) : 0
   const target: DecisionTarget = { gate: 1, entityId: charter.projectId, label: charter.code }
@@ -1072,6 +1102,18 @@ function CharterCardItem({
         <div className="flex flex-wrap items-center gap-1.5">
           <DomainBadge domain={charter.domain} />
           <TierBadge tier={charter.productType} />
+          {/* 29/11 — đề tài đã gán vào dự án sách (nút Dự án) — TB thấy ngay gán ở đâu */}
+          {charter.book && (
+            <Badge
+              variant="outline"
+              className="gap-1 border-chart-2/40 bg-chart-2/10 text-[11px] font-medium text-chart-2"
+              title={`Đề tài thuộc dự án sách: ${charter.book.title}`}
+            >
+              <BookMarked className="size-3" aria-hidden />
+              {charter.book.title}
+              {charter.chapter ? ` · ${charter.chapter.title}` : " · tự chọn chương"}
+            </Badge>
+          )}
         </div>
         {charter.charterNote && (
           <p className="rounded-lg bg-accent/50 p-3 text-sm italic text-foreground/80">{charter.charterNote}</p>
@@ -1192,20 +1234,34 @@ function CharterCardItem({
           onRequestChanges={onRequestChanges}
           onReject={onReject}
           preActions={
-            <Button
-              variant="outline"
-              onClick={onOpenSettings}
-              className="gap-2"
-              title={charter.settings.savedAt ? "TB đã lưu cài đặt riêng cho đề tài này" : "Đặt khung số từ, câu hỏi, ý khai thác, ghi chú cho đề tài"}
-            >
-              <Settings2 className="size-4" aria-hidden />
-              Cài đặt
-              {charter.settings.savedAt && (
-                <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />
-              )}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                onClick={onOpenSettings}
+                className="gap-2"
+                title={charter.settings.savedAt ? "TB đã lưu cài đặt riêng cho đề tài này" : "Đặt khung số từ, câu hỏi, ý khai thác, ghi chú cho đề tài"}
+              >
+                <Settings2 className="size-4" aria-hidden />
+                Cài đặt
+                {charter.settings.savedAt && (
+                  <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã lưu cài đặt riêng" />
+                )}
+              </Button>
+              {/* 29/11 — NÚT DỰ ÁN: gán đề tài vào cuốn sách (+ chương) — bài duyệt
+                  Cổng 2 tự động vào chương cần thiết của sách đã chọn */}
+              <Button
+                variant="outline"
+                onClick={onOpenProject}
+                className="gap-2"
+                title="Gán đề tài này vào dự án sách — bài duyệt Cổng 2 sẽ tự động vào chương phù hợp của sách"
+              >
+                <BookMarked className="size-4" aria-hidden />
+                Dự án
+                {charter.book && <span className="size-1.5 rounded-full bg-chart-2" aria-hidden title="Đã gán vào sách" />}
+              </Button>
+            </>
           }
-          note="Cài đặt đề tài chỉ đạo pipeline: truy vấn nguồn theo câu hỏi, dàn ý, khung số từ, ý khai thác + ghi chú cho Writer khi viết bài mới."
+          note="Cài đặt đề tài chỉ đạo pipeline: truy vấn nguồn theo câu hỏi, dàn ý, khung số từ, ý khai thác + ghi chú cho Writer khi viết bài mới. Nút Dự án gán đề tài vào cuốn sách: bài duyệt Cổng 2 sẽ tự vào chương phù hợp của sách đấy."
         />
       </CardFooter>
     </Card>

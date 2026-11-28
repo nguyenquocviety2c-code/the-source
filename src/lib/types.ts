@@ -42,6 +42,10 @@ export type CharterCard = {
   // BB 27 · UI-28 — cài đặt đề tài (dialog Cài đặt tại Cổng 1): khung số từ,
   // câu hỏi nghiên cứu, ý khai thác, ghi chú TB — pipeline dùng khi triển khai đề tài
   settings: ArticleSettings
+  // SÁCH · nút Dự án tại Cổng 1 — đề tài được gán vào cuốn sách nào (+ chương chọn
+  // sẵn; chapter null = khi bài duyệt Cổng 2 agent tự chọn chương khớp chủ đề)
+  book: { id: string; title: string } | null
+  chapter: { id: string; title: string } | null
 }
 
 export type ArticleCard = {

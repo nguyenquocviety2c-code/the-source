@@ -6,6 +6,7 @@ import { db } from "@/lib/db"
 import { Prisma } from "@prisma/client"
 import { guardApi } from "@/lib/auth"
 import { runPhase } from "@/lib/pipeline/phases"
+import { assignArticleToBookChapter, describeAssignMode } from "@/lib/book-assignment"
 import { doiUrl } from "@/lib/research/doi"
 import { normalizeSettingsForUi, effectiveWriterSettings } from "@/lib/article-settings"
 import { parseCategories, CATEGORY_KEYS } from "@/lib/labels"
@@ -20,9 +21,19 @@ async function loadGate1(): Promise<CharterCard[]> {
     where: { gate: 1, decision: "pending" },
     orderBy: { createdAt: "asc" },
   })
+  // 29/11 — hàng Cổng 1 đã lên ~140 charter (duyệt hàng loạt ý tưởng RAG vào sách)
+  // → findUnique TỪNG charter (N+1) chậm ~30s. Batch 1 findMany theo id-in thay thế.
+  const projects = await db.project.findMany({
+    where: { id: { in: pendings.map((d) => d.entityId) } },
+    include: {
+      book: { select: { id: true, title: true } },
+      chapter: { select: { id: true, title: true } },
+    },
+  })
+  const byId = new Map(projects.map((p) => [p.id, p]))
   const out: CharterCard[] = []
   for (const d of pendings) {
-    const p = await db.project.findUnique({ where: { id: d.entityId } })
+    const p = byId.get(d.entityId)
     if (!p) continue
     // UI-28 — cài đặt đề tài (dialog Cài đặt tại Cổng 1): trả bản chuẩn hoá để
     // dialog prefill đúng (chưa lưu → mặc định tier + câu hỏi charter của Scout)
@@ -56,6 +67,8 @@ async function loadGate1(): Promise<CharterCard[]> {
         angles: cs.angles,
         notes: cs.notes,
       },
+      book: p.book ? { id: p.book.id, title: p.book.title } : null,
+      chapter: p.chapter ? { id: p.chapter.id, title: p.chapter.title } : null,
     })
   }
   return out
@@ -242,6 +255,20 @@ export async function POST(req: NextRequest) {
       if (decision === "approve") {
         await db.article.update({ where: { id: article.id }, data: { status: "approved" } })
         effects.push(`Bài "${article.title}" → APPROVED — pha PUBLISH tự chạy nền NGAY (dịch VN → đăng Blogger khi đã kết nối) + cron P6 PUBLISH 15:00 hằng ngày rà lại bài duyệt chưa đăng (BB 10, 23.2)`)
+        // SÁCH (29/11/2026 · TB chỉ thị) — duyệt Cổng 2 xong, ngoài việc đăng Blogger,
+        // bài TỰ ĐỘNG vào chương cần thiết của cuốn sách mà đề tài được gán (chọn sẵn
+        // ở Cổng 1 qua nút Dự án, hoặc agent tự chọn chương khớp chủ đề). Best-effort:
+        // lỗi gán chương không chặn đăng bài.
+        try {
+          const assigned = await assignArticleToBookChapter(article.id)
+          if (assigned) {
+            effects.push(
+              `Sách "${assigned.bookTitle}" — bài đã vào chương "${assigned.chapterTitle}" (${describeAssignMode(assigned.mode)})`,
+            )
+          }
+        } catch (e) {
+          console.error("tự gán chương sách sau duyệt Cổng 2:", e)
+        }
         // fire-and-forget: pha publish (dịch + plan + đăng blogger đến hạn ngay + medium dry-run/live theo token)
         runPhase("publish").catch((err) => console.error("publish phase sau gate2 approve:", err))
       } else if (decision === "reject") {

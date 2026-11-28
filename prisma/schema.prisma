@@ -54,6 +54,7 @@ model Chapter {
   createdAt   DateTime @default(now())
   book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
   articles    Article[]
+  projects    Project[] // đề tài được gán sẵn vào chương này tại Cổng 1 (nút Dự án)
 
   @@index([bookId, order])
 }
@@ -79,10 +80,15 @@ model Project {
   settings         Json? // BB 27 · UI-28 — cài đặt đề tài TB lưu tại Cổng 1 (khung số từ, câu hỏi, ý, ghi chú)
   bookId           String? // thuộc cuốn sách nào (null = đề tài thường, không thuộc sách)
   chapterOrder     Int? // thứ tự chương trong sách — null → xếp theo code
+  // 29/11/2026 — nút DỰ ÁN tại Cổng 1: TB gán đề tài vào cuốn sách ngay khi duyệt
+  // charter. chapterId = chương TB chọn sẵn (null = khi bài duyệt Cổng 2, agent tự
+  // chọn chương khớp chủ đề — book-assignment.ts) → bài publish xong tự vào chương.
+  chapterId        String?
   createdAt        DateTime  @default(now())
   approvedAt       DateTime?
   archivedAt       DateTime?
   book              Book?     @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  chapter          Chapter?  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   articles         Article[]
   jobs             Job[]
   agentRuns        AgentRun[]

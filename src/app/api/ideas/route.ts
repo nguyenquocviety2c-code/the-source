@@ -130,6 +130,10 @@ export async function PATCH(req: NextRequest) {
     question?: string
     context?: string
     field?: string
+    // SÁCH (29/11/2026) — khi bấm "Đã thành đề tài" có thể gán sẵn charter vào
+    // cuốn sách (vd ý tưởng RAG → sách "Bản đồ các hệ thống RAG hiện đại"):
+    // bài publish sau này tự vào chương phù hợp của sách ấy (book-assignment.ts)
+    bookId?: string | null
   } | null
   if (!body?.id) return NextResponse.json({ error: "Thiếu id" }, { status: 400 })
   const data: Record<string, string | null> = {}
@@ -150,6 +154,16 @@ export async function PATCH(req: NextRequest) {
   }
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Không có gì để cập nhật" }, { status: 400 })
 
+  // Kiểm tra cuốn sách (nếu có yêu cầu gán) — chỉ chấp nhận sách còn hoạt động
+  let targetBookId: string | null = null
+  if (typeof body.bookId === "string" && body.bookId) {
+    const book = await db.book.findUnique({ where: { id: body.bookId }, select: { id: true, status: true } })
+    if (!book || book.status === "archived") {
+      return NextResponse.json({ error: "Không tìm thấy cuốn sách (hoặc đã lưu trữ)" }, { status: 400 })
+    }
+    targetBookId = book.id
+  }
+
   // Chuyển thành đề tài: nếu CHƯA có charter (convertedProjectId null) thì tạo mới
   // ở Cổng 1 rồi gắn; nếu có rồi (vd convert lại sau "Mở lại") giữ nguyên charter cũ.
   if (data.status === "converted") {
@@ -162,6 +176,10 @@ export async function PATCH(req: NextRequest) {
     })
     if (!idea) return NextResponse.json({ error: "Không tìm thấy ý tưởng" }, { status: 404 })
     if (idea.convertedProject) {
+      // charter đã có — nếu TB kèm bookId thì cập nhật gán sách cho charter cũ luôn
+      if (targetBookId) {
+        await db.project.update({ where: { id: idea.convertedProjectId! }, data: { bookId: targetBookId, chapterId: null } })
+      }
       await db.idea.update({ where: { id: idea.id }, data })
       return NextResponse.json({ ok: true, projectCode: idea.convertedProject.code, reused: true })
     }
@@ -205,6 +223,8 @@ export async function PATCH(req: NextRequest) {
           llmBudget: 40,
           status: "pending_gate1",
           domain,
+          // gán sẵn vào cuốn sách (nút Dự án ở Cổng 1 cho phép đổi/chọn chương sau)
+          bookId: targetBookId,
           charterNote: `${originNote}. TB bấm "Đã thành đề tài" ngày ${now.toLocaleDateString("vi-VN")} — charter sinh tự động từ module Ý tưởng, chỉnh trước khi duyệt nếu cần.`,
         },
       })
