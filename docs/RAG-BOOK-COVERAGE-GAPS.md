@@ -194,3 +194,63 @@ hệ cụ thể: MegaRAG (IDEA-4), KA-RAG (IDEA-21), TruthfulRAG (IDEA-18), Hipp
   này; LongRAG đã có (bài doc-level vs KG ở ch3).
 - C2 còn lại (DRAGIN, Speculative RAG, Search-o1, step-back, proposition): tạo charter nếu
   muốn trọn bộ; C3 tùy năng lực.
+
+**→ ĐÃ XỬ LÝ (29/11, cập nhật 3): toàn bộ 22 hệ thiếu đã có charter riêng — xem mục G.**
+
+---
+
+## G. ĐÃ BỔ SUNG 22 CHARTER CHO TOÀN BỘ HỆ CÒN THIẾU (29/11/2026 · cập nhật 3)
+
+TB chỉ thị 29/11: bổ sung ĐỦ đề tài để cuốn sách sau này hoàn thành trọn vẹn. Đã rà
+module Ý tưởng (114 ý tưởng new/exploring — 0 khớp 22 hệ thiếu) → tạo mới toàn bộ,
+đi qua đúng quy trình app: POST /api/ideas (origin "tb") → PATCH status=converted
+(sinh charter IDEA-2026-11-126…147 ở Cổng 1 + GateDecision pending) →
+POST /api/projects/{id}/book (gán sẵn chương — bài duyệt Cổng 2 tự vào đúng chương).
+
+Script: `scripts/add-missing-rag-charters.ts` — idempotent (chạy lại không nhân bản).
+
+| Charter | Hệ | Chương |
+|---|---|---|
+| IDEA-2026-11-126 | GraphRAG (kiến trúc) — community summary Leiden, local/global search | 4 |
+| IDEA-2026-11-127 | LightRAG — đồ thị 2 tầng local-global giá rẻ | 4 |
+| IDEA-2026-11-128 | LazyGraphRAG — summarization lười theo nhu cầu | 4 |
+| IDEA-2026-11-129 | ColBERT / late interaction (+ PLAID) | 2 |
+| IDEA-2026-11-130 | Late chunking (Jina AI) | 3 |
+| IDEA-2026-11-131 | Họ bộ nhớ dài hạn: MemGPT/Letta, Mem0, Zep/Graphiti | 4 |
+| IDEA-2026-11-132 | Self-Route — retrieve hay nhét long-context | 6 |
+| IDEA-2026-11-133 | DRAGIN — quyết định khi nào retrieve giữa chừng | 6 |
+| IDEA-2026-11-134 | Speculative RAG + ITER-RETGEN — nháp-kiểm-chứng + vòng lặp | 5 |
+| IDEA-2026-11-135 | Search-o1 — pause-reason-search-resume | 6 |
+| IDEA-2026-11-136 | Step-back prompting | 1 |
+| IDEA-2026-11-137 | SiReRAG — đơn vị đa hạt độ phân giải + semantic triple | 4 |
+| IDEA-2026-11-138 | StructRAG — router cấu trúc theo loại câu hỏi | 6 |
+| IDEA-2026-11-139 | KAPING / GNN-RAG / SubgraphRAG — chọn subgraph bằng GNN | 4 |
+| IDEA-2026-11-140 | HippoRAG 2 — continual learning không tham số | 4 |
+| IDEA-2026-11-141 | Proposition retrieval — Dense X / PROPS | 3 |
+| IDEA-2026-11-142 | DSPy — compile pipeline theo metric + golden set | 8 |
+| IDEA-2026-11-143 | GPTCache — semantic caching + ngưỡng an toàn | 6 |
+| IDEA-2026-11-144 | Tự xây vs LlamaIndex / LangGraph / Haystack | 0 |
+| IDEA-2026-11-145 | Kinh điển tiền hiện đại: Lewis 2020, REALM, FiD, RETRO, kNN-LM, REPLUG | 0 |
+| IDEA-2026-11-146 | Self-Ask / ReAct — phân rã câu hỏi + hành động giữa suy luận | 6 |
+| IDEA-2026-11-147 | RAGAS / ARES / TruLens — bộ metric faithfulness… | 8 |
+
+Ghi chú va chạm: charter RAGAS dùng khoá idempotency "trulens" vì tiêu đề RAGS-12 cũ
+("Đo lường RAG: RAGAS, ARES…") đã chứa "ragas" — nhưng bài đã publish của RAGS-12 chỉ
+về bias LLM-judge + golden set, không phủ bộ metric, nên charter riêng vẫn cần thiết.
+
+Phân bổ chương: ch0 ×2, ch1 ×1, ch2 ×1, ch3 ×2, ch4 ×7, ch5 ×1, ch6 ×6, ch8 ×2.
+Kiểm chứng sau tạo: 22/22 status pending_gate1 · 22/22 GateDecision gate-1 pending ·
+22/22 ý tưởng liên kết 2 chiều (origin "tb") · sách lên 159 charter (17 active +
+142 pending_gate1).
+
+## H. TRẠNG THÁI SAU BỔ SUNG — bản đồ giờ ĐỦ CHARTER CHO MỌI HỆ
+
+- Mọi hệ C1/C2/C3 (22 hệ mục C) giờ đều có charter riêng; tên hệ nằm ngay trong câu
+  hỏi charter → tiêu đề bài sau này mang tên hệ (xử lý lưu ý mục D ngay từ gốc).
+- Tuyến hoàn thiện sách khi TB sẵn sàng: duyệt theo lượt — (1) 5–7 charter chọn lọc
+  từ backlog cũ (mục F.4 — lấp hố chủ đề), (2) 22 charter mới ưu tiên C1 trước
+  (lấp hố tên hệ), (3) phần C2/C3 còn lại tùy nhịp. Mỗi lần duyệt Cổng 1, pipeline
+  tự chạy research → write → Cổng 2 như thường lệ.
+- Đến khi toàn bộ 24+22 = 46 bài tích luỹ, sách đủ điều kiện biên tập thành bản
+  đồ đầy đủ 8 chương theo đúng lời hứa ở subtitle (trừ con số "13 chương" — lỗi
+  subtitle cũ, chờ TB chỉ thị mới sửa).
