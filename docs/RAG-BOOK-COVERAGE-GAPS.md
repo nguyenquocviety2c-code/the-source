@@ -106,3 +106,91 @@ hoặc subtitle chương khi tích luỹ đủ.
 - Thiếu hoàn toàn: **8 hệ ưu tiên cao** (mục C1) + **10 hệ trung bình** (C2) + 4 tùy chọn (C3).
 - Backlog 120 charter ở Cổng 1 phủ tốt các **chủ đề** (rerank, hybrid, agentic, multimodal) nhưng hầu như **không gọi tên hệ cụ thể** — nếu duyệt tiếp từ backlog, các hệ C1 vẫn không tự được lấp; cần Scout/TB tạo charter mới theo danh sách C1.
 - Đường hoàn thiện đề xuất: C1 (8 hệ) → C2 chọn lọc (DRAGIN, Speculative RAG, StructRAG, SiReRAG, HippoRAG 2, step-back) → C3 tùy năng lực.
+
+---
+
+## F. ĐỐI CHIẾU BACKLOG CỔNG 1 VỚI CÁC MẢNH THIẾU (29/11/2026 · cập nhật 2)
+
+Câu hỏi: 120 charter RAG đang chờ Cổng 1 (17 active không tính) có đủ lấp các mảnh thiếu
+mục C không, nếu TB chỉ chọn lọc "cái cần thiết" chứ không đưa hết vào sách?
+
+### F.1. Phân bố 120 charter theo trục chủ đề
+
+| Trục | ~Số | Trạng thái trục trong sách |
+|---|---|---|
+| Họ rerank (tổng quát, LTR, đa tầng, RRF+rerank) | 23 | **HỐ THẬT** — ch2 hứa "rerankers, learning-to-rank" nhưng chưa có bài nào |
+| Biến thể RRF/fusion (tham số k, hàm reciprocal, robustness) | 17 | ĐÃ CÓ 3 bài — dư thừa |
+| Hybrid search (dense+sparse, vector+graph) | 13 | **HỐ THẬT** — chưa có bài nền tảng |
+| Hippocampal memory index (họ HippoRAG) | 14 | ĐÃ CÓ 1 bài — dư thừa |
+| Kiến trúc tầng & độ sâu (two/three-tier, retrieval trees, adaptive depth) | 11 | NỬA HỐ — ch6 hứa "adaptive depth" |
+| HyDE follow-ups (LLM-generated docs) | 8 | ĐÃ CÓ 2 bài — dư thừa |
+| Agentic (MegaRAG, KA-RAG, planning, structure-switch) | 6 | **HỐ THẬT** — ch6 hứa "agentic retrieval" |
+| Multimodal (units, fusion, tripartite) | 6 | NỬA HỐ — mặt fusion đã có cross-modal RRF ở Cổng 2 |
+| Context-augmented embeddings follow-ups | 5 | ĐÃ CÓ 1 bài — dư thừa |
+| Reflection tokens follow-ups | 5 | ĐÃ CÓ 1 bài — dư thừa |
+| Đánh giá (LLM-judge, bias) | 2 | ĐÃ CÓ 2–3 bài — dư thừa |
+| Lẻ tẻ (temporal/real-time, RL, tiny models, world models, query rewriting KG, TruthfulRAG…) | 10 | Vài mảnh quý |
+
+**≈40% backlog dư thừa** (RRF 17 + hippocampal 14 + HyDE 8 + context-augmented 5 +
+reflection 5 = 49 charter làm sâu thêm trục sách đã có bài). Chỉ 4/120 charter gọi tên
+hệ cụ thể: MegaRAG (IDEA-4), KA-RAG (IDEA-21), TruthfulRAG (IDEA-18), HippoRAG (IDEA-56
+— hệ đã có bài; dùng làm đường nâng cấp HippoRAG 2).
+
+### F.2. Đối chiếu từng hệ thiếu (mục C) với backlog — theo SUBSTANCE (không cần đúng tên)
+
+**C1 — 8 hệ ưu tiên cao: 0/8 có charter lấp được.**
+
+| Hệ | Charter gần nhất | Kết luận |
+|---|---|---|
+| GraphRAG (kiến trúc) | IDEA-36, -73 (so sánh KG vs tree/hybrid — không phải community summary + local/global search) | KHÔNG lấp được |
+| LightRAG | không có | KHÔNG |
+| LazyGraphRAG | không có | KHÔNG |
+| ColBERT / late interaction | IDEA-105 (token-level granularity — không có multi-vector/maxsim) | KHÔNG |
+| Late chunking | IDEA-27 (chi phí re-embed — không phải embed-trước-cắt-sau) | KHÔNG |
+| MemGPT/Letta, Mem0, Zep | không có (họ hippocampal là memory index, khác trục quản lý bộ nhớ hội thoại) | KHÔNG |
+| RAGAS / ARES / TruLens | IDEA-113, -39 (đều phía judge/bias — không phải bộ metric faithfulness/context precision) | KHÔNG |
+| Self-Route | IDEA-37, -75, -77 (adaptive depth — trục "retrieve sâu bao nhiêu", không phải "retrieve hay nhét long-context") | KHÔNG |
+
+**C2 — 10 hệ trung bình: 4 hệ được phủ MỘT PHẦN.**
+
+| Hệ | Charter phủ một phần | Mức phủ |
+|---|---|---|
+| StructRAG | IDEA-106 (tự chuyển doc-level ↔ KG theo truy vấn), -109 (RL chọn policy) | ~70% (thiếu bảng/catalog) |
+| SiReRAG | IDEA-57 (cây độ sâu không đồng nhất = multi-granularity), -86 | ~60% (thiếu semantic triple) |
+| HippoRAG 2 | IDEA-56 (đích danh HippoRAG + adaptive tree), -61 (neurogenesis = continual) | ~60% |
+| Subgraph (KAPING/GNN-RAG/SubgraphRAG) | IDEA-4 (MegaRAG + subgraph retrieval) | ~50% (trong khung agentic) |
+| DSPy | IDEA-71 (train fusion params), -93 (adaptive k), -83, -109 | ~40% (thiếu khung compile theo metric + golden set) |
+| DRAGIN, Speculative RAG, Search-o1, step-back, proposition | IDEA-103, -102, -105, -118 chỉ chạm rìa | ≤30% |
+
+**C3 — 4 tùy chọn: 0/4 có charter** (GPTCache, LlamaIndex/LangGraph, kinh điển Lewis/REALM/FiD/RETRO, Self-Ask/ReAct — chỉ chạm rìa bởi IDEA-103/-102).
+
+### F.3. Kết luận đối chiếu
+
+1. **Backlog KHÔNG đầy đủ cho các mảnh thiếu theo TÊN HỆ**: 22 hệ thiếu → chỉ ~4 hệ được
+   phủ một phần substance (StructRAG, SiReRAG, HippoRAG 2, subgraph), **0/8 hệ ưu tiên cao
+   (C1) có charter**. Duyệt hết 120 charter cũng không tự xuất hiện bài về GraphRAG kiến
+   trúc, LightRAG, ColBERT, late chunking, RAGAS, Self-Route…
+2. **Backlog ĐỦ cho các HỐ CHỦ ĐỀ mà mô tả chương đã hứa** — rerank, hybrid, agentic,
+   TruthfulRAG, adaptive depth, query rewriting. Đây là sức mạnh thật của backlog.
+
+### F.4. Chọn lọc đề xuất từ backlog ("chỉ cái cần thiết" — duyệt 5, mở rộng tối đa 7)
+
+| # | Charter | Chương | Lý do |
+|---|---|---|---|
+| 1 | IDEA-2026-11-79 | 2 | Bài nền tảng họ rerank — hố lớn nhất, ch2 hứa từ đầu |
+| 2 | IDEA-2026-11-82 (hoặc -16) | 2 | Hybrid dense+sparse nền tảng — xương sống fusion |
+| 3 | IDEA-2026-11-4 | 6 | MegaRAG + subgraph — lấp hố agentic + nửa C2.15 |
+| 4 | IDEA-2026-11-18 | 5 | TruthfulRAG — ch5 đích danh trong mô tả chương |
+| 5 | IDEA-2026-11-98 | 1 | Query rewriting trên KG — hố duy nhất của ch1 có charter |
+| 6 | (tùy chọn) IDEA-2026-11-37 hoặc -75 | 6 | Adaptive depth — ch6 hứa |
+| 7 | (tùy chọn) IDEA-2026-11-71 | 2 | LTR + train fusion params — đón đầu substance DSPy |
+
+### F.5. Phần bắt buộc phải tạo CHARTER MỚI (backlog không tự lấp được)
+
+- **8 hệ C1** (GraphRAG kiến trúc, LightRAG, LazyGraphRAG, ColBERT, late chunking,
+  MemGPT/Mem0/Zep, RAGAS/ARES, Self-Route): thêm Ý tưởng mới (origin "tb" — module Ý tưởng)
+  rồi bấm "Đã thành đề tài", hoặc để Scout đề xuất.
+- Lưu ý biên tập: subtitle sách đích danh **RAGAS** — hiện KHÔNG có charter nào lấp được tên
+  này; LongRAG đã có (bài doc-level vs KG ở ch3).
+- C2 còn lại (DRAGIN, Speculative RAG, Search-o1, step-back, proposition): tạo charter nếu
+  muốn trọn bộ; C3 tùy năng lực.
