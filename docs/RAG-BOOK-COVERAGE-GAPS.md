@@ -254,3 +254,29 @@ Kiểm chứng sau tạo: 22/22 status pending_gate1 · 22/22 GateDecision gate-
 - Đến khi toàn bộ 24+22 = 46 bài tích luỹ, sách đủ điều kiện biên tập thành bản
   đồ đầy đủ 8 chương theo đúng lời hứa ở subtitle (trừ con số "13 chương" — lỗi
   subtitle cũ, chờ TB chỉ thị mới sửa).
+
+## I. CHỐT BIÊN TẬP (29/11/2026 · cập nhật 4): KHÔNG ĐƯA HƯỚNG DẪN TRIỂN KHAI VÀO SÁCH
+
+TB hỏi 29/11: cuốn sách có nên kèm hướng dẫn triển khai các hệ RAG không — cá nhân
+TB thấy không phù hợp. Chốt theo đề xuất của phiên đánh giá: **SÁCH LÀ BẢN ĐỒ QUYẾT
+ĐỊNH, KHÔNG PHẢI COOKBOOK.**
+
+- Lý do chốt: (1) code chết nhanh (nhịp đổi API 3–6 tháng) trong khi cơ chế sống
+  theo năm — sách lẫn code sẽ tự mất uy tín phần vững vàng bên trong; (2) kỷ luật
+  bằng chứng DOI của toà soạn không kiểm chứng được code snippet (đúng theo phiên
+  bản, sai theo phiên bản — không ai "chấm nguồn" cho một dòng API call); (3) khổ
+  bài quick 300–8.000 từ không chứa nổi cơ chế + bằng chứng + hướng dẫn dựng cùng
+  lúc; (4) người cần code có docs chính thức của các framework — nơi code được
+  bảo trì liên tục.
+- Phân tầng để tránh nhầm: tầng "triển khai có suy nghĩ" (chọn hệ nào, chi phí
+  bao nhiêu, ngưỡng áp dụng) ĐÃ có sẵn trong 22 charter mục G — giữ nguyên; tầng
+  thực hành (code, config, dựng demo) KHÔNG đưa vào sách; tầng production đã loại
+  khỏi phạm vi từ kế hoạch gốc.
+- Hai sợi chỉ đỏ nhẹ được giữ (không phải tutorial): (a) giọng "chúng ta đã dựng
+  hệ này" — đối chiếu với hệ RAG thật của toà soạn (Leiden, golden set 80 câu, giá
+  token thật, soft-router) là lớp kinh nghiệm triển khai duy nhất của sách;
+  (b) khi duyệt Cổng 1, TB có thể thêm angle "Nếu dựng thật, bắt đầu từ đâu"
+  (3–4 câu: repo/công cụ chuẩn mực, tham số quyết định chất lượng, bẫy phổ biến)
+  vào cài đặt charter — KHÔNG dùng khối code.
+- Chuẩn duyệt áp dụng cho TOÀN BỘ 142 charter pending_gate1 của sách. Hiện trạng
+  giữ nguyên: 0/24 bài publish có khối code — Writer không bị yêu cầu viết code.
