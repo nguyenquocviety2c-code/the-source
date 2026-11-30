@@ -6,8 +6,8 @@ Ngày: 29/11/2026 · Người rà: TB (qua agent) · File: `docs/RAG-BOOK-COVERA
 rà chuỗi tên hệ trong nội dung toàn bộ 34 bài thuộc sách (971k ký tự corpus) + 137 charter
 (17 active, 120 chờ Cổng 1). Tiêu chí "được nhắc đến" = có bài riêng hoặc charter riêng về hệ đó.
 
-**Hiện trạng:** 184 trang · 8 chương · 21 bài đã publish · 3 bài đang chờ Cổng 2
-(cross-modal RRF, auto-KG error propagation, eval chasm) · 120 charter backlog.
+**Hiện trạng (30/11 · cập nhật 6):** 8 chương · 17 bài đã publish · 6 bài đang chờ Cổng 2 (5 bài lõi
+mục F.4 + eval chasm — gỡ về chờ TB duyệt tay theo chỉ thị 30/11) · 137 charter backlog.
 
 ---
 
@@ -187,8 +187,14 @@ hệ cụ thể: MegaRAG (IDEA-4), KA-RAG (IDEA-21), TruthfulRAG (IDEA-18), Hipp
 
 **→ ĐÃ XỬ LÝ (30/11, cập nhật 5): 5 charter lõi (79, 82, 4, 18, 98) đã duyệt Cổng 1 →
 pipeline research/write/chấm (avg 8.53–9.27) → duyệt Cổng 2 → đăng Blogger thật cả
-EN+VI, tự vào đúng chương (ch2×2, ch6, ch5, ch1) — sách lên 23 bài đã đăng ≈ 266
-trang. Mục tiêu F.4 "lấp hố chủ đề" hoàn tất; 2 mục tùy chọn (-37/-75, -71) còn chờ.**
+EN+VI, tự vào đúng chương (ch2×2, ch6, ch5, ch1). Mục tiêu F.4 "lấp hố chủ đề" hoàn tất;
+2 mục tùy chọn (-37/-75, -71) còn chờ.**
+
+**→ GỠ VỀ CỔNG 2 (30/11 · cập nhật 6 — TB chỉ thị): 6 bài trên (5 lõi + bài Evaluation
+Chasm IDEA-121 trượt theo cùng lượt chạy) đã đăng khi chưa chờ TB duyệt → gỡ 12 post
+Blogger (EN+VI) vào thùng rác, cả 6 bài đặt lại `pending_gate2` chờ TB duyệt tay.
+TB bấm Duyệt tại Cổng 2 → pipeline tự đăng lại (tái dùng bản VI sẵn — không tốn LLM,
+tự vào đúng chương cũ). Script: `scripts/revert-published-to-gate2.ts` (idempotent).**
 
 ### F.5. Phần bắt buộc phải tạo CHARTER MỚI (backlog không tự lấp được)
 
@@ -252,11 +258,19 @@ Kiểm chứng sau tạo: 22/22 status pending_gate1 · 22/22 GateDecision gate-
 
 - Mọi hệ C1/C2/C3 (22 hệ mục C) giờ đều có charter riêng; tên hệ nằm ngay trong câu
   hỏi charter → tiêu đề bài sau này mang tên hệ (xử lý lưu ý mục D ngay từ gốc).
+- **TB chỉ thị 30/11 (cập nhật 6) — 2 quy tắc trình tự từ nay:**
+  (a) **KHÔNG tự duyệt Cổng 2** — bài đến Cổng 2 thì DỪNG chờ TB đọc và duyệt tay,
+  chỉ đăng Blogger sau phán quyết của TB (đợt 30/11 sáng là bài học: 6 bài bị tự
+  đăng rồi phải gỡ về);
+  (b) **ưu tiên HỆ CÒN THIẾU trước** — lượt duyệt Cổng 1 kế tiếp chọn từ 22 charter
+  mục G trước mọi charter backlog khác: 8 hệ C1 trước (IDEA-126…132 + 147 — GraphRAG
+  kiến trúc, LightRAG, LazyGraphRAG, ColBERT, late chunking, MemGPT/Mem0/Zep,
+  Self-Route, RAGAS/ARES/TruLens), rồi 14 hệ C2/C3 còn lại (IDEA-133…146).
 - Tuyến hoàn thiện sách khi TB sẵn sàng: duyệt theo lượt — (1) 5–7 charter chọn lọc
-  từ backlog cũ (mục F.4 — lấp hố chủ đề) → **ĐÃ DUYỆT 30/11 (5 lõi mục F.4 đăng
-  Blogger + vào đúng chương, xem cập nhật 5 ở F.4)**; (2) 22 charter mới ưu tiên C1 trước
-  (lấp hố tên hệ), (3) phần C2/C3 còn lại tùy nhịp. Mỗi lần duyệt Cổng 1, pipeline
-  tự chạy research → write → Cổng 2 như thường lệ.
+  từ backlog cũ (mục F.4 — lấp hố chủ đề) → **ĐÃ DUYỆT 30/11 (5 lõi + eval chasm;
+  6 bài gỡ về Cổng 2 chờ TB duyệt tay — cập nhật 6)**; (2) 22 charter mới ưu tiên
+  C1 trước (lấp hố tên hệ), (3) phần C2/C3 còn lại tùy nhịp. Mỗi lần duyệt Cổng 1,
+  pipeline tự chạy research → write → Cổng 2 như thường lệ (rồi chờ TB duyệt).
 - Đến khi toàn bộ 24+22 = 46 bài tích luỹ, sách đủ điều kiện biên tập thành bản
   đồ đầy đủ 8 chương theo đúng lời hứa ở subtitle (trừ con số "13 chương" — lỗi
   subtitle cũ, chờ TB chỉ thị mới sửa).
