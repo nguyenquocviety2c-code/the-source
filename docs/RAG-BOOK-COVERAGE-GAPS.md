@@ -185,6 +185,11 @@ hệ cụ thể: MegaRAG (IDEA-4), KA-RAG (IDEA-21), TruthfulRAG (IDEA-18), Hipp
 | 6 | (tùy chọn) IDEA-2026-11-37 hoặc -75 | 6 | Adaptive depth — ch6 hứa |
 | 7 | (tùy chọn) IDEA-2026-11-71 | 2 | LTR + train fusion params — đón đầu substance DSPy |
 
+**→ ĐÃ XỬ LÝ (30/11, cập nhật 5): 5 charter lõi (79, 82, 4, 18, 98) đã duyệt Cổng 1 →
+pipeline research/write/chấm (avg 8.53–9.27) → duyệt Cổng 2 → đăng Blogger thật cả
+EN+VI, tự vào đúng chương (ch2×2, ch6, ch5, ch1) — sách lên 23 bài đã đăng ≈ 266
+trang. Mục tiêu F.4 "lấp hố chủ đề" hoàn tất; 2 mục tùy chọn (-37/-75, -71) còn chờ.**
+
 ### F.5. Phần bắt buộc phải tạo CHARTER MỚI (backlog không tự lấp được)
 
 - **8 hệ C1** (GraphRAG kiến trúc, LightRAG, LazyGraphRAG, ColBERT, late chunking,
@@ -248,7 +253,8 @@ Kiểm chứng sau tạo: 22/22 status pending_gate1 · 22/22 GateDecision gate-
 - Mọi hệ C1/C2/C3 (22 hệ mục C) giờ đều có charter riêng; tên hệ nằm ngay trong câu
   hỏi charter → tiêu đề bài sau này mang tên hệ (xử lý lưu ý mục D ngay từ gốc).
 - Tuyến hoàn thiện sách khi TB sẵn sàng: duyệt theo lượt — (1) 5–7 charter chọn lọc
-  từ backlog cũ (mục F.4 — lấp hố chủ đề), (2) 22 charter mới ưu tiên C1 trước
+  từ backlog cũ (mục F.4 — lấp hố chủ đề) → **ĐÃ DUYỆT 30/11 (5 lõi mục F.4 đăng
+  Blogger + vào đúng chương, xem cập nhật 5 ở F.4)**; (2) 22 charter mới ưu tiên C1 trước
   (lấp hố tên hệ), (3) phần C2/C3 còn lại tùy nhịp. Mỗi lần duyệt Cổng 1, pipeline
   tự chạy research → write → Cổng 2 như thường lệ.
 - Đến khi toàn bộ 24+22 = 46 bài tích luỹ, sách đủ điều kiện biên tập thành bản
