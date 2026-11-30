@@ -185,7 +185,7 @@ export type BookChapterArticle = {
   lang: string
   wordCount: number | null
   avgScore: number | null // điểm hội đồng 3 reviewer — ngưỡng đạt: TRÊN 8
-  viReady: boolean // đã có bản VI đã soát (viReviewedAt) hoặc TB tự biên tập
+  viReady: boolean // đã có bản dịch VI (dịch xong là dùng — VI-REVIEWER đã bỏ 29/11, TB trực tiếp biên tập)
   createdAt: string
   chapterOrder: number | null
 }

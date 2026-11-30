@@ -40,7 +40,9 @@ export async function GET() {
           const avg = a.reviews.length
             ? Math.round((a.reviews.reduce((s, r) => s + r.total, 0) / a.reviews.length) * 100) / 100
             : null
-          const viReady = !!a.viReviewedAt || !!(a.settings as { viEditedByTb?: boolean } | null)?.viEditedByTb
+          // 29/11 — VI-REVIEWER đã bỏ (chỉ thị TB): "VI sẵn sàng" = đã có bản dịch
+          // (contentVi) — dịch xong là dùng, TB trực tiếp biên tập qua vi-edit.
+          const viReady = !!(a.contentVi && a.titleVi)
           return {
             id: a.id,
             slug: a.slug,

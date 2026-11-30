@@ -5,7 +5,6 @@ import { runIngestion, recheckStaleSources } from "./ingest"
 import { proposeCharters, insertCharters } from "../agents/scout"
 import { collectSources, makeOutline, type RetrievedSource } from "../agents/researcher"
 import { draftArticle, translateArticle } from "../agents/writer"
-import { reviewViTranslation } from "../agents/vi-reviewer"
 import { extractIdeasFromArticle } from "../agents/ideas"
 import { factCheckArticle } from "../agents/factcheck"
 import { illustrateArticle, reembedImagesForVi } from "../agents/illustrator"
@@ -168,8 +167,9 @@ export async function finishArticleChain(
       data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}` },
     })
     // AUTO-VI (chỉ thị TB 28/11): bài EN hoàn thành với điểm ≥ 8 (đóng gói lên Cổng 2)
-    // → TỰ ĐỘNG mở job dịch + soát VI ngay, không đợi TB bấm Song ngữ. Job chạy nền
+    // → TỰ ĐỘNG mở job dịch VI ngay, không đợi TB bấm Song ngữ. Job chạy nền
     // theo đúng mô hình job của route translate (idempotent — có sẵn/đang chạy thì bỏ).
+    // 29/11 — VI-REVIEWER đã bỏ (chỉ thị TB): job chỉ dịch; TB trực tiếp biên tập.
     // Best-effort: lỗi mở job không bao giờ chặn bài lên cổng (TB bấm Song ngữ là chạy tay).
     let autoVi: string = "?"
     try {
@@ -484,7 +484,8 @@ async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
             data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },
           })
           // AUTO-VI (chỉ thị TB 28/11) — đồng bộ gate2_package của chuỗi research:
-          // bài đạt ≥ 8 lên Cổng 2 qua lưới an toàn cũng tự mở job dịch + soát VI.
+          // bài đạt ≥ 8 lên Cổng 2 qua lưới an toàn cũng tự mở job dịch VI
+          // (29/11 — không còn bước soát: VI-REVIEWER đã bỏ theo chỉ thị TB).
           try {
             await startViTranslationJob(article.id)
           } catch {
@@ -535,26 +536,13 @@ async function phasePublish(runner: StepRunner): Promise<PhaseSummary> {
             contentMd: article.contentMd ?? "",
             canonicalUrl: null,
           })
-          // 23/11 — TRANSLATION-REVIEWER: bản dịch mới sinh tại pha đăng (TB duyệt
-          // nhanh không bật Song ngữ) cũng phải được soát trước khi tạo bài con.
-          // Cache vào contentVi + soát (reviewer tự vá + ghi viReviewedAt), best-effort:
-          // soát hỏng thì vẫn đăng bản chưa soát như trước nay (không chặn pha).
+          // 29/11 — VI-REVIEWER đã bỏ (chỉ thị TB — tiết kiệm token): bản dịch
+          // sinh tại pha đăng KHÔNG soát tự động nữa; TB biên tập trực tiếp qua
+          // vi-edit tại Cổng 2 nếu muốn chỉnh.
           await db.article.update({
             where: { id: article.id },
             data: { contentVi: t.contentMd, titleVi: t.title, contentViAt: new Date() },
           })
-          try {
-            await reviewViTranslation(article.id)
-            const refreshed = await db.article.findUnique({
-              where: { id: article.id },
-              select: { contentVi: true, titleVi: true },
-            })
-            if (refreshed?.contentVi && refreshed.titleVi) {
-              t = { title: refreshed.titleVi, contentMd: refreshed.contentVi }
-            }
-          } catch (e) {
-            console.error(`[publish] VI-REVIEWER soát lỗi (best-effort, đăng bản chưa soát): ${(e as Error).message}`)
-          }
         }
         const viArticle = await db.article.create({
           data: {

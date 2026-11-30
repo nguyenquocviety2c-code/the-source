@@ -26,7 +26,6 @@ import {
   ImageIcon,
   CheckCircle2,
   CircleDashed,
-  BadgeCheck,
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -100,14 +99,7 @@ const AGENTS: AgentSpec[] = [
     name: "Translator",
     team: "Xuất bản",
     phase: "PUBLISH",
-    desc: "Dịch bản VN cho Blogger (canonical trỏ Medium) — chạy trong pha PUBLISH sau khi TB duyệt Cổng 2.",
-  },
-  {
-    icon: BadgeCheck,
-    name: "Translation-Reviewer",
-    team: "Kiểm định",
-    phase: "SAU KHI DỊCH (tự động)",
-    desc: "Soát độc lập bản dịch VI (người soát ≠ người dịch): chính tả/đánh máy · thuật ngữ sai chuẩn · thuật ngữ phải giữ nguyên tiếng Anh (LLM, RAG, embedding…) · ngữ pháp/câu từ · nghĩa méo so bản EN — vá có guard an toàn, báo cáo cho TB tại Cổng 2.",
+    desc: "Dịch bản VN cho Blogger (canonical trỏ Medium) — chạy trong pha PUBLISH sau khi TB duyệt Cổng 2. 29/11: VI-REVIEWER đã bỏ theo chỉ thị TB — bản dịch không soát tự động, TB trực tiếp biên tập qua vi-edit.",
   },
   {
     icon: Send,

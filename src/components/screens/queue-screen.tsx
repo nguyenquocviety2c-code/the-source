@@ -68,8 +68,6 @@ import {
   Newspaper,
   TriangleAlert,
   X,
-  BadgeCheck,
-  RotateCw,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { ArticleCard, ArticleSettings, CharterCard, ClaimCard, GatesResponse } from "@/lib/types"
@@ -93,39 +91,25 @@ const QTYPE_TONE: Record<string, string> = {
 
 // UI-27 · BB 27 — bản dịch VI cho dialog đọc song ngữ: cache theo articleId để
 // tắt/bật lại không gọi LLM lần nữa (bản dịch cũng được backend cache vào contentVi)
-// 23/11 — TRANSLATION-REVIEWER: bản VI TB đọc luôn là bản ĐÃ ĐƯỢC SOÁT (dịch xong
-// backend tự chạy soát: chính tả, thuật ngữ, ngữ pháp, nghĩa) — kèm báo cáo + nút soát lại.
-type ViReviewInfo = {
-  at: string
-  model: string
-  pairs: number
-  fixesApplied: { find: string; replace: string; reason: string; note: string }[]
-  fixesSkipped: { find: string; reason: string }[]
-  issues: string[]
-  titleFixed: boolean
-  changed: boolean
-}
+// 29/11 — VI-REVIEWER đã bỏ (chỉ thị TB — tiết kiệm token): bản VI dịch xong là
+// bản TB đọc; TB trực tiếp biên tập qua "Chỉnh sửa bản dịch" (vi-edit).
 type ViEntry = {
   status: "loading" | "done" | "error"
   title?: string
   contentMd?: string
   error?: string
-  review?: ViReviewInfo | null
-  reviewError?: string | null
-  phase?: "translating" | "reviewing"
-  // 24/11 — bản VI do TB tự biên tập (đã lưu qua vi-edit): bản CHÍNH — không soi lại
+  phase?: "translating"
+  // 24/11 — bản VI do TB tự biên tập (đã lưu qua vi-edit): bản CHÍNH
   tbEdited?: boolean
 }
 type TranslateResponse = {
   ok: boolean
   cached: boolean
   status?: "done" | "started" | "in_progress" | "error"
-  phase?: "translating" | "reviewing"
+  phase?: "translating"
   title?: string
   contentMd?: string
   error?: string
-  review?: ViReviewInfo | null
-  reviewError?: string | null
   tbEdited?: boolean
 }
 
@@ -231,15 +215,14 @@ export function QueueScreen() {
   // rồi trả NGAY (started/in_progress); job xong ghi cache DB → vòng poll kế trả
   // bài dịch. Mỗi request chỉ sống <1s nên gateway không bao giờ cắt (hồi đó
   // request mở 60–74s bị cắt → "Lỗi HTTP 502 — phản hồi không hợp lệ").
-  // 23/11: job giờ là chuỗi DỊCH → SOÁT (TRANSLATION-REVIEWER) — poll chờ tới khi
-  // soát xong mới trả bài (trừ khi soát lỗi: trả bản chưa soát + cảnh báo).
+  // 29/11: job chỉ DỊCH (VI-REVIEWER đã bỏ) — dịch xong là trả bài.
   const loadVi = useCallback(async (articleId: string): Promise<void> => {
     if (viInFlight.current.has(articleId)) return
     viInFlight.current.add(articleId)
     setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading" } }))
     try {
       // KHÔNG GIỚI HẠN THỜI GIAN (chỉ thị TB 25/11 — vụ bài dài "Retrieval Units"
-      // 64k ký tự: dịch + soát chạy hết ~16 phút phía server, vượt mốc 240s cũ →
+      // 64k ký tự: dịch chạy hết ~16 phút phía server, vượt mốc 240s cũ →
       // TB thấy lỗi "chưa xong sau 240 giây" dù job vẫn chạy tới khi xong trọn vẹn).
       // Vòng poll đi theo job tới khi XONG hoặc LỖI: job chết giữa chừng (server
       // restart) → POST /translate tự mở lại job → vòng poll tự lành; server chết
@@ -254,8 +237,6 @@ export function QueueScreen() {
               status: "done",
               title: res.title!,
               contentMd: res.contentMd!,
-              review: res.review ?? null,
-              reviewError: res.reviewError ?? null,
               tbEdited: res.tbEdited ?? false,
             },
           }))
@@ -266,45 +247,6 @@ export function QueueScreen() {
         }
         if (res.status === "error" && res.error) throw new Error(res.error)
         await new Promise((r) => setTimeout(r, 5000))
-      }
-    } catch (e) {
-      setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
-    } finally {
-      viInFlight.current.delete(articleId)
-    }
-  }, [])
-
-  // 23/11 — nút "Soát lại bản dịch": TRANSLATION-REVIEWER chạy lại trên bản VI
-  // hiện có (force), sau đó tải lại bản đã soát + báo cáo mới vào cache local.
-  const reReviewVi = useCallback(async (articleId: string): Promise<void> => {
-    if (viInFlight.current.has(articleId)) return
-    viInFlight.current.add(articleId)
-    setViEntries((prev) => ({ ...prev, [articleId]: { status: "loading", phase: "reviewing" } }))
-    try {
-      // KHÔNG GIỚI HẠN THỜI GIAN — cùng lý do loadVi (bài dài soát từng cặp mục
-      // EN↔VI có thể quá 240s; kèm retry 429 còn lâu hơn). Vòng poll đi theo job
-      // tới khi soát XONG/LỖI; lỗi quota là vĩnh viễn → server trả error → dừng ngay.
-      for (;;) {
-        const res = await apiPost<TranslateResponse>(`/api/articles/${articleId}/vi-review`, {})
-        if (res.status === "error" && res.error) throw new Error(res.error)
-        if (res.status === "done") break
-        await new Promise((r) => setTimeout(r, 5000))
-      }
-      // tải lại bản đã soát (cache phía backend đã cập nhật)
-      const t = await apiPost<TranslateResponse>(`/api/articles/${articleId}/translate`, {})
-      if (t.contentMd && t.title) {
-        setViEntries((prev) => ({
-          ...prev,
-          [articleId]: {
-            status: "done",
-            title: t.title!,
-            contentMd: t.contentMd!,
-            review: t.review ?? null,
-            reviewError: t.reviewError ?? null,
-          },
-        }))
-      } else {
-        throw new Error("Không tải lại được bản dịch sau khi soát")
       }
     } catch (e) {
       setViEntries((prev) => ({ ...prev, [articleId]: { status: "error", error: (e as Error).message } }))
@@ -370,8 +312,6 @@ export function QueueScreen() {
           status: "done",
           title: res.title,
           contentMd: res.contentMd,
-          review: null, // báo cáo soát cũ không còn đúng cho văn bản mới
-          reviewError: null,
           tbEdited: true,
         },
       }))
@@ -696,58 +636,21 @@ export function QueueScreen() {
                   <Reader contentMd={readingArticle?.contentMd ?? ""} className="reader-queue" />
                 </ScrollArea>
               </div>
-              {/* Pane phải — bản dịch VI để TB duyệt (dịch + VI-REVIEWER soát, cache theo bài) */}
+              {/* Pane phải — bản dịch VI để TB duyệt (dịch xong là dùng — TB trực tiếp biên tập, cache theo bài) */}
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tiếng Việt — bản dịch để duyệt</p>
-                  {/* 24/11 — badge bản VI do TB tự biên tập: bản CHÍNH, không bị soi/vá tự động */}
+                  {/* 24/11 — badge bản VI do TB tự biên tập: bản CHÍNH */}
                   {readingVi?.status === "done" && readingVi.tbEdited ? (
                     <span
                       className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
-                      title="Bản dịch này do TB tự biên tập và đã Lưu — pha đăng dùng đúng bản này (không dịch lại, không soát tự động)."
+                      title="Bản dịch này do TB tự biên tập và đã Lưu — pha đăng dùng đúng bản này (không dịch lại)."
                     >
                       <SquarePen className="size-3" aria-hidden />
                       Bản VI do TB biên tập
                     </span>
-                  ) : readingVi?.status === "done" && readingVi.review ? (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                        readingVi.review.fixesApplied.length > 0
-                          ? "border-chart-4/40 bg-chart-4/10 text-chart-4"
-                          : "border-border bg-muted text-muted-foreground",
-                      )}
-                      title={(readingVi.review.fixesApplied ?? []).map((f) => `${f.find} → ${f.replace} (${f.note})`).join("\n")}
-                    >
-                      <BadgeCheck className="size-3" aria-hidden />
-                      VI-REVIEWER ·{" "}
-                      {readingVi.review.fixesApplied.length > 0
-                        ? `đã sửa ${readingVi.review.fixesApplied.length} chỗ${readingVi.review.titleFixed ? " (có tiêu đề)" : ""}`
-                        : "không phát hiện lỗi"}
-                    </span>
-                  ) : readingVi?.status === "done" && readingVi.reviewError ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600" title={readingVi.reviewError}>
-                      <TriangleAlert className="size-3" aria-hidden />
-                      VI-REVIEWER chưa soát được
-                    </span>
                   ) : null}
                 </div>
-                {readingVi?.status === "done" && !viEditing && !readingVi.tbEdited && (readingVi.review || readingVi.reviewError) && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 gap-1.5 px-2 text-xs"
-                      onClick={() => readingArticle && void reReviewVi(readingArticle.articleId)}
-                    >
-                      <RotateCw className="size-3.5" aria-hidden />
-                      Soát lại bản dịch
-                    </Button>
-                    {readingVi.review && readingVi.review.fixesSkipped.length > 0 && (
-                      <p className="text-[11px] text-muted-foreground/80">{readingVi.review.fixesSkipped.length} vá không khớp văn bản đã bỏ qua</p>
-                    )}
-                  </div>
-                )}
                 {/* 24/11 — nút bật chế độ TB tự biên tập bản VI (luôn sẵn khi đã có bản dịch) */}
                 {readingVi?.status === "done" && !viEditing && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -828,17 +731,8 @@ export function QueueScreen() {
                     aria-live="polite"
                   >
                     <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
-                    {readingVi?.phase === "reviewing" ? (
-                      <>
-                        <p className="text-sm text-muted-foreground">TRANSLATION-REVIEWER đang soát bản dịch…</p>
-                        <p className="text-xs text-muted-foreground/80">Soát chính tả, thuật ngữ, ngữ pháp, nghĩa — có thể mất 1–2 phút.</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-sm text-muted-foreground">Đang dịch bài cho TB đọc…</p>
-                        <p className="text-xs text-muted-foreground/80">LLM dịch toàn bài rồi VI-REVIEWER soát — có thể mất 2–4 phút.</p>
-                      </>
-                    )}
+                    <p className="text-sm text-muted-foreground">Đang dịch bài cho TB đọc…</p>
+                    <p className="text-xs text-muted-foreground/80">LLM dịch toàn bài — có thể mất 2–4 phút; muốn chỉnh thì dùng "Chỉnh sửa bản dịch".</p>
                   </div>
                 )}
               </div>

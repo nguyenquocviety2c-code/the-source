@@ -1,19 +1,19 @@
-// TRẠNG THÁI JOB DỊCH + SOÁT VI (23/11/2026) — dùng CHUNG bởi:
-//   · POST /api/articles/[id]/translate — dịch (nếu chưa có) rồi TRANSLATION-
-//     REVIEWER soát bản VI, cùng 1 job nền
-//   · POST /api/articles/[id]/vi-review — TB bấm "Soát lại bản dịch" (force)
+// TRẠNG THÁI JOB DỊCH VI (23/11/2026) — dùng CHUNG bởi:
+//   · POST /api/articles/[id]/translate — dịch bản VI, job nền
+//   · pipeline AUTO-VI (bài lên Cổng 2 tự mở job dịch)
+// 29/11/2026 — CHỈ THỊ TB: BỎ VI-REVIEWER (agent soát bản dịch) — TB trực tiếp
+// biên tập bản VI qua vi-edit, tiết kiệm token. Job giờ chỉ DỊCH, không soát.
 // Sống trong tiến trình server (đủ dùng: 1 user là TB; restart giữa chừng →
-// TB bấm lại là tiếp tục, contentVi/viReviewedAt cache ở DB bảo toàn).
+// TB bấm lại là tiếp tục, contentVi cache ở DB bảo toàn).
 // 28/11 — AUTO-VI (chỉ thị TB): bài EN lên Cổng 2 (điểm ≥ 8 + đồng thuận
-// reviewer) → pipeline tự mở job dịch + soát NGAY, không đợi TB bấm Song ngữ.
+// reviewer) → pipeline tự mở job dịch NGAY, không đợi TB bấm Song ngữ.
 // Logic job được tách ra startViTranslationJob() để route translate và
 // pipeline dùng CHUNG một mô hình job (không bao giờ chạy 2 job song song
 // cho cùng bài nhờ kiểm tra getViJob).
 import { db } from "@/lib/db"
 import { translateArticle } from "@/lib/agents/writer"
-import { reviewViTranslation } from "@/lib/agents/vi-reviewer"
 
-export type ViJobPhase = "translating" | "reviewing"
+export type ViJobPhase = "translating"
 
 export type ViJobState = {
   running: boolean
@@ -37,33 +37,32 @@ export function deleteViJob(articleId: string): void {
 }
 
 export type ViJobStart =
-  | "started" // vừa mở job nền (dịch → soát)
+  | "started" // vừa mở job nền (dịch)
   | "running" // job nền đang chạy — không mở thêm
-  | "cached" // đã có bản dịch hoàn chỉnh (soát xong / TB đã chỉnh) — không chạy lại
+  | "cached" // đã có bản dịch (dịch xong là hoàn chỉnh — TB tự biên tập) — không chạy lại
   | "skip" // bài không dịch được (không phải EN / không nội dung)
 
-// Mở job nền dịch + soát cho 1 bài EN. Trả về ngay (không đợi dịch xong —
+// Mở job nền dịch cho 1 bài EN. Trả về ngay (không đợi dịch xong —
 // dịch chạy sau trong cùng tiến trình server). Idempotent:
-//   · đã có bản soát xong (viReviewedAt) hoặc bản TB đã chỉnh → cached
+//   · đã có bản dịch (contentVi) hoặc bản TB đã chỉnh → cached
 //   · job đang chạy → running (không trùng)
-//   · chỉ có bản dịch thô (chưa soát) → nhảy thẳng tới bước soát
+// 29/11 — bỏ bước soát (VI-REVIEWER) theo chỉ thị TB: dịch xong là xong,
+// TB đọc + trực tiếp biên tập qua "Chỉnh sửa bản dịch" (vi-edit).
 export async function startViTranslationJob(articleId: string): Promise<ViJobStart> {
   const article = await db.article.findUnique({ where: { id: articleId } })
   if (!article || !article.contentMd || article.lang !== "en") return "skip"
-  const tbEdited = !!(article.settings as Record<string, unknown> | null)?.viEditedByTb
-  if (article.contentVi && article.titleVi && (article.viReviewedAt || tbEdited)) return "cached"
+  if (article.contentVi && article.titleVi) return "cached"
   const cur = getViJob(articleId)
   if (cur?.running) return "running"
-  const hasDraft = !!(article.contentVi && article.titleVi)
   setViJob(articleId, {
     running: true,
-    phase: hasDraft ? "reviewing" : "translating",
+    phase: "translating",
     error: null,
     startedAt: Date.now(),
   })
   void (async () => {
     try {
-      let art = await db.article.findUnique({ where: { id: articleId } })
+      const art = await db.article.findUnique({ where: { id: articleId } })
       if (!art) throw new Error("Bài không còn tồn tại")
       if (!art.contentVi || !art.titleVi) {
         const t = await translateArticle({
@@ -77,19 +76,12 @@ export async function startViTranslationJob(articleId: string): Promise<ViJobSta
           data: { contentVi: t.contentMd, titleVi: t.title, contentViAt: new Date() },
         })
       }
-      // TRANSLATION-REVIEWER — soát bản dịch (tự update contentVi nếu có vá)
-      setViJob(articleId, { running: true, phase: "reviewing", error: null, startedAt: Date.now() })
-      await reviewViTranslation(articleId)
-      setViJob(articleId, { running: false, phase: "reviewing", error: null, startedAt: Date.now() })
+      setViJob(articleId, { running: false, phase: "translating", error: null, startedAt: Date.now() })
     } catch (e) {
-      // Bản dịch ĐÃ CÓ (chỉ bước soát hỏng) → prefix "review:" để tầng API trả
-      // bản chưa soát thay vì chặn TB (đồng bộ với route translate).
-      const art = await db.article.findUnique({ where: { id: articleId }, select: { contentVi: true, titleVi: true } })
-      const isReviewFailure = !!(art?.contentVi && art?.titleVi)
       setViJob(articleId, {
         running: false,
-        phase: "reviewing",
-        error: (isReviewFailure ? "review:" : "") + (e as Error).message,
+        phase: "translating",
+        error: (e as Error).message,
         startedAt: Date.now(),
       })
     }

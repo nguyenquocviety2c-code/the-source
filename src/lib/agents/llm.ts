@@ -54,7 +54,8 @@ export type LlmCall = {
 // thời — chờ 1–2 phút gọi lại được): quota cạn thì chờ bao nhiêu cũng không hết —
 // retry backoff chỉ làm job dịch treo lâu rồi chết oan. Match cả message tiếng Anh
 // lẫn tiếng Trung mà API trả khi cạn hạn mức. Dùng chung: llm() (ném ngay, không
-// retry) + vi-reviewer (không nuốt vào issues — để job chết rõ ràng, TB thấy lý do).
+// retry). (29/11: vi-reviewer đã bỏ theo chỉ thị TB — việc này giờ chỉ còn llm()/
+// translate job dùng.)
 export function isPermanentLlmError(msg: string): boolean {
   return /quota|欠费|arrears|insufficient|balance|billing|额度|配额|usage.?limit|exhausted/i.test(msg)
 }
