@@ -275,6 +275,28 @@ Kiểm chứng sau tạo: 22/22 status pending_gate1 · 22/22 GateDecision gate-
   đồ đầy đủ 8 chương theo đúng lời hứa ở subtitle (trừ con số "13 chương" — lỗi
   subtitle cũ, chờ TB chỉ thị mới sửa).
 
+**→ ĐANG CHẠY (30/11 · cập nhật 7 — lượt C1 8 hệ đầu tiên): TB chỉ thị "duyệt 8 hệ C1
+chuyển Cổng 2 chờ TB duyệt". Đã duyệt Cổng 1 CẢ 8 charter (IDEA-126…132 + 147), mỗi
+đề tài kèm angle "Nếu dựng thật, bắt đầu từ đâu" (chốt mục I.b: repo chuẩn mực — tham
+số quyết định chất lượng — bẫy phổ biến, KHÔNG khối code) trong cài đặt đề tài. Kết quả
+đến 15:07 UTC:**
+- **Đã lên Cổng 2 chờ TB duyệt (2/8):** GraphRAG kiến trúc (IDEA-126, ch4 — 2.477 từ,
+  avg 9.23) · LazyGraphRAG (IDEA-128, ch4 — 2.572 từ, avg 8.6). Bản VI preview hai bài
+  này còn chờ bão 429 — job dịch tự mở lại khi API thông (POST translate).
+- **Đang trong chuỗi research (6/8):** LightRAG (IDEA-127) draft đầu 1.390 từ trượt sàn
+  khung quick → pipeline tự viết lại (revision-rewrite, nuôi ghi chú reviewer); ColBERT
+  (129, ch2) · late chunking (130, ch3) · MemGPT/Mem0/Zep (131, ch4) · Self-Route
+  (132, ch6) · RAGAS/ARES/TruLens (147, ch8): bước collect_sources ĐÃ XONG, outline trở
+  xuống kẹt bão 429 của API LLM nền tảng (từ ~10:25 — gọi nhỏ lọt, gọi lớn bị chặn).
+  Bước done giữ nguyên (↷) — API thông là chuỗi tự tiếp nối đến đóng gói Cổng 2.
+- Điều phối bền: `scripts/tmp/c1-step.ts` (single-flight 1 job research/lượt + cooldown
+  429, đọc trạng thái từ DB — chạy lại là tiếp nối) + cron every-8h "C1 queue driver"
+  (job 556398) tự chạy lượt kế. **Quy tắc a giữ nguyên: KHÔNG tự duyệt Cổng 2** — 2 bài
+  mới và 4 bài gỡ về đang chờ TB phán quyết tại Cổng 2 như thường lệ.
+- Ghi nhận thêm: TB duyệt tay 2/6 bài gỡ về qua UI đúng quy trình (Evaluation Chasm
+  10:15 · Hybrid Search 11:54 — EN+VI tự đăng lại, tái dùng bản VI cũ); 4 bài gỡ về
+  còn lại + 2 bài mới đang trong hàng chờ Cổng 2.
+
 ## I. CHỐT BIÊN TẬP (29/11/2026 · cập nhật 4): KHÔNG ĐƯA HƯỚNG DẪN TRIỂN KHAI VÀO SÁCH
 
 TB hỏi 29/11: cuốn sách có nên kèm hướng dẫn triển khai các hệ RAG không — cá nhân
