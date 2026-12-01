@@ -107,6 +107,14 @@ for (const code of RUN_ORDER) {
     doneCount++
     continue
   }
+  // FIX 01/12: TB duyệt tay qua UI → bài rời pending_gate2 (approved/scheduled/published)
+  // hoặc bị gạt (rejected). KHÔNG được POST research tạo bài trùng — đề tài coi như xong.
+  const pastGate2 = arts.find((a) => ["approved", "scheduled", "published", "rejected"].includes(a.status))
+  if (pastGate2) {
+    console.log(`[${code}] ✓ XONG (TB đã xử lý tại Cổng 2 — ${pastGate2.status}) — ${pastGate2.wordCount ?? "?"} từ — ${pastGate2.title.slice(0, 70)}`)
+    doneCount++
+    continue
+  }
 
   // 1) duyệt Cổng 1 nếu chưa
   if (p.status === "pending_gate1") {
@@ -191,5 +199,5 @@ for (const code of RUN_ORDER) {
 }
 
 console.log(`[c1-step] lượt này: ${doneCount}/8 xong · còn ${8 - doneCount} đề tài`)
-if (doneCount >= 8) console.log("ALL DONE — 8/8 bài tại Cổng 2 chờ TB duyệt (KHÔNG tự duyệt Cổng 2)")
+if (doneCount >= 8) console.log("ALL DONE — 8/8 đề tài xử lý xong (Cổng 2 chờ TB duyệt hoặc TB đã đăng) — KHÔNG tự duyệt Cổng 2")
 await db.$disconnect()
