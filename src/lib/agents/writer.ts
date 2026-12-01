@@ -422,6 +422,106 @@ export const VI_TERM_RULES: [RegExp, string][] = [
   // Hán đã thay thành Latin nhưng dính chữ ("về范式" → "vềmô hình") — vá nốt dạng dính
   [/vềmô hình/g, "về mô hình"],
   [/mộtmô hình/g, "một mô hình"],
+  // FIX 01/12 (bài GraphRAG 126 + Self-Route 132): GLM rò cụm Hán có space giữa ký
+  // tự ("进 一 步 提 升", "根 本 上 略" — model nhả tiếng Trung thay VI; 3 lượt corrective
+  // vẫn fail) → mỗi lần rò một từ KHÁC, vá từng фразe là đánh đu. Giải pháp: từ điển
+  // CJK rò phổ biến (sắp theo độ dài giảm dần — cụm dài ăn trước), build regex cho
+  // phép space giữa từng ký tự. Va TRƯỚC QA CJK → chunk được nhận thay vì đổ cả bài.
+  ...[
+    ["进一步提升", "tiếp tục nâng cao"],
+    ["进一步增强", "tiếp tục tăng cường"],
+    ["根本上", "về cơ bản"],
+    ["基本上", "về cơ bản"],
+    ["本质上", "về bản chất"],
+    ["意味着", "có nghĩa là"],
+    ["不仅", "không chỉ"],
+    ["而且", "mà còn"],
+    ["同时", "đồng thời"],
+    ["此外", "ngoài ra"],
+    ["例如", "ví dụ"],
+    ["比如", "ví dụ"],
+    ["包括", "bao gồm"],
+    ["以及", "cùng với"],
+    ["从而", "nhờ đó"],
+    ["因此", "do đó"],
+    ["所以", "vì vậy"],
+    ["因为", "vì"],
+    ["但是", "tuy nhiên"],
+    ["然而", "tuy nhiên"],
+    ["虽然", "mặc dù"],
+    ["如果", "nếu"],
+    ["通过", "thông qua"],
+    ["使用", "sử dụng"],
+    ["利用", "sử dụng"],
+    ["提供", "cung cấp"],
+    ["实现", "thực hiện"],
+    ["重要", "quan trọng"],
+    ["主要", "chủ yếu"],
+    ["不同", "khác nhau"],
+    ["相同", "giống nhau"],
+    ["问题", "vấn đề"],
+    ["方法", "phương pháp"],
+    ["结果", "kết quả"],
+    ["研究", "nghiên cứu"],
+    ["系统", "hệ thống"],
+    ["信息", "thông tin"],
+    ["数据", "dữ liệu"],
+    ["模型", "mô hình"],
+    ["检索", "truy xuất"],
+    ["知识", "tri thức"],
+    ["用户", "người dùng"],
+    ["任务", "nhiệm vụ"],
+    ["性能", "hiệu năng"],
+    ["效果", "hiệu quả"],
+    ["质量", "chất lượng"],
+    ["文本", "văn bản"],
+    ["语言", "ngôn ngữ"],
+    ["注意", "lưu ý"],
+    ["显示", "cho thấy"],
+    ["表明", "cho thấy"],
+    ["表示", "biểu thị"],
+    ["最后", "cuối cùng"],
+    ["首先", "trước tiên"],
+    ["可能", "có thể"],
+    ["能够", "có thể"],
+    ["可以", "có thể"],
+    ["基于", "dựa trên"],
+    ["基础", "nền tảng"],
+    ["结合", "kết hợp"],
+    ["减少", "giảm"],
+    ["降低", "giảm"],
+    ["增加", "tăng"],
+    ["改善", "cải thiện"],
+    ["改进", "cải thiện"],
+    ["优化", "tối ưu hoá"],
+    ["策略", "chiến lược"],
+    ["忽略", "bỏ qua"],
+    ["提升", "nâng cao"],
+    ["提高", "nâng cao"],
+    ["增强", "tăng cường"],
+    ["加强", "củng cố"],
+    ["更多", "nhiều hơn"],
+    ["更好", "tốt hơn"],
+    ["更", "hơn"],
+    ["最", "nhất"],
+    ["等等", "vân vân"],
+  ].sort((a, b) => b[0].length - a[0].length).map(([cjk, vi]) => {
+    const re = new RegExp(cjk.split("").join("\\s*"), "g")
+    return [re, vi] as [RegExp, string]
+  }),
+  // ký tự đơn lẻ thường rò lẻ tẻ — vá âm tương đương an toàn ngữ pháp
+  [/\u7684/g, "của"], // 的
+  [/\u662f/g, "là"], // 是
+  [/\u5728/g, "tại"], // 在
+  [/\u548c/g, "và"], // 和
+  [/\u4e0e/g, "và"], // 与
+  [/\u6216/g, "hoặc"], // 或
+  [/\u4e0a/g, "trên"], // 上
+  [/\u4e2d/g, "trong"], // 中
+  [/\u4e0b/g, "dưới"], // 下
+  [/\u7565/g, "lược"], // 略 — rò hôm 01/12 (Self-Route: "根 本 上 略")
+  [/\u6839/g, "căn"], // 根 — rò hôm 01/12
+  [/\u672c/g, "bản"], // 本 — rò hôm 01/12
   // GLM từng dịch sai "embeddings" thành "lỗi nhúng" (bài Context-Augmented 17/11)
   [/lỗi nhúng/gi, "bộ nhúng"],
   // FIX 23/11 (TB báo ở RAGS-01): tiêu đề dịch "...TRONG CÁC NHIỆM VỤ TÌ KIẾM" —
@@ -531,7 +631,8 @@ const VI_CHUNK_PROMPT =
   "2. GIỮ NGUYÊN CHÍNH XÁC từng dòng hình ảnh markdown ![alt](url) — không dịch alt, không xoá, không đổi URL, giữ đúng vị trí.\n" +
   "3. " + VI_GLOSSARY + "\n" +
   "4. Mục 'References' đổi tiêu đề thành 'Nguồn tham khảo' nhưng GIỮ NGUYÊN từng mục nguồn tiếng Anh (không dịch tên bài báo/tác giả); mục 'Research Appendix' → 'Phụ lục nghiên cứu' (dịch nội dung bên trong). Nếu đoạn có mục 'AI disclosure' thì XOÁ CẢ MỤC (heading + nội dung) khỏi bản dịch — Tổng biên tập đã bỏ mục này.\n" +
-  "5. Đây là 1 đoạn GIỮA bài — dịch LIÊN TỤC, TRỌN VẸN: không tóm tắt, không lược bớt câu nào, không thêm lời mở/ kết. Output CHỈ chứa bản dịch của đoạn, không bọc markdown code fence."
+  "5. Đây là 1 đoạn GIỮA bài — dịch LIÊN TỤC, TRỌN VẸN: không tóm tắt, không lược bớt câu nào, không thêm lời mở/ kết. Output CHỈ chứa bản dịch của đoạn, không bọc markdown code fence.\n" +
+  "6. TUYỆT ĐỐI KHÔNG để lọt ký tự Hán/Trung Quốc (kiểu 进一步, 提升, 增强) vào bản dịch — mọi chữ phải là TIẾNG VIỆT viết Latin. Khoản mục EN như 'further improve/enhance' dịch là 'tiếp tục nâng cao / tăng cường'."
 
 // BB C2-nâng cấp 17/11/2026 (theo đề xuất của TB): PHIÊU DỊCH KHÔNG trừ ngân sách
 // charter. Trần llmBudget là lớp CHỐNG VÒNG LẶP cho agent nghiên cứu (Scout/
