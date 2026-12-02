@@ -1,7 +1,14 @@
-// BƯỚC TIẾN 5 CHARTER "HỆ PHỤ" → CỔNG 2 (chờ TB duyệt) — chạy ĐỒNG BỘ trong mỗi lần
+// BƯỚC TIẾN 3 CHARTER "HỆ PHỤ" CÒN THIẾU → CỔNG 2 (chờ TB duyệt) — chạy ĐỒNG BỘ trong mỗi lần
 // gọi (tối đa ~9 phút/lượt vì môi trường giới tiến trình nền khi bash call kết thúc).
-// 02/12 — TB duyệt Cổng 1 cho 5 hệ phụ sau báo cáo gap: RAPTOR, CRAG, ColPali/ColQwen,
-// RankGPT/RankLLaMA, tiền sử RAG 2020–2022 (8 hệ trọng tâm đã XONG toàn bộ 02/12).
+// 03/12 (phiên tiếp) — TB chỉ thị: "Tiếp tục triển khai thêm 3 hệ phụ nữa, nhưng phải rà soát
+// lại để tránh trùng lặp với các hệ phụ đã có bài trong sách và cổng 2 chưa duyệt" → đã rà
+// 32 bài EN đã gán chương trong sách + 7 bài đang chờ Cổng 2: chọn 3 hệ KHÔNG trùng lặp,
+// đúng thứ tự ưu tiên lộ trình hoàn thiện sách (mục E: DRAGIN → Speculative RAG → StructRAG):
+//   - IDEA-2026-11-133 DRAGIN (ch6) — real-time information needs (entropy attention)
+//   - IDEA-2026-11-134 Speculative RAG + ITER-RETGEN (ch5) — nháp-kiểm-chứng + vòng lặp
+//   - IDEA-2026-11-138 StructRAG (ch6) — router cấu trúc theo loại câu hỏi
+// Đợt trước (03/12 sáng) đã XONG: Contextual Retrieval, RAFT, MemoRAG/LongRAG — 7 bài
+// đang chờ TB tại Cổng 2; 8 hệ trọng tâm đã publish toàn bộ.
 // Trạng thái lấy từ DB (idempotent): gọi nhiều lần cho đến khi in "ALL DONE".
 //   - project pending_gate1 → PUT settings angle + POST /api/gates (gate 1 approve)
 //   - chưa có bài pending_gate2 → POST /api/pipeline {research, projectId} (fetch giới hạn 8.5')
@@ -19,24 +26,18 @@ const COOLDOWN_MS = Number(process.env.COOLDOWN_S ?? 240) * 1000 // sau job fail
 const t0 = Date.now()
 
 const RUN_ORDER = [
-  "IDEA-2026-12", // RAPTOR — ch4 Cây tóm tắt & đồ thị tri thức
-  "IDEA-2026-12-2", // CRAG — ch5 Tự phản tư & sửa lỗi retrieval
-  "IDEA-2026-12-3", // ColPali/ColQwen — ch3 Đơn vị retrieval & nhúng ngữ cảnh
-  "IDEA-2026-12-4", // RankGPT/RankLLaMA — ch2 Fusion & Rerank
-  "IDEA-2026-11-145", // tiền sử RAG 2020–2022 — ch0 Bản đồ tiến hoá RAG
+  "IDEA-2026-11-133", // DRAGIN — ch6 Router, retrieve chủ động & Agentic RAG
+  "IDEA-2026-11-134", // Speculative RAG + ITER-RETGEN — ch5 Tự phản tư & sửa lỗi retrieval
+  "IDEA-2026-11-138", // StructRAG — ch6 Router, retrieve chủ động & Agentic RAG
 ]
 
 const BUILD_ANGLES: Record<string, string> = {
-  "IDEA-2026-12":
-    "Nếu dựng thật, bắt đầu từ đâu: dùng repo chính chủ parthsarthi03/raptor; tham số quyết định chất lượng là ngưỡng cluster GMM soft, độ sâu cây và số cluster tối thiểu khi gom node; bẫy phổ biến là chi phí LLM tổng kết tăng theo số tầng và cây lệch khi corpus lớn — chạy trên tập con, đo độ phủ câu hỏi tổng hợp trước khi phóng toàn kho.",
-  "IDEA-2026-12-2":
-    "Nếu dựng thật, bắt đầu từ đâu: dựng theo paper — retrieval evaluator T5-large fine-tune, query rewrite kiểu k-entity nhân bản truy vấn, web search fallback; repo cộng chỉ mang tính tham khảo; tham số quyết định chất lượng là ngưỡng confident của evaluator và số truy vấn viết lại; bẫy phổ biến là evaluator chấm sai dẫn rewrite tốn kém không cần thiết — đo precision/recall của evaluator trên bộ gắn nhãn tay trước khi tin nó.",
-  "IDEA-2026-12-3":
-    "Nếu dựng thật, bắt đầu từ đâu: pip install colpali rồi dùng model colqwen2-v1.0 có sẵn; tham số quyết định chất lượng là độ phân giải ảnh trang, hệ số pool multi-vector và số candidate lấy vào trước khi rerank; bẫy phổ biến là VRAM của index multi-vector tăng nhanh theo số trang — ước lượng dung lượng kho trước khi cam kết hạ tầng, và so chi phí end-to-end với pipeline OCR + text RAG trên cùng bộ tài liệu.",
-  "IDEA-2026-12-4":
-    "Nếu dựng thật, bắt đầu từ đâu: dùng khung rank-llm (cmu-lelli) hoặc gpt-rank; tham số quyết định chất lượng là window size sliding, top-k vào rerank và số lần lặp permutation self-consistency; bẫy phổ biến là chi phí gọi LLM nhân theo số window — batch và cắt danh sách trước khi xếp; đo trên TREC-DL để so công bằng với cross-encoder nhỏ cùng ngân sách.",
-  "IDEA-2026-11-145":
-    "Nếu lược lại cho sách: dựng trục lịch sử theo mối quan hệ kỹ thuật — ORQA/REALM mở đường học truy xuất bằng pretraining, kNN-LM/RETRO chứng minh truy xuất không cần fine-tune toàn model, FiD mở rộng multi-passage, RAG của Lewis chốt kiến trúc encoder-retriever-generator hiện đại; khi viết ưu tiên bảng so sánh thông số (số passage, bộ nhớ, cách huấn luyện) và chỉ ra kỹ thuật nào còn sống trong hệ hiện đại (chunk nhỏ, BM25 hybrid, hybrid dense-sparse).",
+  "IDEA-2026-11-133": // DRAGIN — khác FLARE: entropy attention thay vì token confidence
+    "Nếu dựng thật, bắt đầu từ đâu: theo paper DRAGIN (Tsinghua 2024, arXiv 2403.10081) — theo dõi entropy attention của token đang sinh: entropy vọt ngưỡng nghĩa là model đang thiếu thông tin, dừng sinh, chọn các token có attention cao nhất gần đây dựng thành truy vấn, retrieve rồi tiếp tục; tham số quyết định chất lượng là ngưỡng entropy chốt điểm dừng và số token ngữ cảnh giữ lại khi dựng truy vấn; bẫy phổ biến là truy vấn dựng nửa vời từ hội thoại dài và sinh dừng liên tục khiến trễ tăng theo độ dài câu trả lời — đo số lần retrieve trung bình mỗi câu và so trực tiếp với FLARE (đo confidence từng token) trên cùng bộ multi-hop để thấy trục 'khi nào cần' khác 'mức tự tin' ra sao.",
+  "IDEA-2026-11-134": // Speculative RAG (draft-verify) + ITER-RETGEN (vòng lặp)
+    "Nếu dựng thật, bắt đầu từ đâu: theo paper Speculative RAG (2024, arXiv 2405.05959) — chia tài liệu truy xuất thành các cụm nhỏ theo embedding, drafter là model nhỏ sinh nháp song song từng cụm, verifier là model lớn chấm và chọn nháp tốt nhất thay vì viết trực tiếp; ITER-RETGEN (2023, arXiv 2305.14894) lặp vòng retrieve → sinh → dùng chính câu trả lời sinh ra làm truy vấn lượt sau; tham số quyết định chất lượng là số cụm nháp gửi verifier và số vòng lặp ITER trước khi dừng; bẫy phổ biến là chi phí verifier nhân theo số nháp và vòng lặp khuếch đại sai lệch khi câu sinh lượt đầu đã lạc — đo chất lượng theo từng vòng để tìm điểm gom thay vì chạy tối đa K vòng mặc định.",
+  "IDEA-2026-11-138": // StructRAG — router chọn cấu trúc hoá (bảng/đồ thị/cây/danh mục)
+    "Nếu dựng thật, bắt đầu từ đâu: theo paper StructRAG (Alibaba 2024, arXiv 2410.08815) — router đọc câu hỏi và tài liệu rồi chọn cấu trúc hoá phù hợp nhất (bảng, đồ thị, cây, danh mục), trích tài liệu thành cấu trúc đó rồi trả lời bằng suy luận trên cấu trúc thay vì đọc văn bản phẳng; tham số quyết định chất lượng là độ chính xác chọn đúng loại cấu trúc của router và độ trung thực khi trích xuất tài liệu thành cấu trúc; bẫy phổ biến là trích sai một dòng đã làm câu trả lời lệch cả bài (lỗi lan truyền trên cấu trúc) và chi phí trích cấu trúc cho kho lớn — đo độ chính xác chọn cấu trúc trên bộ câu hỏi gắn nhãn loại truy vấn trước khi dựng phần trích xuất.",
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
