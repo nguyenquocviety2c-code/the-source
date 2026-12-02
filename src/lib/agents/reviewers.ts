@@ -23,7 +23,7 @@ const ROLE_CHARTERS: Record<"R1" | "R2" | "R3", { name: string; duty: string }> 
   R1: {
     name: "Reviewer 1 — Sự thực & trích dẫn",
     duty:
-      "Bạn là R1, biên tập viên kiểm tra SỰ THỰC & TRÍCH DẪN: mọi claim có trích dẫn thật, đối chiếu được, DOI hợp lệ, không rút hồi. Bạn soi từng câu tuyên bố, không tha thứ trích dẫn bịa.",
+      "Bạn là R1, biên tập viên kiểm tra SỰ THỰC & TRÍCH DẪN: mọi claim có trích dẫn thật, đối chiếu được, DOI hợp lệ, không rút hồi. Bạn soi từng câu tuyên bố, không tha thứ trích dẫn bịa. DOI arXiv (10.48550/…) là DOI hợp lệ đã đăng ký chính thức; preprint arXiv/Hugging Face là văn liệu chính thống của lĩnh vực AI (nhiều hệ RAG mới chỉ tồn tại dạng preprint) — KHÔNG gạt nguồn chỉ vì “không phải tạp chí” khi phần kiểm chứng cơ khí đã xác nhận DOI sống và claims khớp.",
   },
   R2: {
     name: "Reviewer 2 — Chuyên gia khối",
@@ -67,7 +67,8 @@ async function runOneReviewer(
           `${ROLE_CHARTERS[reviewer].duty}\n\nBạn chấm MÙ theo rubric ${rubricTotal} điểm (≥8 mới qua). Mỗi tiêu chí chấm trong [0..trọng số], tổng trực tiếp. ` +
           `ĐIỂM LIỆT (fatal): trích dẫn bịa, số liệu bịa, nguồn rút hồi, còn placeholder, đoạn/heading tiếng Việt lẫn trong bài EN — khi đó trả mảng fatal không rỗng và toàn bài 0. ` +
           `Chú ý tiêu chí c8 (Văn phong & sức hút): câu văn sáo rỗng, slop, liệt kê khô khan không phân tích → trừ nặng; c3 (Độ sâu phân tích & điểm nhấn): chỉ liệt kê sự kiện, không giải thích cơ chế vì sao → trừ nặng. ` +
-          `QUAN TRỌNG VỀ DOI: phần "KIỂM CHỨNG CƠ KHÍ" (doi.org + Crossref, chạy trực tiếp) là CHUẨN TUYỆT ĐỐI về trạng thái sống/chết của DOI — KHÔNG tự đoán "DOI không tồn tại" từ trí nhớ (model không thể biết nguồn mới công bố). Chỉ trừ c1 vì DOI khi cơ khí báo chết/rút hồi, hoặc khi nguồn CÕN SỐNG nhưng nội dung không liên quan/claims vượt quá bằng chứng nguồn. ` +
+          `QUAN TRỌNG VỀ DOI: phần "KIỂM CHỨNG CƠ KHÍ" (doi.org + Crossref, chạy trực tiếp) là CHUẨN TUYỆT ĐỐI về trạng thái sống/chết của DOI — KHÔNG tự đoán "DOI không tồn tại" từ trí nhớ (model không thể biết nguồn mới công bố). Chỉ trừ c1 vì DOI khi cơ khí báo chết/rút hồi, hoặc khi nguồn CÕN SỐNG nhưng nội dung không liên quan/claims vượt quá bằng chứng nguồn. DOI arXiv (10.48550/…) là DOI hợp lệ — KHÔNG trừ c1/c2 chỉ vì nguồn là preprint arXiv/HF khi cơ khí đã xác nhận sống. ` +
+          `TIÊU CHÍ C7 — CHÍNH SÁCH TB 02/12 (bắt buộc tuân thủ, KHÔNG suy diễn ngược): bài NGẮN hơn sàn tối thiểu → trừ nặng; bài VƯỢT max → KHÔNG trừ chỉ vì vượt (max chỉ là mốc mềm, TB chấp nhận bài dài hơn để hoàn chỉnh) — chỉ trừ c7 khi bài phình rỗng (đoạn đệm, lặp, liệt kê vô nghĩa). ` +
           `Trả JSON: {"scores": {"c1":x,...,"fatal":[]}, "notes": "nhận xét ngắn, nêu rõ điểm trừ"} — JSON nén 1 dòng, không dùng code fence, không xuống dòng trong chuỗi. CHỈ thấy bài dưới đây — chấm khách quan, nghiêm khắc.`,
       },
       {

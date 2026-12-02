@@ -346,3 +346,35 @@ viết lại đạt 8.93 điểm). TB gọi 21 hệ phụ = 14 charter đã xế
   2.763 từ sạch) · CRAG lên Cổng 2 (1.536 từ, VI 2.938 từ sạch) · ColPali vòng 1
   8.2 nhưng R2=7 chưa đồng thuận → revision (viết lại vòng sau theo chế độ
   revision-rewrite như ColBERT 129 đã làm) · RankGPT + 145 chờ lượt kế.
+
+### J2. Phiên chiều 02/12 — 5/5 HỆ PHỤ ĐỦ TẠI CỔNG 2 (18:55 GMT+7)
+
+- **Chính sách số từ TB 02/12 code hoá** (commit riêng): sàn MIN cứng tuyệt đối
+  (bỏ sai số 10%), mốc MAX mềm hoàn toàn — prompt Writer + rubric c7 + enricher
+  đồng bộ. CRAG enrich 1.536 → **2.601 từ (8.83 điểm, 3/3 đồng thuận)**, VI 4.254 từ sạch.
+- **Cổng 2 đủ 5/5:** RAPTOR (9.07 · 1.690 từ) · CRAG (8.83 · 2.601 từ) ·
+  RankGPT/RankLLaMA (8.77 · 2.634 từ) · tiền sử 145 (9.1 · 2.962 từ) ·
+  **ColPali (8.7 · 2.470 từ — lên cổng 18:54 GMT+7, auto-VI khởi động ngay)**.
+- **ColPali — 4 lượt trong ngày, bài học quy trình:**
+  - a1 (sáng): 8.2 nhưng R2=7 chưa đồng thuận → revision.
+  - a2: 8.17 (factcheck sạch) nhưng R1=7 — R1 **phá rubric 2 kiểu**: trừ c7=0
+    chỉ vì vượt max 2200 (trái chính sách TB 02/12 "max mềm") và gạt nguồn arXiv
+    "không phải DOI hợp lệ" dù cơ khí xác nhận 10.48550/* sống → gia cố charter
+    reviewer: (1) câu c7 chính sách TB 02/12 đưa lên charter toàn hội đồng;
+    (2) R1 ghi rõ DOI arXiv (10.48550/…) hợp lệ, preprint arXiv/HF là văn liệu
+    chính thống AI — không gạt khi cơ khí đã pass (chữa đúng "bệnh cũ ColBERT").
+  - a3: 2.83 — fail thật: claims [4]–[7] cosine 0.1–0.13 lệch nguồn (retrieval
+    vòng này trả nhiều bài KG-RAG lệch chủ đề) → R1+R2 fatal. Bản vá rubric có
+    hiệu lực (c7 được 1 điểm đầy đủ, hết khiếu nại arXiv).
+  - a4: **8.7 — đồng thuận trọn vẹn R1 8.0 / R2 8.8 / R3 9.3**, factcheck sạch,
+    2.470 từ (vượt max 2200 — hợp lệ theo max mềm), 1 ảnh minh hoạ → Cổng 2.
+- **Đổi cơ chế revision trong pipeline (chỉ thị TB 02/12 chiều "ColPali chuyển
+  thẳng qua Cổng 2 trong ngày"):** bỏ khóa cứng 1 lượt viết lại/ngày UTC (lượt 2
+  của ColPali sáng nay bị khóa tới 07:00 hôm sau); thay bằng ĐÁNH SỐ LƯỢT
+  `rev:{bài}:{dateKey}:a{n}` — lượt hoàn tất mở lượt kế trong ngày, lượt dở giữ
+  key tiếp nối (↷), **trần 4 lượt/ngày UTC** (`REVISION_REWRITES_PER_DAY`, nâng
+  từ 3 theo chỉ thị trong phiên) để giữ kỷ luật ngân sách LLM.
+- **Lưu ý quy trình:** mỗi lượt viết lại GHI ĐÈ bài revision — draft tốt nhất
+  trong ngày (a2 8.17) bị a3 thay thế; trần lượt vừa đủ là biện pháp giữ chi phí,
+  không tăng vô hạn. Cron 558980 giữ nguyên nhịp 8h — ALL DONE 5/5 + VI ColPali
+  xong thì đề xuất TB xoá job.

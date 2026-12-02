@@ -231,8 +231,34 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
       ]
         .filter(Boolean)
         .join("\n\n")
+      // TB 02/12 chiều — "Bổ sung bài ColPali chuyển thẳng qua Cổng 2": bỏ khóa cứng
+      // 1 lượt viết lại/ngày UTC (trước đây lượt 2 của ColPali bị khóa cả ngày, cron
+      // phải chờ 07:00 sáng hôm sau). Thay bằng ĐÁNH SỐ LƯỢT (a1, a2, …):
+      //  - mỗi lượt viết lại HOÀN TẤT (step rewrite_en done) mở lượt kế tiếp ngay trong ngày;
+      //  - lượt đang dở (step failed giữa chừng) giữ nguyên key → tiếp nối (↷) đúng cơ chế;
+      //  - trần 4 lượt/ngày UTC (env REVISION_REWRITES_PER_DAY) giữ kỷ luật ngân sách LLM —
+      //    hết trần mới chờ sang ngày sau.
       const dateKey = new Date().toISOString().slice(0, 10)
-      const prefix = `research:${project.code}:rev:${revisionArt.id.slice(0, 8)}:${dateKey}`
+      const revRoot = `research:${project.code}:rev:${revisionArt.id.slice(0, 8)}`
+      const rewritesToday = await db.jobStep.count({
+        where: {
+          idempotentKey: { startsWith: `${revRoot}:` },
+          name: "research:rewrite_en",
+          status: "done",
+          startedAt: { gte: new Date(`${dateKey}T00:00:00.000Z`) },
+        },
+      })
+      // TB 02/12 chiều (chỉ thị trực tiếp): ColPali phải lên Cổng 2 TRONG NGÀY —
+      // trần nâng 3 → 4 lượt/ngày UTC cho trường hợp cạnh tranh; hết trần mới chờ ngày sau.
+      const rewriteCap = Number(process.env.REVISION_REWRITES_PER_DAY ?? 4)
+      if (rewritesToday >= rewriteCap) {
+        results.push({
+          project: project.code,
+          note: `bỏ qua — đã viết lại revision ${rewritesToday}/${rewriteCap} lượt hôm nay (${dateKey} UTC) — hết trần ngân sách, chờ lượt ngày sau`,
+        })
+        continue
+      }
+      const prefix = `${revRoot}:${dateKey}:a${rewritesToday + 1}`
       try {
         // 1) collect_sources — câu hỏi TB chỉ định thì truy vấn theo chúng
         const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
