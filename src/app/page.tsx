@@ -10,6 +10,7 @@ import { LibraryScreen } from "@/components/screens/library-screen"
 import { ProjectsScreen } from "@/components/screens/projects-screen"
 import { IdeasScreen } from "@/components/screens/ideas-screen"
 import { ScheduleScreen } from "@/components/screens/schedule-screen"
+import { AnalyticsScreen } from "@/components/screens/analytics-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
 import { AgentsScreen } from "@/components/screens/agents-screen"
 import { EnrichBackgroundMonitor } from "@/components/app/enrich-monitor"
@@ -28,6 +29,7 @@ import {
   Mail,
   TriangleAlert,
   Bot,
+  BarChart3,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +40,7 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
   { id: "projects", label: "Dự án", icon: FolderKanban },
   { id: "ideas", label: "Ý tưởng", icon: Lightbulb, star: true },
   { id: "schedule", label: "Lịch đăng", icon: CalendarClock },
+  { id: "analytics", label: "Lượt xem Blogger", icon: BarChart3 },
   { id: "agents", label: "Đội agent", icon: Bot },
   { id: "settings", label: "Cài đặt", icon: Settings },
 ]
@@ -273,6 +276,7 @@ export default function Home() {
             {tab === "projects" && <ProjectsScreen />}
             {tab === "ideas" && <IdeasScreen />}
             {tab === "schedule" && <ScheduleScreen />}
+            {tab === "analytics" && <AnalyticsScreen />}
             {tab === "agents" && <AgentsScreen />}
             {tab === "settings" && <SettingsScreen />}
           </main>
