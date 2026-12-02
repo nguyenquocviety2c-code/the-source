@@ -62,6 +62,7 @@ const KEY_ROWS: { key: keyof SettingsResponse["keys"]; name: string; desc: strin
   { key: "openalex", name: "OpenAlex", desc: "Ngưỡng API nguồn nghiên cứu", env: "OPENALEX_API_KEY" },
   { key: "medium", name: "Medium", desc: "Token xuất bản bản EN", env: "MEDIUM_TOKEN" },
   { key: "google", name: "Google / Blogger", desc: "OAuth2 + refresh token đăng cả 2 bản EN + VI", env: "GOOGLE_CLIENT_ID + GOOGLE_REFRESH_TOKEN" },
+  { key: "googleApiKey", name: "Google API key", desc: "Đọc lượt xem Blogger — Google chỉ nhận key cho endpoint pageviews (OAuth bị 403)", env: "GOOGLE_API_KEY" },
 ]
 
 type IconType = React.ComponentType<{ className?: string }>
@@ -826,6 +827,10 @@ export function SettingsScreen() {
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchResults, setSearchResults] = useState<SearchResponse | null>(null)
 
+  // nhập khoá API trực tiếp (TB yêu cầu 02/12) — key dán vào đây, ghi vào env sandbox ngay
+  const [keyForm, setKeyForm] = useState({ openalex: "", googleApiKey: "" })
+  const [savingKey, setSavingKey] = useState<"" | "openalex" | "googleApiKey">("")
+
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -865,6 +870,25 @@ export function SettingsScreen() {
     return data.rubric.some((c) => (rubricWeights[c.key] ?? 0) !== c.weight)
   }, [rubricWeights, data])
   const styleDirty = !!data?.styleGuide && styleMd !== data.styleGuide.contentMd
+
+  async function saveKey(kind: "openalex" | "googleApiKey") {
+    const value = keyForm[kind].trim()
+    if (!value) return
+    setSavingKey(kind)
+    try {
+      const r = await apiPut<{ results?: string[] }>("/api/settings", { [kind]: value })
+      toast({
+        title: "Đã lưu khoá",
+        description: r.results?.[0] ?? "Khoá ghi vào env sandbox — hiệu lực ngay, không cần khởi động lại.",
+      })
+      setKeyForm((f) => ({ ...f, [kind]: "" })) // xoá ô nhập sau khi lưu — không giữ key trên màn hình
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      toast({ title: "Không lưu được khoá", description: (e as Error).message, variant: "destructive" })
+    } finally {
+      setSavingKey("")
+    }
+  }
 
   async function saveRubric() {
     if (!rubricWeights || rubricTotal !== 10) return
@@ -977,9 +1001,54 @@ export function SettingsScreen() {
               )
             })}
           </ul>
+
+          {/* Nhập khoá trực tiếp (TB yêu cầu 02/12) — thay vì sửa file .env tay */}
+          <div className="mt-3 space-y-2 border-t pt-3" aria-label="Nhập khoá API">
+            <div className="text-xs font-medium text-muted-foreground">Nhập khoá mới — dán key rồi bấm Lưu, ghi vào env sandbox và hiệu lực ngay:</div>
+            <div className="flex gap-2">
+              <Input
+                value={keyForm.openalex}
+                onChange={(e) => setKeyForm((f) => ({ ...f, openalex: e.target.value }))}
+                placeholder="OpenAlex API key (api.openalex.org)"
+                aria-label="Dán OpenAlex API key"
+                autoComplete="off"
+                className="font-mono text-[13px]"
+              />
+              <Button
+                className="h-9 shrink-0"
+                onClick={() => saveKey("openalex")}
+                disabled={savingKey !== "" || !keyForm.openalex.trim()}
+              >
+                {savingKey === "openalex" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                Lưu
+              </Button>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={keyForm.googleApiKey}
+                onChange={(e) => setKeyForm((f) => ({ ...f, googleApiKey: e.target.value }))}
+                placeholder="Google API key — đọc lượt xem Blogger (bắt buộc, OAuth không đủ)"
+                aria-label="Dán Google API key cho thống kê lượt xem"
+                autoComplete="off"
+                className="font-mono text-[13px]"
+              />
+              <Button
+                className="h-9 shrink-0"
+                onClick={() => saveKey("googleApiKey")}
+                disabled={savingKey !== "" || !keyForm.googleApiKey.trim()}
+              >
+                {savingKey === "googleApiKey" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                Lưu
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Lưu ý: Google/Blogger ở trên là <strong>OAuth2</strong> (đăng bài) — còn endpoint thống kê lượt xem Google chỉ nhận <strong>API key riêng</strong> (tạo ở Google Cloud Console, cùng project OAuth hiện tại). Key ghi vào .env + .env.local (BB 3.11) — không vào DB, không vào repo.
+            </p>
+          </div>
+
           <Alert className="mt-3 text-xs">
             <AlertDescription>
-              <p>Khoá chỉ nằm trong env sandbox — không vào DB, không vào repo (BB 3.11). OpenAlex BẮT BUỘC từ 02/2026 (không key: 100 credits/ngày chia IP dùng chung — đã cạn) — nạp vào <span className="font-mono">.env OPENALEX_API_KEY</span>. Medium/Google cấp theo pha P4.</p>
+              <p>Khoá chỉ nằm trong env sandbox — không vào DB, không vào repo (BB 3.11). OpenAlex BẮT BUỘC từ 02/2026 (không key: 100 credits/ngày chia IP dùng chung — đã cạn) — dán key vào ô phía trên hoặc nạp vào <span className="font-mono">.env OPENALEX_API_KEY</span>. Medium/Google cấp theo pha P4.</p>
             </AlertDescription>
           </Alert>
         </SettingsCard>

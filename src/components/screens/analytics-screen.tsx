@@ -188,13 +188,13 @@ export function AnalyticsScreen() {
       {data.needsApiKey && (
         <Alert role="note">
           <KeyRound className="size-4" aria-hidden />
-          <AlertTitle>Cần GOOGLE_API_KEY để đọc lượt xem — Google mới chỉ nhận API key cho thống kê này</AlertTitle>
+          <AlertTitle>Cần Google API key để đọc lượt xem — Google chỉ nhận API key cho thống kê này (OAuth bị 403)</AlertTitle>
           <AlertDescription className="space-y-2 text-[13px] leading-relaxed">
-            <p>Thẻ số và biểu đồ sẽ hiện số liệu sau khi chèn key (khoảng 2 phút làm theo 4 bước):</p>
+            <p>Thẻ số và biểu đồ sẽ hiện số liệu sau khi có key (khoảng 2 phút làm theo 4 bước):</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>Google Cloud Console → <em>APIs &amp; Services</em> → <em>Credentials</em> → “Create credentials” → <strong>API key</strong> (cùng project với OAuth client hiện tại)</li>
               <li>Đảm bảo <em>Blogger API</em> đã bật trong project đó (project OAuth hiện tại đã bật sẵn)</li>
-              <li>Thêm dòng <code className="rounded bg-muted px-1 py-0.5 text-[12px]">GOOGLE_API_KEY=&lt;key&gt;</code> vào file <code className="rounded bg-muted px-1 py-0.5 text-[12px]">.env</code> của app</li>
+              <li>Dán key vào ô <strong>“Google API key”</strong> trong màn <strong>Cài đặt</strong> và bấm Lưu — hiệu lực ngay, không cần sửa file .env</li>
               <li>Bấm nút <strong>“Làm mới”</strong> phía trên</li>
             </ol>
           </AlertDescription>
@@ -275,7 +275,7 @@ export function AnalyticsScreen() {
             <div className="flex h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
               <Info className="size-4 shrink-0" aria-hidden />
               {data.needsApiKey
-                ? "Chèn GOOGLE_API_KEY theo hướng dẫn ở trên — biểu đồ lượt xem theo ngày sẽ hiện tại đây."
+                ? "Dán Google API key ở màn Cài đặt rồi bấm Làm mới — biểu đồ lượt xem theo ngày sẽ hiện tại đây."
                 : "Blogger chưa trả dữ liệu theo ngày — kiểm tra lại sau khi blog có lượt truy cập."}
             </div>
           )}

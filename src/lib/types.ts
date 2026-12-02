@@ -268,7 +268,7 @@ export type RubricCriterionDTO = {
 
 export type SettingsResponse = {
   embed: { provider: string; model: string; dim: number; providers: { key: string; label: string; available: boolean }[] }
-  keys: { githubPat: boolean; nim: boolean; openalex: boolean; medium: boolean; google: boolean; googleSecret: boolean; bloggerBlog: boolean }
+  keys: { githubPat: boolean; nim: boolean; openalex: boolean; medium: boolean; google: boolean; googleSecret: boolean; bloggerBlog: boolean; googleApiKey: boolean }
   dryRun: boolean
   blogger: BloggerStatus
   supabase: { live: boolean; projectRef: string | null; url: string | null }

@@ -61,8 +61,14 @@ export const config = {
   },
 
   // ── API keys (chỉ tình trạng — giá trị thật nằm env sandbox)
+  // BB 24.7 — đọc file-first qua envVar(): TB nhập key ở module Cài đặt (PUT /api/settings)
+  // ghi .env + .env.local, server đang chạy nhìn thấy ngay không cần restart.
   get openalexKey(): string | undefined {
-    return process.env.OPENALEX_API_KEY
+    return envVar("OPENALEX_API_KEY")
+  },
+  // GOOGLE_API_KEY — key riêng cho endpoint pageviews Blogger (OAuth bị 403, đã kiểm định 02/12)
+  get googleApiKey(): string | undefined {
+    return envVar("GOOGLE_API_KEY")
   },
   get mediumToken(): string | undefined {
     return process.env.MEDIUM_TOKEN

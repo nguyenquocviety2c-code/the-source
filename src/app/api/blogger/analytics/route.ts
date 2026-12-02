@@ -104,9 +104,6 @@ async function gapi(path: string, accessToken: string | null): Promise<unknown> 
 type BlogMetaRaw = { name?: string; url?: string; posts?: { totalItems?: number }; updated?: string }
 type PostRaw = { id?: string; title?: string; url?: string; published?: string; labels?: string[] }
 
-const API_KEY_STEPS =
-  "Chèn GOOGLE_API_KEY vào .env để module đọc được lượt xem: (1) Google Cloud Console → APIs & Services → Credentials → \"Create credentials\" → API key; (2) Blogger API đã bật trong project đó (bên OAuth client đang dùng đã bật sẵn); (3) thêm dòng GOOGLE_API_KEY=<key> vào file .env; (4) bấm \"Làm mới\"."
-
 export async function GET(req: NextRequest) {
   const guard = await guardApi()
   if (guard) return guard

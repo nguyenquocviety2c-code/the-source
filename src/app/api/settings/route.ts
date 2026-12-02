@@ -1,6 +1,7 @@
 // GET /api/settings — Cài đặt (BB 9.2): key (tình trạng), model embed swap-provider, trọng số rubric, style guide, lịch cron
 // GET trả thêm blogger (wizard P4 live — BB 23.4) + supabase (live/refs) để UI hiển thị đúng trạng thái
-// PUT — TB lưu trọng số rubric mới / style guide mới / bật-tắt PUBLISH_DRY_RUN
+// PUT — TB lưu trọng số rubric mới / style guide mới / bật-tắt PUBLISH_DRY_RUN / nhập key OpenAlex + Google API key
+// (nhập key ở UI → upsertEnvVar ghi .env + .env.local — BB 3.11: key không vào DB, không vào repo)
 // Nguyên tắc BB 3.11: key chỉ nằm env sandbox — API chỉ trả TÌNH TRẠNG, không trả giá trị
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
@@ -62,6 +63,7 @@ export async function GET() {
         google: !!config.googleClientId && !!config.googleRefreshToken,
         googleSecret: !!envVar("GOOGLE_CLIENT_SECRET"),
         bloggerBlog: !!envVar("BLOGGER_BLOG_ID"),
+        googleApiKey: !!config.googleApiKey, // key riêng cho pageviews Blogger (OAuth bị 403 — kiểm định 02/12)
       },
       dryRun: config.publishDryRun,
       blogger: {
@@ -111,9 +113,21 @@ export async function PUT(req: NextRequest) {
     rubricWeights?: Record<string, number>
     styleGuideMd?: string
     publishDryRun?: boolean
+    openalexApiKey?: string
+    googleApiKey?: string
   }
   try {
     const results: string[] = []
+    // ── Nhập khoá API trực tiếp ở Cài đặt (TB yêu cầu 02/12) ──
+    // key trim; bỏ qua chuỗi rỗng (không cho xoá key qua ô trống — tránh typo làm mất key)
+    if (typeof body.openalexApiKey === "string" && body.openalexApiKey.trim().length > 0) {
+      await upsertEnvVar("OPENALEX_API_KEY", body.openalexApiKey.trim())
+      results.push("OPENALEX_API_KEY đã lưu — OpenAlex chuyển sang trạng thái sẵn sàng")
+    }
+    if (typeof body.googleApiKey === "string" && body.googleApiKey.trim().length > 0) {
+      await upsertEnvVar("GOOGLE_API_KEY", body.googleApiKey.trim())
+      results.push("GOOGLE_API_KEY đã lưu — module Lượt xem Blogger sẽ đọc được số liệu (bấm Làm mới ở màn Thống kê)")
+    }
     if (body.rubricWeights) {
       const rubric = await saveRubricWeights(body.rubricWeights)
       results.push(`Rubric mới: tổng ${totalWeight(rubric)} điểm`)
