@@ -1,5 +1,7 @@
-// BƯỚC TIẾN 8 CHARTER HỆ C1 → CỔNG 2 (chờ TB duyệt) — chạy ĐỒNG BỘ trong mỗi lần
-// gọi (tối đa ~9 phút/lượt vì môi trường giết tiến trình nền khi bash call kết thúc).
+// BƯỚC TIẾN 5 CHARTER "HỆ PHỤ" → CỔNG 2 (chờ TB duyệt) — chạy ĐỒNG BỘ trong mỗi lần
+// gọi (tối đa ~9 phút/lượt vì môi trường giới tiến trình nền khi bash call kết thúc).
+// 02/12 — TB duyệt Cổng 1 cho 5 hệ phụ sau báo cáo gap: RAPTOR, CRAG, ColPali/ColQwen,
+// RankGPT/RankLLaMA, tiền sử RAG 2020–2022 (8 hệ trọng tâm đã XONG toàn bộ 02/12).
 // Trạng thái lấy từ DB (idempotent): gọi nhiều lần cho đến khi in "ALL DONE".
 //   - project pending_gate1 → PUT settings angle + POST /api/gates (gate 1 approve)
 //   - chưa có bài pending_gate2 → POST /api/pipeline {research, projectId} (fetch giới hạn 8.5')
@@ -17,33 +19,24 @@ const COOLDOWN_MS = Number(process.env.COOLDOWN_S ?? 240) * 1000 // sau job fail
 const t0 = Date.now()
 
 const RUN_ORDER = [
-  "IDEA-2026-11-126",
-  "IDEA-2026-11-127",
-  "IDEA-2026-11-128",
-  "IDEA-2026-11-129",
-  "IDEA-2026-11-130",
-  "IDEA-2026-11-131",
-  "IDEA-2026-11-132",
-  "IDEA-2026-11-147",
+  "IDEA-2026-12", // RAPTOR — ch4 Cây tóm tắt & đồ thị tri thức
+  "IDEA-2026-12-2", // CRAG — ch5 Tự phản tư & sửa lỗi retrieval
+  "IDEA-2026-12-3", // ColPali/ColQwen — ch3 Đơn vị retrieval & nhúng ngữ cảnh
+  "IDEA-2026-12-4", // RankGPT/RankLLaMA — ch2 Fusion & Rerank
+  "IDEA-2026-11-145", // tiền sử RAG 2020–2022 — ch0 Bản đồ tiến hoá RAG
 ]
 
 const BUILD_ANGLES: Record<string, string> = {
-  "IDEA-2026-11-126":
-    "Nếu dựng thật, bắt đầu từ đâu: dùng repo chuẩn microsoft/graphrag, chạy indexing trên tập con nhỏ trước khi phóng toàn kho; tham số quyết định chất lượng là ngưỡng trích xuất thực thể, số vòng gom cộng đồng Leiden và số tầng tóm tắt; bẫy phổ biến là chi phí LLM tổng kết cộng đồng tăng nhanh theo corpus — ước lượng chi phí indexing trước khi chạy.",
-  "IDEA-2026-11-127":
-    "Nếu dựng thật, bắt đầu từ đâu: bắt đầu từ repo HKUDS/LightRAG với chế độ truy vấn hybrid (local+global); tham số quyết định chất lượng là số tầng trích xuất thực thể và ngưỡng gom thực thể trùng tên; bẫy phổ biến là chi phí indexing tưởng rẻ nhưng vẫn tăng theo số cạnh đồ thị — bật cache embedding khi ingest lại.",
-  "IDEA-2026-11-128":
-    "Nếu dựng thật, bắt đầu từ đâu: chưa có repo đầy đủ của Microsoft — dựng theo tư tưởng fake-data index (NLP rẻ) cộng tổng kết lười lúc truy vấn; tham số quyết định chất lượng là số node match khởi đầu và ngưỡng chọn cộng đồng khi truy vấn; bẫy phổ biến là so nó với GraphRAG đầy đủ về độ sâu câu trả lời — nhánh này tối ưu CHI PHÍ, không phải độ sâu.",
-  "IDEA-2026-11-129":
-    "Nếu dựng thật, bắt đầu từ đâu: dùng RAGatouille (bọc ColBERTv2/PLAID) thay vì tự dựng; tham số quyết định chất lượng là chọn checkpoint msmarco hay tự train, và số candidate lấy vào trước khi re-rank; bẫy phổ biến là bộ nhớ RAM lớn của index multi-vector — đo dung lượng kho trước khi cam kết hạ tầng.",
-  "IDEA-2026-11-130":
-    "Nếu dựng thật, bắt đầu từ đâu: cần model embedding context dài (jina-embeddings-v3 hoặc tương đương) rồi mới áp late chunking; tham số quyết định chất lượng là ranh giới chunk (câu/đoạn) và cách pool biểu diễn xuyên chunk; bẫy phổ biến là làm ngược trật tự — phải nhúng TOÀN tài liệu trước rồi mới cắt, không phải cắt trước nhúng sau.",
-  "IDEA-2026-11-131":
-    "Nếu dựng thật, bắt đầu từ đâu: chọn theo độ phức tạp — Mem0 tích hợp nhanh nhất, Letta (MemGPT) khi cần trang bộ nhớ tự quản, Zep/Graphiti khi cần mốc thời gian tri thức; tham số quyết định chất lượng là ngưỡng gom ký ức và tầng recall (page in/out); bẫy phổ biến là coi memory thay thế hoàn toàn context engineering — hai tầng bổ sung nhau.",
-  "IDEA-2026-11-132":
-    "Nếu dựng thật, bắt đầu từ đâu: tự dựng router nhỏ gọn theo protocol Self-Route — phân loại từng query giữa RAG và long-context; tham số quyết định chất lượng là ngưỡng tin cậy router và context window thực của model; bẫy phổ biến là route sai chiều làm mất lời hứa chi phí — theo dõi tỷ lệ route và chi phí token theo từng truy vấn.",
-  "IDEA-2026-11-147":
-    "Nếu dựng thật, bắt đầu từ đâu: cài ragas chạy batch eval cùng một LLM judge rẻ; tham số quyết định chất lượng là chọn judge model và bộ metric (faithfulness, answer relevancy, context precision/recall) khớp mục tiêu đo; bẫy phổ biến là điểm số lệ thuộc judge model — chéo kiểm với hai judge khác nhau trước khi kết luận.",
+  "IDEA-2026-12":
+    "Nếu dựng thật, bắt đầu từ đâu: dùng repo chính chủ parthsarthi03/raptor; tham số quyết định chất lượng là ngưỡng cluster GMM soft, độ sâu cây và số cluster tối thiểu khi gom node; bẫy phổ biến là chi phí LLM tổng kết tăng theo số tầng và cây lệch khi corpus lớn — chạy trên tập con, đo độ phủ câu hỏi tổng hợp trước khi phóng toàn kho.",
+  "IDEA-2026-12-2":
+    "Nếu dựng thật, bắt đầu từ đâu: dựng theo paper — retrieval evaluator T5-large fine-tune, query rewrite kiểu k-entity nhân bản truy vấn, web search fallback; repo cộng chỉ mang tính tham khảo; tham số quyết định chất lượng là ngưỡng confident của evaluator và số truy vấn viết lại; bẫy phổ biến là evaluator chấm sai dẫn rewrite tốn kém không cần thiết — đo precision/recall của evaluator trên bộ gắn nhãn tay trước khi tin nó.",
+  "IDEA-2026-12-3":
+    "Nếu dựng thật, bắt đầu từ đâu: pip install colpali rồi dùng model colqwen2-v1.0 có sẵn; tham số quyết định chất lượng là độ phân giải ảnh trang, hệ số pool multi-vector và số candidate lấy vào trước khi rerank; bẫy phổ biến là VRAM của index multi-vector tăng nhanh theo số trang — ước lượng dung lượng kho trước khi cam kết hạ tầng, và so chi phí end-to-end với pipeline OCR + text RAG trên cùng bộ tài liệu.",
+  "IDEA-2026-12-4":
+    "Nếu dựng thật, bắt đầu từ đâu: dùng khung rank-llm (cmu-lelli) hoặc gpt-rank; tham số quyết định chất lượng là window size sliding, top-k vào rerank và số lần lặp permutation self-consistency; bẫy phổ biến là chi phí gọi LLM nhân theo số window — batch và cắt danh sách trước khi xếp; đo trên TREC-DL để so công bằng với cross-encoder nhỏ cùng ngân sách.",
+  "IDEA-2026-11-145":
+    "Nếu lược lại cho sách: dựng trục lịch sử theo mối quan hệ kỹ thuật — ORQA/REALM mở đường học truy xuất bằng pretraining, kNN-LM/RETRO chứng minh truy xuất không cần fine-tune toàn model, FiD mở rộng multi-passage, RAG của Lewis chốt kiến trúc encoder-retriever-generator hiện đại; khi viết ưu tiên bảng so sánh thông số (số passage, bộ nhớ, cách huấn luyện) và chỉ ra kỹ thuật nào còn sống trong hệ hiện đại (chunk nhỏ, BM25 hybrid, hybrid dense-sparse).",
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -198,6 +191,9 @@ for (const code of RUN_ORDER) {
   }
 }
 
-console.log(`[c1-step] lượt này: ${doneCount}/8 xong · còn ${8 - doneCount} đề tài`)
-if (doneCount >= 8) console.log("ALL DONE — 8/8 đề tài xử lý xong (Cổng 2 chờ TB duyệt hoặc TB đã đăng) — KHÔNG tự duyệt Cổng 2")
+console.log(
+  `[c1-step] lượt này: ${doneCount}/${RUN_ORDER.length} xong · còn ${RUN_ORDER.length - doneCount} đề tài`
+)
+if (doneCount >= RUN_ORDER.length)
+  console.log(`ALL DONE — ${RUN_ORDER.length}/${RUN_ORDER.length} đề tài xử lý xong (Cổng 2 chờ TB duyệt hoặc TB đã đăng) — KHÔNG tự duyệt Cổng 2`)
 await db.$disconnect()

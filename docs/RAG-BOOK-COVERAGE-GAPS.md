@@ -322,3 +322,27 @@ TB thấy không phù hợp. Chốt theo đề xuất của phiên đánh giá: 
   vào cài đặt charter — KHÔNG dùng khối code.
 - Chuẩn duyệt áp dụng cho TOÀN BỘ 142 charter pending_gate1 của sách. Hiện trạng
   giữ nguyên: 0/24 bài publish có khối code — Writer không bị yêu cầu viết code.
+
+## J. 21 HỆ PHỤ — 7 CHARTER GAP MỚI + 5 CHARTER DUYỆT CỔNG 1 (02/12/2026 · TB chỉ thị)
+
+Báo cáo gap sau khi 8 hệ trọng tâm XONG toàn bộ (8/8 lên Cổng 2, ColBERT vòng 3
+viết lại đạt 8.93 điểm). TB gọi 21 hệ phụ = 14 charter đã xếp sẵn từ 30/11
+(IDEA-133…146) + 7 charter gap mới tạo ngày 02/12:
+
+- **7 charter gap mới (tạo qua module Ý tưởng → "Đã thành đề tài", gán đúng chương):**
+  IDEA-2026-12 RAPTOR (ch4) · IDEA-2026-12-2 CRAG (ch5) · IDEA-2026-12-3
+  ColPali/ColQwen (ch3) · IDEA-2026-12-4 RankGPT/RankLLaMA (ch2) ·
+  IDEA-2026-12-5 Contextual Retrieval (ch3, chờ) · IDEA-2026-12-6 RAFT (ch5,
+  chờ) · IDEA-2026-12-7 MemoRAG/LongRAG (ch3, chờ).
+- **TB duyệt Cổng 1 cho 5 charter (02/12, kèm angle "dựng thật"):** RAPTOR ·
+  CRAG · ColPali/ColQwen · RankGPT/RankLLaMA · IDEA-2026-11-145 tiền sử RAG
+  2020–2022 (ch0 — Lewis/REALM/FiD/RETRO/kNN-LM/REPLUG, charter có sẵn 30/11).
+  16 charter còn lại pending_gate1 chờ TB duyệt theo đợt.
+- **Cron thay mới:** "C1 queue driver" (556398, mục tiêu 8 hệ trọng tâm — XONG)
+  xoá; thay bằng job 558980 "Cổng 1 driver — 5 hệ phụ lên Cổng 2" cùng nhịp 8h,
+  stepper c1-step.ts chuyển RUN_ORDER sang 5 charter trên (single-flight, cấm
+  duyệt Cổng 2/publish như cũ).
+- **Tiến độ đầu phiên:** RAPTOR lên Cổng 2 ngay (9.07 điểm, 1.690 từ, VI
+  2.763 từ sạch) · CRAG lên Cổng 2 (1.536 từ, VI 2.938 từ sạch) · ColPali vòng 1
+  8.2 nhưng R2=7 chưa đồng thuận → revision (viết lại vòng sau theo chế độ
+  revision-rewrite như ColBERT 129 đã làm) · RankGPT + 145 chờ lượt kế.
