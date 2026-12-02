@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
-<!-- THE SOURCE v8 - danh sach 10 bai/trang o moi tab, render tu feed JSON phia client - khac phuc phan trang loi cua Blogger voi bai duoc cap nhat theo cap (EN/VI cung phut) - 2026-11-28 -->
+<!-- THE SOURCE v9 - them binh luan khach (nhung includable chuan 'comments' cua Blogger, chi hien khi bai cho phep) + nut Theo doi (follow.g - blogID 5762685659965201207) tren moi trang + dai CTA theo doi cuoi moi bai - giu nguyen danh sach 10 bai/trang render tu feed JSON cua v8 - 2026-12-02 -->
 <html b:version='2' class='v2' dir='ltr' lang='vi' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
 <head>
 <meta charset='UTF-8'/>
@@ -16,9 +16,10 @@
 <link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/>
 <b:skin><![CDATA[
 /* ==========================================================
-   THE SOURCE v8 - theme song ngu (EN/VI) + 4 tab chu de
+   THE SOURCE v9 - theme song ngu (EN/VI) + 4 tab chu de
    Footer da xoa. Widget dung 100% cau truc template chuan.
    v8: danh sach bai render tu feed JSON - 10 bai/trang.
+   v9: binh luan khach + nut/CTA theo doi.
    ========================================================== */
 :root{
   --paper:#faf9f7;
@@ -137,6 +138,43 @@ a{color:var(--green-deep)}
 .pager-info{padding:10px 6px;color:var(--ink-faint);font-size:13.5px;font-weight:600;letter-spacing:.02em}
 .ts-loading{opacity:.4;transition:opacity .15s ease;pointer-events:none}
 
+/* ---------- Nut & dai Theo doi (v9) ---------- */
+.follow-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;background:var(--green);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.02em;text-decoration:none;border:1px solid var(--green-deep);white-space:nowrap}
+.follow-btn:hover{background:var(--green-deep);color:#fff}
+.follow-btn svg{width:13px;height:13px;flex:none;fill:currentColor}
+.follow-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:28px 0 0;padding:16px 20px;background:var(--green-tint);border:1px solid var(--green-line);border-radius:var(--radius)}
+.follow-strip-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.follow-strip-text strong{font-family:var(--serif);font-size:16.5px;color:var(--ink)}
+.follow-strip-text span{font-size:13.5px;color:var(--ink-soft)}
+.follow-strip-btn{display:inline-flex;align-items:center;gap:7px;padding:10px 18px;border-radius:999px;background:var(--green);color:#fff;font-size:14px;font-weight:700;text-decoration:none;border:1px solid var(--green-deep);white-space:nowrap}
+.follow-strip-btn:hover{background:var(--green-deep);color:#fff}
+.follow-strip-btn svg{width:15px;height:15px;flex:none;fill:currentColor}
+
+/* ---------- Binh luan khach (v9) - markup chuan cua Blogger (flat dl/dd + threaded div) ---------- */
+.post-comments{margin:30px 0 0}
+.comments{font-size:15px;color:var(--ink-soft);overflow:hidden}
+.comments h3,.comments h4{font-family:var(--serif);font-size:19px;color:var(--ink);margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line);font-weight:700}
+.comments .comment-block{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 0 12px}
+.comments .comment-header{font-size:13.5px;color:var(--ink-faint);margin:0 0 6px}
+.comments .user,.comments .comment-author{font-weight:700;font-style:normal;color:var(--ink);font-size:14.5px;text-decoration:none}
+.comments .datetime a,.comments .comment-timestamp a{color:var(--ink-faint);text-decoration:none;font-size:12.5px}
+.comments .comment-content{color:#292524;line-height:1.65;font-size:15px}
+.comments .comment-content p{margin:0 0 .6em}
+.comments .comment-actions a{color:var(--green-deep);font-weight:600;text-decoration:none;font-size:13px;margin-right:10px}
+.comments .comment-replies{margin:10px 0 0;padding-left:14px;border-left:2px solid var(--green-line)}
+.comments .avatar-image-container{border-radius:50%;overflow:hidden}
+.comments .avatar-image-container img{border-radius:50%}
+.comments #comments-block .comment-author{font-size:14.5px;font-weight:700;color:var(--ink);padding:6px 0 2px}
+.comments #comments-block .comment-body{margin:0 0 4px;padding:2px 0}
+.comments #comments-block .comment-body p{margin:0;color:#292524;line-height:1.65}
+.comments #comments-block .comment-footer{margin:0 0 12px;padding:0 0 12px;border-bottom:1px dashed var(--line);font-size:12.5px}
+.comments .comment-form{background:#faf9f7;border:1px dashed var(--line-strong);border-radius:12px;padding:16px 18px;margin:20px 0 0}
+.comments .comment-form h3,.comments .comment-form h4,.comments #comment-post-message{font-family:var(--serif);font-size:17px;color:var(--ink);margin:0 0 10px;border:0;padding:0}
+.comments iframe#comment-editor,.comments .comment-form iframe{width:100%;border:0;min-height:190px}
+.comments .deleted-comment{font-style:italic;color:var(--ink-faint)}
+.comments .thread-toggle{margin-bottom:8px}
+.comments .thread-arrow{margin-right:6px}
+
 /* ---------- Responsive & in an ---------- */
 @media (max-width:860px){
   .nav-search{display:none}
@@ -171,6 +209,10 @@ a{color:var(--green-deep)}
         <a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Gi&#7899;i thi&#7879;u'>Gi&#7899;i thi&#7879;u</a>
       </div>
       <div class='nav-tools'>
+        <a class='follow-btn' href='https://www.blogger.com/follow.g?blogID=5762685659965201207' rel='noopener' target='_blank' title='Theo d&#245;i THE SOURCE tr&#234;n Blogger'>
+          <svg aria-hidden='true' viewBox='0 0 24 24'><path d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z'/></svg>
+          <span data-en='Follow' data-vi='Theo d&#245;i'>Theo d&#245;i</span>
+        </a>
         <form action='/search' class='nav-search' role='search'>
           <input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='T&#236;m b&#224;i vi&#7871;t...' name='q' placeholder='T&#236;m b&#224;i vi&#7871;t...' type='search'/>
         </form>
@@ -214,6 +256,21 @@ a{color:var(--green-deep)}
                   </span>
                 </div>
                 <div class='post-body'><data:post.body/></div>
+                <div class='follow-strip'>
+                  <div class='follow-strip-text'>
+                    <strong data-en='Follow THE SOURCE &#8212; research, verified.' data-vi='Theo d&#245;i THE SOURCE &#8212; nghi&#234;n c&#7913;u, &#273;&#227; ki&#7875;m ch&#7913;ng.'>Theo d&#245;i THE SOURCE &#8212; nghi&#234;n c&#7913;u, &#273;&#227; ki&#7875;m ch&#7913;ng.</strong>
+                    <span data-en='One tap on Follow keeps every bilingual article in your Blogger reading list.' data-vi='B&#7845;m Theo d&#245;i &#273;&#7875; kh&#244;ng b&#7887; l&#245; b&#224;i vi&#7875;t song ng&#7919; m&#7899;i.'>B&#7845;m Theo d&#245;i &#273;&#7875; kh&#244;ng b&#7887; l&#245; b&#224;i vi&#7875;t song ng&#7919; m&#7899;i.</span>
+                  </div>
+                  <a class='follow-strip-btn' href='https://www.blogger.com/follow.g?blogID=5762685659965201207' rel='noopener' target='_blank'>
+                    <svg aria-hidden='true' viewBox='0 0 24 24'><path d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z'/></svg>
+                    <span data-en='Follow' data-vi='Theo d&#245;i'>Theo d&#245;i</span>
+                  </a>
+                </div>
+                <div class='post-comments'>
+                  <b:if cond='data:post.allowComments'>
+                    <b:include data='post' name='comments'/>
+                  </b:if>
+                </div>
               </article>
             </b:loop>
             <b:include name='tsPager'/>

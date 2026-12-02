@@ -756,7 +756,7 @@ function BloggerThemeCard() {
           <li className="flex items-start gap-2.5">
             <StepNum n={1} />
             <p className="min-w-0 flex-1 text-xs leading-relaxed">
-              Tải file theme về máy (hoặc bấm “Sao chép theme”) — file <span className="font-mono">blogger-theme.xml</span> đã có sẵn đầy đủ widget hiển thị bài đăng, 2 chế độ xem ngôn ngữ, 4 tab lĩnh vực và thanh chuyển ngôn ngữ.
+              Tải file theme về máy (hoặc bấm “Sao chép theme”) — file <span className="font-mono">blogger-theme.xml</span> đã có sẵn đầy đủ widget hiển thị bài đăng, 2 chế độ xem ngôn ngữ, 4 tab lĩnh vực, thanh chuyển ngôn ngữ, <strong>khung bình luận cho khách</strong> và <strong>nút Theo dõi</strong> (v9).
               <strong className="text-foreground"> Quan trọng:</strong> theme đang chạy trên blog bị mất widget bài đăng (lỗi “không thấy bài nào”) — phải dán ĐẦY ĐỦ file này đè lên toàn bộ HTML cũ (Ctrl+A chọn hết trước khi dán) thì bài mới hiện lại.
             </p>
           </li>
@@ -778,6 +778,12 @@ function BloggerThemeCard() {
               Chuẩn bị kiếm tiền: <strong>Cài đặt</strong> → mục <strong>Adult content (Nội dung người trưởng thành) → TẮT</strong> (bắt buộc để AdSense duyệt — hiện đang bật, cần tắt ngay), rồi đăng ký <ConsoleLink href="https://search.google.com/search-console" text="Google Search Console" /> và gửi <span className="font-mono">sitemap.xml</span> của blog.
             </p>
           </li>
+          <li className="flex items-start gap-2.5">
+            <StepNum n={5} />
+            <p className="min-w-0 flex-1 text-xs leading-relaxed">
+              Bật bình luận cho khách: Blogger → <strong>Cài đặt</strong> → mục <strong>Nhận xét</strong> → <strong>Vị trí nhận xét</strong> chọn <span className="font-mono">Nhúng</span> (khung bình luận nằm ngay cuối bài), <strong>Ai có thể bình luận</strong> chọn <span className="font-mono">Bất kỳ ai</span> (khách không cần tài khoản Google). Nút <strong>Theo dõi</strong> nằm sẵn trên thanh điều hướng (mở hộp theo dõi Blogger của blog) và dải CTA cuối mỗi bài — không cần cấu hình thêm.
+            </p>
+          </li>
         </ol>
 
         <div className="flex flex-wrap gap-2">
@@ -794,7 +800,7 @@ function BloggerThemeCard() {
           </Button>
         </div>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Bài mới tự gắn nhãn <span className="font-mono">English</span> / <span className="font-mono">Tiếng Việt</span> (2 chế độ xem) và nhãn lĩnh vực theo <strong>cờ tích tại Cổng 2</strong> (Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI) — 4 tab đầu trang lọc đúng theo các nhãn này, bài liên ngành xuất hiện ở nhiều tab. Thanh chuyển ngôn ngữ tự nhúng chéo giữa bản EN – VI.
+          Bài mới tự gắn nhãn <span className="font-mono">English</span> / <span className="font-mono">Tiếng Việt</span> (2 chế độ xem) và nhãn lĩnh vực theo <strong>cờ tích tại Cổng 2</strong> (Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI) — 4 tab đầu trang lọc đúng theo các nhãn này, bài liên ngành xuất hiện ở nhiều tab. Thanh chuyển ngôn ngữ tự nhúng chéo giữa bản EN – VI. Từ v9: cuối mỗi bài có khung bình luận của Blogger (tùy cài đặt Nhận xét ở bước 5) và nút <strong>Theo dõi</strong> mở hộp theo dõi blog — khách nhấn 1 lần là bài mới vào Reading List.
         </p>
       </div>
     </SettingsCard>
