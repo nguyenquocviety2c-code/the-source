@@ -15,7 +15,7 @@ import { llmJson, logAgentRun } from "../agents/llm"
 import { embedOne, serializeEmbed } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
-import { checkLength, hasVietnamese, LENGTH_TOLERANCE, tierOf, type LengthOverride } from "../standards"
+import { checkLength, hasVietnamese, tierOf, type LengthOverride } from "../standards"
 import { effectiveWriterSettings } from "../article-settings"
 import { startViTranslationJob, getViJob } from "../translate-job"
 import { detectCommunities } from "../leiden"
@@ -79,19 +79,19 @@ export async function finishArticleChain(
 ): Promise<Record<string, unknown>> {
   const { articleId, prefix } = opts
   // 3b) cưỡng chế khung độ dài (BB 26.1 / khung TB tự chỉnh — BB 27) + bài EN phải thuần EN (TB 13/11).
-  // CHÍNH SÁCH ĐỘ DÀI TB 25/11 (BB 34.2 — vụ bài Rescorla-Wagner cụt giữa câu):
-  //  - MIN là SÀN CỨNG: thiếu min quá 10% → revision viết lại (không bao giờ chấp nhận thiếu).
-  //  - MAX chỉ là MỐC MỀM: bài vượt max để đủ nội dung là CHẤP NHẬN — không gác cơ khí,
-  //    reviewer tự chấm c7/c8 và TB phán quyết cuối tại Cổng 2.
+  // CHÍNH SÁCH ĐỘ DÀI TB 25/11 (BB 34.2) — siết chặt 02/12 theo chỉ thị TB:
+  //  - MIN là SÀN CỨNG TUYỆT ĐỐI: thiếu DÙ 1 TỪ cũng không chấp nhận → revision viết lại
+  //    (bỏ sai số 10% cũ — bài 1.536/1.600 từ không được chui lọt nữa).
+  //  - MAX chỉ là MỐC MỀM: bài vượt max để đủ nội dung là CHẤP NHẬN — không gác cơ khí.
   const draftLength = checkLength(opts.wordCount, project.productType, opts.lengthOverride ?? null)
-  const tooShort = draftLength.verdict === "short" && draftLength.ratio < 1 - LENGTH_TOLERANCE
+  const tooShort = draftLength.verdict === "short"
   // MAX là MỐC MỀM TUYỆT ĐỐI (chỉ thị TB 25/11 — vụ RAGS-11 draft 7.769 từ trọn vẹn
   // bị guard 2× gác oan): vượt max KHÔNG còn gác cơ khí — reviewer chấm c7/c8, TB
   // phán quyết cuối tại Cổng 2. Chỉ sàn MIN mới là cứng.
   if (tooShort || opts.viLeak) {
     const reasons = [
       tooShort
-        ? `độ dài thiếu sàn cứng khung ${draftLength.tier} (${draftLength.wordCount} từ < ${Math.round(draftLength.min * (1 - LENGTH_TOLERANCE))})`
+        ? `độ dài thiếu sàn cứng khung ${draftLength.tier} (${draftLength.wordCount} từ < ${draftLength.min} — chính sách TB 02/12: thiếu dù 1 từ cũng không chấp nhận)`
         : null,
       opts.viLeak ? "phát hiện ký tự tiếng Việt lẫn trong bản EN (bài đăng phải thuần EN)" : null,
     ]

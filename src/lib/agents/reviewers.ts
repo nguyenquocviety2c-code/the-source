@@ -53,8 +53,8 @@ async function runOneReviewer(
     (lengthCheck.verdict === "ok"
       ? "ĐÚNG KHUNG"
       : lengthCheck.verdict === "short"
-        ? "NGẮN HƠN MỨC TỐI THIỂU — chính sách TB 25/11 KHÔNG chấp nhận: trừ c7 nặng theo mức lệch"
-        : "DÀI HƠN KHUNG — chính sách TB 25/11: KHÔNG trừ c7 chỉ vì vượt max (TB chấp nhận dài hơn để bài hoàn chỉnh); CHỈ trừ c7 nếu phình rỗng (đoạn đệm, lặp, liệt kê vô nghĩa)") + `. Bài phải kết thúc trọn vẹn (đủ phần kết + References + Research Appendix, không đứt giữa câu) — kết cụt là khuyết tật nghiêm trọng, trừ nặng cả c7 và nêu rõ vào notes.` +
+        ? "NGẮN HƠN SÀN TỐI THIỂU — chính sách TB 02/12 KHÔNG chấp nhận thiếu dù 1 từ: trừ c7 nặng theo mức lệch, yêu cầu viết lại bổ sung"
+        : "DÀI HƠN MỐC TỐI ĐA — chính sách TB 02/12: KHÔNG trừ c7 chỉ vì vượt max (TB chấp nhận dài hơn để bài hoàn chỉnh); CHỈ trừ c7 nếu phình rỗng (đoạn đệm, lặp, liệt kê vô nghĩa)") + `. Bài phải kết thúc trọn vẹn (đủ phần kết + References + Research Appendix, không đứt giữa câu) — kết cụt là khuyết tật nghiêm trọng, trừ nặng cả c7 và nêu rõ vào notes.` +
     (viLeak
       ? " CẢNH BÁO NGÔN NGỮ (cơ khí): phát hiện ký tự tiếng Việt lẫn trong bản EN — bài đăng nền tảng phải 100% tiếng Anh → trừ nặng c8, ghi rõ vào notes; nếu cả đoạn/heading tiếng Việt → fatal."
       : "")

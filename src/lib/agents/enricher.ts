@@ -31,7 +31,7 @@ import { factCheckArticle, type FactCheckResult } from "./factcheck"
 import { illustrateArticle } from "./illustrator"
 import { editorialReview } from "./reviewers"
 import { llm, llmJson, logAgentRun, parseJsonLoose } from "./llm"
-import { checkLength, hasVietnamese, LENGTH_TOLERANCE, tierGuideText } from "../standards"
+import { checkLength, hasVietnamese, tierGuideText } from "../standards"
 import { effectiveWriterSettings, sectionAngles } from "../article-settings"
 import { embedOne, serializeEmbed } from "../embed"
 import { pubYear } from "../utils"
@@ -148,10 +148,10 @@ export async function runEnrich(jobId: string, articleId: string): Promise<void>
         if (edit.viLeak) {
           warnings.push("Phát hiện ký tự tiếng Việt lẫn trong bản EN sau khi viết lại — đọc lại bài, có thể bấm Nghiên cứu bổ sung lần nữa.")
         }
-        if (edit.lengthVerdict !== "ok") {
+        if (edit.lengthVerdict === "short") {
           warnings.push(
-            `Sau viết lại số từ vẫn ${edit.lengthVerdict === "short" ? "NGẮN" : "DÀI"} hơn khung ` +
-              `(${edit.wordAfter.toLocaleString("vi-VN")} từ, khung ${edit.frameMin.toLocaleString("vi-VN")}–${edit.frameMax.toLocaleString("vi-VN")}).`,
+            `Sau viết lại số từ vẫn NGẮN hơn sàn tối thiểu ` +
+              `(${edit.wordAfter.toLocaleString("vi-VN")} từ < ${edit.frameMin.toLocaleString("vi-VN")} — TB 02/12 không chấp nhận; có thể bấm Nghiên cứu bổ sung lần nữa).`,
           )
         }
       }
@@ -322,15 +322,16 @@ async function auditArticle(
   const missingContent = strArr(out.missingContent, 4)
   const summary = typeof out.summary === "string" ? out.summary.trim().slice(0, 600) : ""
 
-  // Quyết định cần viết lại: độ dài lệch quá sai số cho phép (chuẩn finishArticleChain)
-  // + chiều sâu/sức hút dưới 7.5 (bài lên Cổng 2 đã ≥8 trung bình — chỉ can thiệp
-  // khi có điểm yếu rõ) + thiếu nội dung quan trọng nào đó
-  const tooShort = lengthCheck.verdict === "short" && lengthCheck.ratio < 1 - LENGTH_TOLERANCE
-  const tooLong = lengthCheck.verdict === "long" && lengthCheck.ratio > 1 + LENGTH_TOLERANCE * 2
+  // Quyết định cần viết lại — chính sách TB 02/12: sàn MIN là cứng TUYỆT ĐỐI
+  // (thiếu dù 1 từ cũng phải viết lại bổ sung — bỏ sai số 10% cũ); vượt max là
+  // MỐC MỀM (được chấp nhận, không cần chỉnh) + chiều sâu/sức hút dưới 7.5
+  // (bài lên Cổng 2 đã ≥8 trung bình — chỉ can thiệp khi có điểm yếu rõ) + thiếu
+  // nội dung quan trọng nào đó
+  const tooShort = lengthCheck.verdict === "short"
   const reasons: string[] = []
-  if (tooShort || tooLong) {
+  if (tooShort) {
     reasons.push(
-      `độ dài ${wordCount.toLocaleString("vi-VN")} từ lệch khung ${lengthCheck.min.toLocaleString("vi-VN")}–${lengthCheck.max.toLocaleString("vi-VN")}`,
+      `độ dài ${wordCount.toLocaleString("vi-VN")} từ dưới sàn tối thiểu ${lengthCheck.min.toLocaleString("vi-VN")} (chính sách TB 02/12 — thiếu dù 1 từ cũng phải bổ sung)`,
     )
   }
   if (depthScore != null && depthScore < 7.5) {
@@ -383,9 +384,9 @@ function buildPlan(audit: EnrichAuditDTO): string[] {
     if (audit.engagementScore != null && audit.engagementScore < 7.5) {
       plan.push(`Tăng tính hấp dẫn (hook thật, câu văn sống) — hiện ${audit.engagementScore}/10`)
     }
-    if (audit.lengthVerdict !== "ok") {
+    if (audit.lengthVerdict === "short") {
       plan.push(
-        `Đưa số từ về khung ${audit.frameMin.toLocaleString("vi-VN")}–${audit.frameMax.toLocaleString("vi-VN")} (hiện ${audit.wordCount.toLocaleString("vi-VN")})`,
+        `Bổ sung nội dung để đạt sàn tối thiểu ${audit.frameMin.toLocaleString("vi-VN")} từ (hiện ${audit.wordCount.toLocaleString("vi-VN")} — TB 02/12: thiếu dù 1 từ cũng không chấp nhận; vượt mốc tối đa vẫn được)`,
       )
     }
     plan.push("Viết lại giữ cấu trúc + trích dẫn cũ, dùng nguồn bổ sung đánh số tiếp")

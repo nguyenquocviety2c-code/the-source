@@ -55,8 +55,9 @@ export const LENGTH_SPECS: Record<Tier, LengthSpec> = {
   },
 }
 
-// sai số cho phép so với khung (chấm vào rubric c8 chứ không auto-reject —
-// bài 1.400 từ tốt vẫn có thể qua nếu c8 >= 1.5, nhưng không được đủ điểm tối đa)
+// sai số cho phép so với khung — DEPRECATED 02/12 theo chỉ thị TB: sàn MIN là
+// cứng TUYỆT ĐỐI (thiếu dù 1 từ cũng không chấp nhận, không sai số); mốc MAX là
+// mềm (vượt vẫn được). Giữ export cho tham chiếu lịch sử — KHÔNG dùng lại để gác bài.
 export const LENGTH_TOLERANCE = 0.1
 
 export function tierOf(productType: string): Tier {
@@ -76,10 +77,13 @@ export function lengthSpecOf(productType: string, override?: LengthOverride | nu
 
 // Câu chữ dùng trong prompt Writer — mô tả đầy đủ khung + yêu cầu cấu trúc
 // override (BB 27): khung số từ TB tự chỉnh cho riêng bài → ghi đè min/max của tier
+// Chính sách TB 02/12: sàn tối thiểu là CỨNG (không được thiếu dù 1 từ),
+// mốc tối đa là MỀM (vượt để đủ chiều sâu vẫn được chấp nhận).
 export function tierGuideText(productType: string, override?: LengthOverride | null): string {
   const s = lengthSpecOf(productType, override)
   return (
-    `${s.min.toLocaleString("vi-VN")}–${s.max.toLocaleString("vi-VN")} từ (${s.readMinutes}, Medium Data Lab: vùng hiệu quả 5–8 phút, đỉnh ~7 phút), ` +
+    `${s.min.toLocaleString("vi-VN")}–${s.max.toLocaleString("vi-VN")} từ (${s.readMinutes}, Medium Data Lab: vùng hiệu quả 5–8 phút, đỉnh ~7 phút) — ` +
+    `TUYỆT ĐỐI không dưới sàn ${s.min.toLocaleString("vi-VN")} từ (thiếu dù 1 từ cũng bị viết lại — chỉ thị TB 02/12); vượt mốc ${s.max.toLocaleString("vi-VN")} để đủ nội dung vẫn được. ` +
     `≥${s.minSources} nguồn, ${s.sections}`
   )
 }
