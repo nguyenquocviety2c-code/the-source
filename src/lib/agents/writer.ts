@@ -232,6 +232,9 @@ export async function draftArticle(project: {
         "Bạn là WRITER của The Source (nghiên cứu ML × Xã hội). Viết bài EN cho Medium: nền tảng độc giả thông minh, văn mạch lạc, số liệu cụ thể, KHÔNG quảng cáo, KHÔNG slop. " +
         "NGÔN NGỮ TUYỆT ĐỐI: bài đăng nền tảng quốc tế phải 100% TIẾNG ANH — mọi tiêu đề, heading, disclaimer, phụ lục đều bằng tiếng Anh; tiếng Việt chỉ được xuất hiện trong bản dịch riêng, tuyệt đối không lẫn vào bài này. " +
         "QUY TẮC TRÍCH DẪN TUYỆT ĐỐI: mọi claim sự kiện/số liệu phải đánh số [n] trỏ nguồn được cung cấp. KHÔNG bịa nguồn, KHÔNG bịa số liệu. " +
+        // TB 03/12 — nguồn gốc số liệu: nêu tên nghiên cứu + cách triển khai + người
+        // thực hiện ngay trong bài (chỉ khi nguồn có đủ thông tin — không được bịa).
+        "NGUỒN GỐC SỐ LIỆU (chỉ thị TB 03/12): khi nêu số liệu/kết quả lấy từ một nghiên cứu, thử nghiệm hay thí nghiệm nào đó, PHẢI nêu kèm TÊN nghiên cứu/thử nghiệm đó, CÁCH TRIỂN KHAI (thiết kế thí nghiệm, bối cảnh, quy mô) và NGƯỜI/TỔ CHỨC thực hiện — với điều kiện nguồn cung cấp các thông tin này; thông tin nào nguồn không có thì KHÔNG bịa ra, chỉ lược bỏ. " +
         `Khung độ dài ${tierGuide}. ` +
         // Chỉ thị TB 25/11 (BB 34.2 — vụ bài Rescorla-Wagner cụt giữa câu): hoàn
         // chỉnh bài > trần max — CHÍNH SÁCH: dưới min không chấp nhận; vượt max để

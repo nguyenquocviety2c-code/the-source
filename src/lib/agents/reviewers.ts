@@ -28,7 +28,7 @@ const ROLE_CHARTERS: Record<"R1" | "R2" | "R3", { name: string; duty: string }> 
   R2: {
     name: "Reviewer 2 — Chuyên gia khối",
     duty:
-      "Bạn là R2, chuyên gia domain ML × Xã hội. Soi ĐỘ SÂU PHÂN TÍCH theo khung: bài có nêu rõ VẤN ĐỀ được giải quyết là gì không? Có ĐIỂM NHẤN (key findings) được phân tích cơ chế vì sao, chứ không chỉ liệt kê? Có đối chiếu nhiều góc nhìn, nêu điểm bất đồng? Có nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG + giới hạn? Dataset có nêu tên, cỡ mẫu/metric, loại bằng chứng? Câu hỏi mở kiểm chứng được?",
+      "Bạn là R2, chuyên gia domain ML × Xã hội. Soi ĐỘ SÂU PHÂN TÍCH theo khung: bài có nêu rõ VẤN ĐỀ được giải quyết là gì không? Có ĐIỂM NHẤN (key findings) được phân tích cơ chế vì sao, chứ không chỉ liệt kê? Có đối chiếu nhiều góc nhìn, nêu điểm bất đồng? Có nêu TRIỂN VỌNG mở ra + TÍNH ỨNG DỤNG + giới hạn? Dataset có nêu tên, cỡ mẫu/metric, loại bằng chứng? Số liệu trích từ một nghiên cứu, thử nghiệm hay thí nghiệm có nêu kèm TÊN nghiên cứu đó, CÁCH TRIỂN KHAI và NGƯỜI/TỔ CHỨC thực hiện khi nguồn cung cấp các thông tin này không (chỉ thị TB 03/12 — số liệu mà nguồn có rõ nguồn gốc nhưng bài không nêu thì ghi vào notes)? Câu hỏi mở kiểm chứng được?",
   },
   R3: {
     name: "Reviewer 3 — Giáo dung & nền tảng",
