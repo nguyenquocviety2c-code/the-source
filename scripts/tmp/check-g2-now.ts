@@ -1,0 +1,10 @@
+import { PrismaClient } from "@prisma/client";
+const db = new PrismaClient();
+const g2 = await db.article.findMany({ where: { status: "pending_gate2" }, select: { title: true } });
+const newlyPub = await db.article.findMany({ where: { status: "published" }, orderBy: { publishedAt: "desc" }, take: 6, select: { title: true, publishedAt: true } });
+console.log("=== pending_gate2 còn lại:", g2.length, "===");
+for (const a of g2) console.log("-", a.title.slice(0, 70));
+console.log("=== 6 bài mới publish nhất ===");
+for (const a of newlyPub) console.log("-", new Date(a.publishedAt).toISOString().slice(0, 16), "|", a.title.slice(0, 60));
+await db.$disconnect();
+process.exit(0);

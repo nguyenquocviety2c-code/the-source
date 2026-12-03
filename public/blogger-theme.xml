@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE html>
-<!-- THE SOURCE v9 - them binh luan khach (nhung includable chuan 'comments' cua Blogger, chi hien khi bai cho phep) + nut Theo doi (follow.g - blogID 5762685659965201207) tren moi trang + dai CTA theo doi cuoi moi bai - giu nguyen danh sach 10 bai/trang render tu feed JSON cua v8 - 2026-12-02 -->
+<!-- THE SOURCE v10 (TB 03/12) - sua thanh dieu huong 2 hang: tab linh vuc dung hang RIENG du chieu rong (desktop 6 tab hien tron, khong bao gio bi nut Theo doi va EN/VI che), hang cong cu (tim kiem + Theo doi + EN/VI) xuong hang duoi lech phai; man hinh hep hang tab cuon ngang co vhet mo (fade) canh phai bao con tab an; tim kiem an duoi 480px (cu an tu 860). Giu nguyen binh luan khach + nut/CTA theo doi + danh sach 10 bai/trang render tu feed JSON cua v8 - 2026-12-03 -->
 <html b:version='2' class='v2' dir='ltr' lang='vi' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
 <head>
 <meta charset='UTF-8'/>
@@ -16,10 +16,12 @@
 <link href='https://thesource-x.blogspot.com/' hreflang='x-default' rel='alternate'/>
 <b:skin><![CDATA[
 /* ==========================================================
-   THE SOURCE v9 - theme song ngu (EN/VI) + 4 tab chu de
+   THE SOURCE v10 - theme song ngu (EN/VI) + 4 tab chu de
    Footer da xoa. Widget dung 100% cau truc template chuan.
    v8: danh sach bai render tu feed JSON - 10 bai/trang.
    v9: binh luan khach + nut/CTA theo doi.
+   v10 (TB 03/12): nav 2 hang thich ung - tab linh vuc hang
+   rieng khong bi Theo doi/EN-VI che; fade canh phai bao cuon.
    ========================================================== */
 :root{
   --paper:#faf9f7;
@@ -57,18 +59,26 @@ a{color:var(--green-deep)}
 .masthead-title a:hover{color:var(--green-deep)}
 .masthead-tagline{margin:14px auto 0;max-width:640px;font-size:15.5px;color:var(--ink-soft)}
 
-/* ---------- Thanh dieu huong (sticky) ---------- */
+/* ---------- Thanh dieu huong (sticky, v10: 2 hang) ----------
+   TB 03/12: tab linh vuc dung hang RIENG, du chieu rong - khong bao gio
+   bi nut Theo doi + EN/VI che; hang cong cu (tim kiem + Theo doi +
+   EN/VI) xuong hang duoi lech phai. Man hich hep: hang tab cuon
+   ngang, vhet mo (fade) canh phai bao con tab an; tim kiem an <480px. */
 .site-nav{position:sticky;top:0;z-index:50;background:rgba(250,249,247,.93);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);border-bottom:1px solid var(--line)}
-.nav-inner{display:flex;align-items:center;gap:14px;min-height:54px}
-.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.nav-inner{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px}
+.nav-tabs-row{position:relative;display:flex;flex:1 1 100%;min-width:0}
+.nav-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:8px 0 6px}
 .nav-tabs::-webkit-scrollbar{display:none}
+.nav-tabs-row::after{content:'';position:absolute;top:0;right:0;bottom:0;width:56px;background:linear-gradient(90deg,rgba(250,249,247,0),rgba(250,249,247,.97));pointer-events:none;opacity:0;transition:opacity .25s ease}
+.nav-tabs-row.is-scroll::after{opacity:1}
 .nav-tab{flex:none;padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;white-space:nowrap}
 .nav-tab:hover{color:var(--green-deep);background:var(--green-tint)}
 .nav-tab.active{color:var(--green-deep);box-shadow:inset 0 -2px 0 var(--green)}
-.nav-tools{display:flex;align-items:center;gap:10px;flex:none}
-.nav-search input{width:158px;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
+.nav-tools{display:flex;align-items:center;gap:10px;flex:none;margin-left:auto;padding:4px 0}
+.nav-search{flex:1 1 190px;min-width:0;max-width:300px}
+.nav-search input{width:100%;min-width:0;padding:7px 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);font:inherit;font-size:13px;color:var(--ink)}
 .nav-search input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-tint)}
-.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card)}
+.lang-switch{display:flex;border:1px solid var(--line-strong);border-radius:999px;overflow:hidden;background:var(--card);flex:none}
 .lang-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:7px 13px;font:600 12.5px var(--sans);letter-spacing:.03em;color:var(--ink-faint);cursor:pointer}
 .lang-btn:hover{color:var(--green-deep)}
 .lang-btn.active{background:var(--green);color:#fff}
@@ -176,8 +186,10 @@ a{color:var(--green-deep)}
 .comments .thread-arrow{margin-right:6px}
 
 /* ---------- Responsive & in an ---------- */
-@media (max-width:860px){
+@media (max-width:480px){
   .nav-search{display:none}
+}
+@media (max-width:860px){
   .masthead{padding:34px 0 24px}
   .site-main{padding:32px 0 48px}
 }
@@ -200,22 +212,24 @@ a{color:var(--green-deep)}
   </div>
   <nav aria-label='Dieu huong chinh' class='site-nav'>
     <div class='wrap nav-inner'>
-      <div class='nav-tabs'>
-        <a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang ch&#7911;'>Trang ch&#7911;</a>
-        <a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa h&#7885;c x&#227; h&#7897;i'>Khoa h&#7885;c x&#227; h&#7897;i</a>
-        <a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa h&#7885;c s&#7921; s&#7889;ng'>Khoa h&#7885;c s&#7921; s&#7889;ng</a>
-        <a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa h&#7885;c &#7913;ng d&#7909;ng'>Khoa h&#7885;c &#7913;ng d&#7909;ng</a>
-        <a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp; AI' data-vi='Khoa h&#7885;c m&#225;y t&#237;nh &amp; AI'>Khoa h&#7885;c m&#225;y t&#237;nh &amp; AI</a>
-        <a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Gi&#7899;i thi&#7879;u'>Gi&#7899;i thi&#7879;u</a>
+      <div class='nav-tabs-row'>
+        <div class='nav-tabs' id='navTabs'>
+          <a class='nav-tab' href='/' id='homeTab' data-en='Home' data-vi='Trang ch&#7911;'>Trang ch&#7911;</a>
+          <a class='nav-tab' data-cat='Social Sciences' href='/search/label/Social%20Sciences' data-en='Social sciences' data-vi='Khoa h&#7885;c x&#227; h&#7897;i'>Khoa h&#7885;c x&#227; h&#7897;i</a>
+          <a class='nav-tab' data-cat='Life Sciences' href='/search/label/Life%20Sciences' data-en='Life sciences' data-vi='Khoa h&#7885;c s&#7921; s&#7889;ng'>Khoa h&#7885;c s&#7921; s&#7889;ng</a>
+          <a class='nav-tab' data-cat='Applied Sciences' href='/search/label/Applied%20Sciences' data-en='Applied sciences' data-vi='Khoa h&#7885;c &#7913;ng d&#7909;ng'>Khoa h&#7885;c &#7913;ng d&#7909;ng</a>
+          <a class='nav-tab' data-cat='Computer Science' href='/search/label/Computer%20Science' data-en='Computer science &amp; AI' data-vi='Khoa h&#7885;c m&#225;y t&#237;nh &amp; AI'>Khoa h&#7885;c m&#225;y t&#237;nh &amp; AI</a>
+          <a class='nav-tab' href='/p/the-source-la-gi-source-la-pham-nghien.html' id='aboutTab' data-en='About' data-vi='Gi&#7899;i thi&#7879;u'>Gi&#7899;i thi&#7879;u</a>
+        </div>
       </div>
       <div class='nav-tools'>
+        <form action='/search' class='nav-search' role='search'>
+          <input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='T&#236;m b&#224;i vi&#7871;t...' name='q' placeholder='T&#236;m b&#224;i vi&#7871;t...' type='search'/>
+        </form>
         <a class='follow-btn' href='https://www.blogger.com/follow.g?blogID=5762685659965201207' rel='noopener' target='_blank' title='Theo d&#245;i THE SOURCE tr&#234;n Blogger'>
           <svg aria-hidden='true' viewBox='0 0 24 24'><path d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z'/></svg>
           <span data-en='Follow' data-vi='Theo d&#245;i'>Theo d&#245;i</span>
         </a>
-        <form action='/search' class='nav-search' role='search'>
-          <input aria-label='Tim kiem' data-en-ph='Search articles...' data-vi-ph='T&#236;m b&#224;i vi&#7871;t...' name='q' placeholder='T&#236;m b&#224;i vi&#7871;t...' type='search'/>
-        </form>
         <div aria-label='Ngon ngu - Language' class='lang-switch' role='group'>
           <button class='lang-btn' id='langBtnEn' title='English' type='button'>EN</button>
           <button class='lang-btn' id='langBtnVi' title='Ti&#7871;ng Vi&#7879;t' type='button'>VI</button>
@@ -556,6 +570,24 @@ a{color:var(--green-deep)}
     }
     var emp = document.getElementById('emptyState');
     if (emp) emp.style.display = cards.length ? 'none' : 'block';
+    syncTabsFade();
+  }
+
+  /* ---------- v10 (TB 03/12): vhet mo canh phai hang tab ----------
+     Tab tran dong (co tab an sau vhet cuon) thi bat fade canh phai
+     bao cho nguoi doc biet con tab; cuon den cuoi thi fade tat. */
+  function syncTabsFade() {
+    var row = document.querySelector('.nav-tabs-row');
+    var t = document.getElementById('navTabs');
+    if (!row || !t) return;
+    var overflowing = t.scrollWidth - t.clientWidth > 4;
+    var atEnd = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
+    var show = overflowing && !atEnd;
+    if (show) {
+      if (row.className.indexOf('is-scroll') === -1) row.className += ' is-scroll';
+    } else {
+      row.className = row.className.replace(/\s*is-scroll\b/g, '');
+    }
   }
 
   /* ---------- Chuyen ngon ngu ---------- */
@@ -838,6 +870,11 @@ a{color:var(--green-deep)}
     var bE = document.getElementById('langBtnEn'), bV = document.getElementById('langBtnVi');
     if (bE) bE.addEventListener('click', function () { switchTo('en'); });
     if (bV) bV.addEventListener('click', function () { switchTo('vi'); });
+    /* v10: fade tab theo du cuon + kich thuoc man hinh */
+    var tabsEl = document.getElementById('navTabs');
+    if (tabsEl) tabsEl.addEventListener('scroll', syncTabsFade, { passive: true });
+    window.addEventListener('resize', syncTabsFade);
+    syncTabsFade();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

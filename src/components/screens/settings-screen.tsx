@@ -722,18 +722,37 @@ function BloggerThemeCard() {
     <SettingsCard
       icon={Palette}
       title="Giao diện Blogger — theme song ngữ + 4 tab lĩnh vực"
-      desc="Theme “THE SOURCE”: 2 chế độ xem English / Tiếng Việt (toàn bộ giao diện đổi theo ngôn ngữ), 4 tab lĩnh vực — Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI — thanh chuyển ngôn ngữ trên từng bài, khung đọc tối ưu, tự tương thích chế độ tối."
+      desc="Theme “THE SOURCE”: 2 chế độ xem English / Tiếng Việt (toàn bộ giao diện đổi theo ngôn ngữ), 4 tab lĩnh vực — Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI — thanh chuyển ngôn ngữ trên từng bài, khung đọc tối ưu, tự tương thích chế độ tối. Từ v10: tab lĩnh vực đứng hàng riêng, không còn bị nút Theo dõi / EN–VI che."  // TB 03/12
     >
       <div className="space-y-3">
-        {/* Xem trước thiết kế — mô phỏng thu nhỏ bằng đúng bảng màu theme */}
+        {/* Xem trước thiết kế — mô phỏng thu nhỏ bằng đúng bảng màu theme (v10: nav 2 hàng) */}
         <div className="overflow-hidden rounded-lg border" aria-label="Xem trước thiết kế theme">
-          <div className="flex items-center gap-2 border-b bg-[#faf9f4] px-3 py-2">
-            <span className="flex size-6 items-center justify-center rounded-md bg-[#1e9e63] font-serif text-[10px] font-bold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]">TS</span>
-            <span className="font-serif text-[11px] font-bold tracking-[0.14em] text-[#1f2a24]">THE SOURCE</span>
-            <span className="ml-auto inline-flex overflow-hidden rounded-full border border-[#bfe3cf] bg-[#e9f6ef] text-[9px] font-semibold">
-              <span className="px-2 py-0.5 text-[#136b45]">English</span>
-              <span className="border-l border-[#bfe3cf] px-2 py-0.5 text-[#136b45]">Tiếng Việt</span>
-            </span>
+          <div className="bg-[#faf9f4] px-3 pb-2 pt-3 text-center">
+            <div className="text-[8px] font-bold uppercase tracking-[0.24em] text-[#1e9e63]">Tạp chí nghiên cứu song ngữ</div>
+            <div className="mt-0.5 font-serif text-[13px] font-bold tracking-wide text-[#1f2a24]">THE SOURCE</div>
+          </div>
+          <div className="border-y border-[#e0dccf] bg-[#faf9f4]">
+            {/* Hàng 1: tabs lĩnh vực — hàng riêng (v10) */}
+            <div className="relative overflow-hidden">
+              <div className="flex items-center gap-0.5 px-3 py-1.5 text-[8px] font-bold uppercase tracking-wider text-[#6b675f]">
+                <span className="border-b-2 border-[#1e9e63] px-1.5 py-1 text-[#136b45]">Trang chủ</span>
+                <span className="px-1.5 py-1">KHXH</span>
+                <span className="px-1.5 py-1">KH sự sống</span>
+                <span className="px-1.5 py-1">KH ứng dụng</span>
+                <span className="px-1.5 py-1">KH máy tính &amp; AI</span>
+                <span className="px-1.5 py-1">Giới thiệu</span>
+                <span className="pointer-events-none absolute right-0 top-0 h-full w-6 bg-gradient-to-r from-transparent to-[#faf9f4]" />
+              </div>
+            </div>
+            {/* Hàng 2: tìm kiếm + Theo dõi + EN/VI (v10) */}
+            <div className="flex items-center gap-1.5 border-t border-[#eceae2] px-3 py-1.5">
+              <span className="h-4 flex-1 rounded-full border border-[#cfc9bd] bg-white px-2 text-[8px] leading-4 text-[#8a8480]">Tìm bài viết…</span>
+              <span className="rounded-full bg-[#1e9e63] px-2 py-0.5 text-[8px] font-bold text-white">+ Theo dõi</span>
+              <span className="inline-flex overflow-hidden rounded-full border border-[#cfc9bd] bg-white text-[8px] font-bold">
+                <span className="px-1.5 py-0.5 text-[#8a8480]">EN</span>
+                <span className="border-l border-[#cfc9bd] bg-[#1e9e63] px-1.5 py-0.5 text-white">VI</span>
+              </span>
+            </div>
           </div>
           <div className="space-y-2 bg-[#faf9f4] p-3">
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#bfe3cf] bg-[#e9f6ef] px-2 py-1 text-[9px] font-semibold text-[#136b45]">
@@ -757,8 +776,8 @@ function BloggerThemeCard() {
           <li className="flex items-start gap-2.5">
             <StepNum n={1} />
             <p className="min-w-0 flex-1 text-xs leading-relaxed">
-              Tải file theme về máy (hoặc bấm “Sao chép theme”) — file <span className="font-mono">blogger-theme.xml</span> đã có sẵn đầy đủ widget hiển thị bài đăng, 2 chế độ xem ngôn ngữ, 4 tab lĩnh vực, thanh chuyển ngôn ngữ, <strong>khung bình luận cho khách</strong> và <strong>nút Theo dõi</strong> (v9).
-              <strong className="text-foreground"> Quan trọng:</strong> theme đang chạy trên blog bị mất widget bài đăng (lỗi “không thấy bài nào”) — phải dán ĐẦY ĐỦ file này đè lên toàn bộ HTML cũ (Ctrl+A chọn hết trước khi dán) thì bài mới hiện lại.
+              Tải file theme về máy (hoặc bấm “Sao chép theme”) — file <span className="font-mono">blogger-theme.xml</span> (v10) đã có sẵn đầy đủ widget hiển thị bài đăng, 2 chế độ xem ngôn ngữ, 4 tab lĩnh vực, thanh chuyển ngôn ngữ, khung bình luận cho khách, nút Theo dõi và <strong>thanh điều hướng 2 hàng sửa lỗi tab bị che</strong> (TB 03/12).
+              <strong className="text-foreground"> Quan trọng:</strong> phải dán ĐẦY ĐỦ file này đè lên toàn bộ HTML cũ (Ctrl+A chọn hết trước khi dán) thì theme mới có hiệu lực và bài vẫn hiện đúng.
             </p>
           </li>
           <li className="flex items-start gap-2.5">
@@ -770,7 +789,7 @@ function BloggerThemeCard() {
           <li className="flex items-start gap-2.5">
             <StepNum n={3} />
             <p className="min-w-0 flex-1 text-xs leading-relaxed">
-              Tạo trang giới thiệu: Blogger → <strong>Trang (Pages)</strong> → <strong>Trang mới</strong> → tiêu đề <span className="font-mono">Giới thiệu</span> → chuyển khung soạn sang <strong>chế độ xem HTML</strong> → dán nội dung “Trang Giới thiệu” bên dưới → <strong>Xuất bản</strong>. Kiểm tra URL trang phải là <span className="font-mono">/p/gioi-thieu.html</span> — nếu khác, sửa 2 liên kết “Giới thiệu” trong theme cho khớp.
+              Cập nhật trang giới thiệu (đã có sẵn trên blog): bấm <strong>“Sao chép Trang Giới thiệu”</strong> bên dưới → Blogger → <strong>Trang (Pages)</strong> → sửa trang <strong>Giới thiệu</strong> → chuyển khung soạn sang <strong>chế độ xem HTML</strong> → dán đè nội dung mới → <strong>Cập nhật</strong>. URL trang giữ nguyên <span className="font-mono">/p/the-source-la-gi-source-la-pham-nghien.html</span> (tiêu đề không đổi) — nội dung mới (TB 03/12) đã bỏ phần công cụ biên soạn và cuối trang để email tiếp nhận thắc mắc/góp ý <span className="font-mono">vietnq130593@gmail.com</span>.
             </p>
           </li>
           <li className="flex items-start gap-2.5">
@@ -801,7 +820,7 @@ function BloggerThemeCard() {
           </Button>
         </div>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Bài mới tự gắn nhãn <span className="font-mono">English</span> / <span className="font-mono">Tiếng Việt</span> (2 chế độ xem) và nhãn lĩnh vực theo <strong>cờ tích tại Cổng 2</strong> (Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI) — 4 tab đầu trang lọc đúng theo các nhãn này, bài liên ngành xuất hiện ở nhiều tab. Thanh chuyển ngôn ngữ tự nhúng chéo giữa bản EN – VI. Từ v9: cuối mỗi bài có khung bình luận của Blogger (tùy cài đặt Nhận xét ở bước 5) và nút <strong>Theo dõi</strong> mở hộp theo dõi blog — khách nhấn 1 lần là bài mới vào Reading List.
+          Bài mới tự gắn nhãn <span className="font-mono">English</span> / <span className="font-mono">Tiếng Việt</span> (2 chế độ xem) và nhãn lĩnh vực theo <strong>cờ tích tại Cổng 2</strong> (Khoa học xã hội · Khoa học sự sống · Khoa học ứng dụng · Khoa học máy tính & AI) — 4 tab đầu trang lọc đúng theo các nhãn này, bài liên ngành xuất hiện ở nhiều tab. Thanh chuyển ngôn ngữ tự nhúng chéo giữa bản EN – VI. Từ v9: cuối mỗi bài có khung bình luận của Blogger (tùy cài đặt Nhận xét ở bước 5) và nút <strong>Theo dõi</strong> mở hộp theo dõi blog. Từ v10 (TB 03/12): <strong>tab lĩnh vực đứng hàng riêng</strong> — trên máy tới tablet thanh điều hướng tự xuống 2 hàng, tab không còn bị nút Theo dõi / chọn ngôn ngữ che mất; khi tab tràn ngang có vệt mờ dần bên phải báo còn tab, ô tìm kiếm chỉ ẩn dưới 480px. Trang Giới thiệu live đã cập nhật qua Blogger API (bỏ phần công cụ biên soạn, cuối trang để email tiếp nhận thắc mắc/góp ý <span className="font-mono">vietnq130593@gmail.com</span>).
         </p>
       </div>
     </SettingsCard>
