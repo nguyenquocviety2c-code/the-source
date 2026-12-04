@@ -12,6 +12,7 @@ import { retrieveForQuestions, shadowV1ForQuestions } from "../retrieval"
 import { GOLDEN_QUESTIONS, GOLDEN_JUDGE, GOLDEN_SNAPSHOT_SOURCES, type GoldenQuestion } from "./golden-data"
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { repoRoot } from "../paths"
 
 // Tuần ISO (vd 2026-W49) — khoá idempotent cho step chạy hàng tuần trong CONSOLIDATE
 export function isoYearWeek(d = new Date()): string {
@@ -146,15 +147,12 @@ function writeGoldenReport(dateKey: string, runId: string, a1: ModeStat, a2: Mod
   md.push(`| số nguồn trung bình trả về | ${a1.returned.toFixed(1)} | ${a2.returned.toFixed(1)} |`)
   md.push("")
 
-  // FIX 04/12 (rà soát sau triển khai): PM2 chạy standalone — server.js gọi
-  // process.chdir(__dirname) → cwd = .next/standalone → nếu cứ ghi theo cwd thì
-  // candidate đầu tiên là .next/standalone/docs/golden (mkdir vẫn thành công!) —
-  // báo cáo rơi vào trong .next, bị XOÁ khi build lại. Nhận diện cwd standalone
-  // thì leo về repo gốc; candidate cũ giữ lại làm fallback (driver chạy tay từ
-  // repo gốc → candidate đầu trùng candidate cuối, hành xử như cũ).
+  // FIX 04/12 (rà soát sau triển khai) — đã gom về helper chung src/lib/paths.ts
+  // repoRoot(): PM2 standalone chdir vào .next/standalone → ghi theo cwd rơi vào
+  // trong .next (bị XOÁ khi build lại). Ghi về repo gốc; candidate cũ giữ lại
+  // làm fallback (driver chạy tay từ repo gốc → 2 candidate trùng nhau).
   const cwd = process.cwd()
-  const repoRoot = /[\\/]\.next[\\/]standalone$/.test(cwd) ? path.resolve(cwd, "..", "..") : cwd
-  const candidates = [path.join(repoRoot, "docs", "golden"), path.join(cwd, "docs", "golden")]
+  const candidates = [path.join(repoRoot(), "docs", "golden"), path.join(cwd, "docs", "golden")]
   for (const dir of candidates) {
     try {
       mkdirSync(dir, { recursive: true })

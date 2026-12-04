@@ -17,6 +17,7 @@
 import fs from "fs/promises"
 import path from "path"
 import { db } from "../db"
+import { repoRoot } from "../paths"
 import { brain, chargeLlm, llmJson, logAgentRun, parseJsonLoose } from "./llm"
 
 export type IllustrateResult = {
@@ -27,7 +28,14 @@ export type IllustrateResult = {
   notes: string[]
 }
 
-const IMG_DIR = path.join(process.cwd(), "public", "images", "articles")
+// FIX 04/12 (path standalone — phát hiện trên bài 144): PM2 chạy standalone,
+// server.js chdir vào .next/standalone → cover ghi theo cwd cũ rơi vào
+// .next/standalone/public (bị XOÁ khi build lại + không vào git + KHÔNG được
+// serve vì static manifest chỉ gom lúc build). Ghi về repo gốc — được commit,
+// sống qua build, và serve ngay sau lần build kế tiếp (cp -r public
+// .next/standalone/ trong npm run build). Publisher đọc ảnh đồng bộ repoRoot()
+// (publish/adapters.ts).
+const IMG_DIR = path.join(repoRoot(), "public", "images", "articles")
 const STYLE_SUFFIX =
   ". Editorial illustration for a machine learning and social science research publication: " +
   "depict the CONCRETE scene described above with specific recognizable subjects — NOT abstract shapes, NOT generic network or flow metaphors. " +

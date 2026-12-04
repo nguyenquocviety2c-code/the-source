@@ -23,6 +23,7 @@ import fs from "fs/promises"
 import path from "path"
 import { envVar } from "../env-file"
 import { sanitizeArticleMd } from "../article-sanitize"
+import { repoRoot } from "../paths"
 
 export type PublishOutcome = {
   platform: "medium" | "blogger"
@@ -35,7 +36,9 @@ export type PublishOutcome = {
   detail: string
 }
 
-const OUTBOX = path.join(process.cwd(), "db", "publish_out")
+// FIX 04/12 (path standalone): outbox publish vào REPO GỐC (sống qua build lại,
+// vào git) — trước đây theo cwd rơi vào .next/standalone/db.
+const OUTBOX = path.join(repoRoot(), "db", "publish_out")
 
 // Markdown → HTML cho Blogger (API v3 nhận HTML, không nhận markdown).
 // marked đồng bộ, không sanitizer cần thiết: nội dung do pipeline sinh + TB duyệt.
@@ -85,7 +88,8 @@ function absolutizeMdImages(md: string): string {
 //   + chạy lại migration theo manifest.
 const MIME_BY_EXT: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" }
 
-const IMAGE_MANIFEST_PATH = path.join(process.cwd(), "db", "image-host-manifest.json")
+// FIX 04/12 (path standalone): manifest hash→URL chống upload trùng cũng về repo gốc.
+const IMAGE_MANIFEST_PATH = path.join(repoRoot(), "db", "image-host-manifest.json")
 
 type ImageManifest = Record<string, { url: string; host?: string; at?: string }>
 
@@ -139,7 +143,9 @@ async function hostLocalImages(html: string): Promise<string> {
     const src = m[2] as string
     const i = src.indexOf("/images/articles/")
     const rel = src.slice(i) // /images/articles/{slug}/{file}
-    const file = path.join(process.cwd(), "public", rel)
+    // FIX 04/12 (path standalone): đọc ảnh từ repo gốc — illustrator giờ ghi cover
+    // ở repo public (không còn trong .next); đọc theo cwd cũ sẽ miss file.
+    const file = path.join(repoRoot(), "public", rel)
     try {
       const buf = await fs.readFile(file)
       const hash = createHash("sha256").update(buf).digest("hex")
