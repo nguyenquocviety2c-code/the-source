@@ -13,6 +13,8 @@ const arts = await db.article.findMany({
 console.log(`bài chờ Cổng 2 cần backfill: ${arts.length}`)
 for (const a of arts) {
   const fc = await factCheckArticle(a.id)
-  console.log(`- "${a.title}": ${fc.checks.length} claim · ${fc.failed} fail · ${fc.warn} warn`)
+  // FIX 04/12 (rà soát sau triển khai): FactCheckResult có trường `warned` —
+  // lần đầu viết nhầm `warn` (bun chạy vẫn được vì không typecheck, chỉ in undefined).
+  console.log(`- "${a.title}": ${fc.checks.length} claim · ${fc.failed} fail · ${fc.warned} warn`)
 }
 await db.$disconnect()

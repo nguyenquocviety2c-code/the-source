@@ -126,9 +126,9 @@ export async function runGoldenEval(): Promise<GoldenEvalSummary> {
   }
 }
 
-// Báo cáo MD best-effort — thử vài vị trí (PM2/dev cwd = repo gốc; standalone
-// chạy từ .next/standalone). Ghi không được thì để null — số liệu vẫn sống trong
-// RetrievalEval + JobStep output.
+// Báo cáo MD best-effort — luôn nhắm docs/golden của REPO GỐC (PM2 standalone
+// chdir vào .next/standalone — xem FIX bên dưới; driver chạy tay cwd = repo gốc).
+// Ghi không được thì để null — số liệu vẫn sống trong RetrievalEval + JobStep output.
 function writeGoldenReport(dateKey: string, runId: string, a1: ModeStat, a2: ModeStat, nGraded: number): string | null {
   const md: string[] = []
   md.push(`# Baseline golden set — ${dateKey} (runId \`${runId}\`)`)
@@ -146,7 +146,15 @@ function writeGoldenReport(dateKey: string, runId: string, a1: ModeStat, a2: Mod
   md.push(`| số nguồn trung bình trả về | ${a1.returned.toFixed(1)} | ${a2.returned.toFixed(1)} |`)
   md.push("")
 
-  const candidates = [path.join(process.cwd(), "docs", "golden"), path.join(process.cwd(), "..", "..", "docs", "golden")]
+  // FIX 04/12 (rà soát sau triển khai): PM2 chạy standalone — server.js gọi
+  // process.chdir(__dirname) → cwd = .next/standalone → nếu cứ ghi theo cwd thì
+  // candidate đầu tiên là .next/standalone/docs/golden (mkdir vẫn thành công!) —
+  // báo cáo rơi vào trong .next, bị XOÁ khi build lại. Nhận diện cwd standalone
+  // thì leo về repo gốc; candidate cũ giữ lại làm fallback (driver chạy tay từ
+  // repo gốc → candidate đầu trùng candidate cuối, hành xử như cũ).
+  const cwd = process.cwd()
+  const repoRoot = /[\\/]\.next[\\/]standalone$/.test(cwd) ? path.resolve(cwd, "..", "..") : cwd
+  const candidates = [path.join(repoRoot, "docs", "golden"), path.join(cwd, "docs", "golden")]
   for (const dir of candidates) {
     try {
       mkdirSync(dir, { recursive: true })

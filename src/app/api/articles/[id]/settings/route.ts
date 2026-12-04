@@ -3,6 +3,7 @@
 // CỜ LĨNH VỰC — tab Blogger). Pha RESEARCH viết lại bài revision sẽ đọc đúng spec
 // này — "Yêu cầu sửa" giờ có ý nghĩa thật; cờ lĩnh vực được publisher dùng khi đăng.
 import { NextRequest } from "next/server"
+import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { parseCategories } from "@/lib/labels"
@@ -66,8 +67,11 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       notes,
       // K3 (04/12) — giữ nguyên tóm tắt kiểm định cơ khí của lần fact_check gần
       // nhất (article.settings.factcheck) khi TB lưu cài đặt — không bị ghi đè mất.
+      // FIX 04/12 (rà soát sau triển khai): cast Prisma JSON — không thì tsc báo
+      // "unknown không gán được cho InputJsonValue" (build đang ignoreBuildErrors
+      // nên chạy được, nhưng giữ tsc sạch cho code mới).
       ...((article.settings as Record<string, unknown> | null)?.factcheck
-        ? { factcheck: (article.settings as Record<string, unknown>).factcheck }
+        ? { factcheck: (article.settings as Record<string, unknown>).factcheck as Prisma.InputJsonValue }
         : {}),
     }
     await db.article.update({ where: { id }, data: { settings, categories } })
