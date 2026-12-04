@@ -75,6 +75,34 @@ export async function latestEnrichJobId(articleId: string): Promise<string | nul
   return step?.jobId ?? null
 }
 
+// Danh sách lượt enrich ĐANG CHẠY (GET /api/enrich — bootstrap thanh tiến độ BB 33).
+// Cùng logic với GET /api/enrich/running: lọc job running, lấy articleId từ
+// idempotentKey `enrich:<uuid>:…`, khử trùng theo bài, kèm tiêu đề bài.
+export async function listRunningEnrichJobs(): Promise<
+  { articleId: string; title: string; jobId: string }[]
+> {
+  const ENRICH_JOB_RE = /^enrich:([0-9a-f-]{36}):/
+  const jobs = await db.job.findMany({
+    where: { jobType: "enrich", status: "running" },
+    include: { steps: { where: { idempotentKey: { startsWith: "enrich:" } }, take: 1 } },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  })
+  const out: { articleId: string; title: string; jobId: string }[] = []
+  const seen = new Set<string>()
+  for (const j of jobs) {
+    const step = j.steps[0]
+    const m = step?.idempotentKey.match(ENRICH_JOB_RE)
+    if (!m) continue
+    const articleId = m[1]
+    if (seen.has(articleId)) continue
+    seen.add(articleId)
+    const article = await db.article.findUnique({ where: { id: articleId }, select: { title: true } })
+    if (article) out.push({ articleId, title: article.title, jobId: j.id })
+  }
+  return out
+}
+
 // ── Entry: chạy trọn lượt enrich dưới 1 job (route fire-and-forget) ──────────
 // runEnrich tự failJob khi lỗi hệ thống — caller chỉ cần .catch(() => {}) bảo hiểm.
 export async function runEnrich(jobId: string, articleId: string): Promise<void> {

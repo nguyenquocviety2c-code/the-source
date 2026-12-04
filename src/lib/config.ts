@@ -66,10 +66,6 @@ export const config = {
   get openalexKey(): string | undefined {
     return envVar("OPENALEX_API_KEY")
   },
-  // GOOGLE_API_KEY — key riêng cho endpoint pageviews Blogger (OAuth bị 403, đã kiểm định 02/12)
-  get googleApiKey(): string | undefined {
-    return envVar("GOOGLE_API_KEY")
-  },
   get mediumToken(): string | undefined {
     return process.env.MEDIUM_TOKEN
   },

@@ -62,7 +62,6 @@ const KEY_ROWS: { key: keyof SettingsResponse["keys"]; name: string; desc: strin
   { key: "openalex", name: "OpenAlex", desc: "Ngưỡng API nguồn nghiên cứu", env: "OPENALEX_API_KEY" },
   { key: "medium", name: "Medium", desc: "Token xuất bản bản EN", env: "MEDIUM_TOKEN" },
   { key: "google", name: "Google / Blogger", desc: "OAuth2 + refresh token đăng cả 2 bản EN + VI", env: "GOOGLE_CLIENT_ID + GOOGLE_REFRESH_TOKEN" },
-  { key: "googleApiKey", name: "Google API key", desc: "Đọc lượt xem Blogger — Google chỉ nhận key cho endpoint pageviews (OAuth bị 403)", env: "GOOGLE_API_KEY" },
 ]
 
 type IconType = React.ComponentType<{ className?: string }>
@@ -847,8 +846,8 @@ export function SettingsScreen() {
   const [searchResults, setSearchResults] = useState<SearchResponse | null>(null)
 
   // nhập khoá API trực tiếp (TB yêu cầu 02/12) — key dán vào đây, ghi vào env sandbox ngay
-  const [keyForm, setKeyForm] = useState({ openalex: "", googleApiKey: "" })
-  const [savingKey, setSavingKey] = useState<"" | "openalex" | "googleApiKey">("")
+  const [keyForm, setKeyForm] = useState({ openalex: "" })
+  const [savingKey, setSavingKey] = useState<"" | "openalex">("")
 
   useEffect(() => {
     let cancelled = false
@@ -890,7 +889,7 @@ export function SettingsScreen() {
   }, [rubricWeights, data])
   const styleDirty = !!data?.styleGuide && styleMd !== data.styleGuide.contentMd
 
-  async function saveKey(kind: "openalex" | "googleApiKey") {
+  async function saveKey(kind: "openalex") {
     const value = keyForm[kind].trim()
     if (!value) return
     setSavingKey(kind)
@@ -1042,27 +1041,6 @@ export function SettingsScreen() {
                 Lưu
               </Button>
             </div>
-            <div className="flex gap-2">
-              <Input
-                value={keyForm.googleApiKey}
-                onChange={(e) => setKeyForm((f) => ({ ...f, googleApiKey: e.target.value }))}
-                placeholder="Google API key — đọc lượt xem Blogger (bắt buộc, OAuth không đủ)"
-                aria-label="Dán Google API key cho thống kê lượt xem"
-                autoComplete="off"
-                className="font-mono text-[13px]"
-              />
-              <Button
-                className="h-9 shrink-0"
-                onClick={() => saveKey("googleApiKey")}
-                disabled={savingKey !== "" || !keyForm.googleApiKey.trim()}
-              >
-                {savingKey === "googleApiKey" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                Lưu
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Lưu ý: Google/Blogger ở trên là <strong>OAuth2</strong> (đăng bài) — còn endpoint thống kê lượt xem Google chỉ nhận <strong>API key riêng</strong> (tạo ở Google Cloud Console, cùng project OAuth hiện tại). Key ghi vào .env + .env.local (BB 3.11) — không vào DB, không vào repo.
-            </p>
           </div>
 
           <Alert className="mt-3 text-xs">

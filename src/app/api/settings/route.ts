@@ -63,7 +63,6 @@ export async function GET() {
         google: !!config.googleClientId && !!config.googleRefreshToken,
         googleSecret: !!envVar("GOOGLE_CLIENT_SECRET"),
         bloggerBlog: !!envVar("BLOGGER_BLOG_ID"),
-        googleApiKey: !!config.googleApiKey, // key riêng cho pageviews Blogger (OAuth bị 403 — kiểm định 02/12)
       },
       dryRun: config.publishDryRun,
       blogger: {
@@ -114,7 +113,6 @@ export async function PUT(req: NextRequest) {
     styleGuideMd?: string
     publishDryRun?: boolean
     openalexApiKey?: string
-    googleApiKey?: string
   }
   try {
     const results: string[] = []
@@ -123,10 +121,6 @@ export async function PUT(req: NextRequest) {
     if (typeof body.openalexApiKey === "string" && body.openalexApiKey.trim().length > 0) {
       await upsertEnvVar("OPENALEX_API_KEY", body.openalexApiKey.trim())
       results.push("OPENALEX_API_KEY đã lưu — OpenAlex chuyển sang trạng thái sẵn sàng")
-    }
-    if (typeof body.googleApiKey === "string" && body.googleApiKey.trim().length > 0) {
-      await upsertEnvVar("GOOGLE_API_KEY", body.googleApiKey.trim())
-      results.push("GOOGLE_API_KEY đã lưu — module Lượt xem Blogger sẽ đọc được số liệu (bấm Làm mới ở màn Thống kê)")
     }
     if (body.rubricWeights) {
       const rubric = await saveRubricWeights(body.rubricWeights)

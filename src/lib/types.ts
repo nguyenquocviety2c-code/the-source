@@ -268,7 +268,7 @@ export type RubricCriterionDTO = {
 
 export type SettingsResponse = {
   embed: { provider: string; model: string; dim: number; providers: { key: string; label: string; available: boolean }[] }
-  keys: { githubPat: boolean; nim: boolean; openalex: boolean; medium: boolean; google: boolean; googleSecret: boolean; bloggerBlog: boolean; googleApiKey: boolean }
+  keys: { githubPat: boolean; nim: boolean; openalex: boolean; medium: boolean; google: boolean; googleSecret: boolean; bloggerBlog: boolean }
   dryRun: boolean
   blogger: BloggerStatus
   supabase: { live: boolean; projectRef: string | null; url: string | null }
@@ -325,42 +325,6 @@ export type BloggerConnectResponse = {
   blogId: string | null
   blogUrl: string
   accountEmail: string | null
-}
-
-// ── Blogger Analytics — module "Lượt xem Blogger" (TB yêu cầu 02/12) ──
-// Nguồn số liệu: Blogger API v3 endpoint pageViews (bình nhau với thống kê Blogger),
-// đọc bằng OAuth refresh token đã có từ wizard Cài đặt — KHÔNG cần API key mới.
-// Note: Blogger API không trả lượt xem TỪNG BÀI (chỉ tổng theo khung thời gian),
-// nên danh sách bài mới chỉ kèm thông tin đăng + ánh xạ sang bài trong Thư viện.
-export type BloggerAnalyticsSeriesPoint = { date: string; count: number }
-
-export type BloggerAnalyticsPost = {
-  id: string
-  title: string
-  url: string
-  published: string
-  labels: string[]
-  localSlug: string | null // bài tương ứng trong Thư viện (map qua PublishSchedule)
-}
-
-export type BloggerAnalyticsResponse = {
-  connected: boolean // GOOGLE_REFRESH_TOKEN + BLOGGER_BLOG_ID đã cấu hình chưa
-  needsApiKey: boolean // Google từ 11/2026 yêu cầu API KEY riêng cho endpoint pageViews (OAuth bị 403)
-  blogId: string | null
-  blog: { name: string; url: string; postsCount: number | null; updatedAt: string | null } | null
-  totals: {
-    allTime: number
-    last30d: number
-    last7d: number
-    today: number
-    yesterday: number
-  }
-  series30d: BloggerAnalyticsSeriesPoint[] // bucket theo ngày (nếu Blogger trả), tăng dần
-  series7d: BloggerAnalyticsSeriesPoint[]
-  posts: BloggerAnalyticsPost[] // tối đa 20 bài mới nhất
-  fetchedAt: string
-  cached: boolean // true khi trả từ cache RAM (TTL 10 phút — không dập API Google)
-  error: string | null // lỗi gọi Google/Blogger nếu có — UI hiện cảnh báo rõ
 }
 
 export type JobStepDTO = {
@@ -515,6 +479,16 @@ export type EnrichStepView = {
   status: string // pending|running|done|failed|skipped
   error: string | null
   output: Record<string, unknown> | null
+}
+
+export type EnrichRunningJob = {
+  articleId: string
+  title: string
+  jobId: string
+}
+
+export type EnrichRunningResponse = {
+  jobs: EnrichRunningJob[]
 }
 
 export type EnrichStartResponse = {
