@@ -21,6 +21,7 @@ import { startViTranslationJob, getViJob } from "../translate-job"
 import { detectCommunities } from "../leiden"
 import { syncVectorColumn } from "../graph"
 import { computeDomainDigests } from "../digest"
+import { runGoldenEval, isoYearWeek } from "../eval/golden"
 
 export type PhaseName = "ingest" | "scout" | "research" | "review" | "publish" | "consolidate"
 
@@ -785,7 +786,21 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     const r = await db.retrievalEval.deleteMany({ where: { createdAt: { lt: cutoff } } })
     return { deleted: r.count }
   })
-  // 7) thống kê kho
+  // 7) K2 (04/12 — đánh giá kiến trúc) — GOLDEN EVAL HÀNG TUẦN: chạy lại bộ 50 câu
+  // qrels trên kho hiện tại (TIER 0–1 thuần, 0 LLM call) → RetrievalEval kind=golden
+  // + baseline MD. Trước đây chỉ chạy tay khi nhớ ra — giờ có nhịp định kỳ: step
+  // idempotent theo TUẦN ISO (mỗi tuần tối đa 1 lượt, lượt consolidate nào trong
+  // tuần đó cũng khởi động; các lượt sau trong cùng tuần skip ↷).
+  const goldenEval = await runner.runStep("consolidate:golden_eval", `consolidate:golden:${isoYearWeek()}`, async () => {
+    const g = await runGoldenEval()
+    await logAgentRun({
+      agentRole: "evaluator",
+      action: "golden_eval",
+      resultSummary: `Golden ${g.graded} câu · relevance@6 v1 ${(g.v1.rel6 * 100).toFixed(1)}% → v2 ${(g.v2.rel6 * 100).toFixed(1)}% · ${g.rowsNew} dòng RetrievalEval · ${Math.round(g.durationMs / 1000)}s${g.reportPath ? ` · ${g.reportPath}` : " · báo cáo MD: ghi không được (số liệu vẫn trong DB)"}`,
+    })
+    return g as unknown as Record<string, unknown>
+  })
+  // 8) thống kê kho
   const stats = {
     sources: await db.source.count(),
     nodes: await db.graphNode.count(),
@@ -793,7 +808,7 @@ async function phaseConsolidate(runner: StepRunner): Promise<PhaseSummary> {
     articles: await db.article.count(),
     communities: await db.graphCommunity.count(),
   }
-  return { recheck: recheck.result, memory: memory.result, communities: communities.result, digest: digest.result, vectorSync: vecsync.result, evalRetention: evalRetention.result, stats }
+  return { recheck: recheck.result, memory: memory.result, communities: communities.result, digest: digest.result, vectorSync: vecsync.result, evalRetention: evalRetention.result, goldenEval: goldenEval.result, stats }
 }
 
 // ─────────────────────────── DISPATCH ───────────────────────────

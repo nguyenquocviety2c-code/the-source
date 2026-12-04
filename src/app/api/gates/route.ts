@@ -117,6 +117,21 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     researchQuestions: fallbackQuestions,
     contentMd: cleanContent,
   })
+  // K3 (04/12) — tóm tắt kiểm định cơ khí từ lần fact_check gần nhất (lưu trong
+  // article.settings.factcheck bởi factcheck.ts). Chuẩn hoá khoan dung — dữ liệu
+  // cũ/hỏng → null (UI hiển thị "chưa có").
+  const fcRaw = (article.settings as Record<string, unknown> | null)?.factcheck as Record<string, unknown> | undefined
+  const factcheck =
+    fcRaw && typeof fcRaw === "object" && Number(fcRaw.claims) > 0
+      ? {
+          at: typeof fcRaw.at === "string" ? fcRaw.at : "",
+          claims: Number(fcRaw.claims),
+          pass: Number(fcRaw.pass) || 0,
+          warn: Number(fcRaw.warn) || 0,
+          fail: Number(fcRaw.fail) || 0,
+          avgSupport: Number.isFinite(Number(fcRaw.avgSupport)) && fcRaw.avgSupport != null ? Number(fcRaw.avgSupport) : null,
+        }
+      : null
   return {
     articleId: article.id,
     title: article.title,
@@ -162,6 +177,7 @@ export async function loadArticleCard(articleId: string): Promise<ArticleCard | 
     writtenBy: article.writerRun
       ? { id: article.writerRun.id, role: article.writerRun.agentRole, action: article.writerRun.action, at: article.writerRun.createdAt.toISOString() }
       : null,
+    factcheck,
   }
 }
 

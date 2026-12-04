@@ -319,10 +319,16 @@ async function collectSourcesV2(
   // ── TIER 0–1 (thuần, không LLM): router mềm theo type + RRF fuse mọi danh sách
   const { perQuestion, aggregate, nodeIdBySource } = await retrieveForQuestions(retrievalQuestions, { domain })
 
-  // ── RB 8.4 — SHADOW MODE (chỉ TIER 0–1): khi v2 đang bật, chạy song song đường
-  // v1 thuần + ghi cả hai vào RetrievalEval (retention 30 ngày) — chất liệu so sánh
-  // không tốn thêm call LLM nào (embed là API rẻ, không tính budget).
-  if (opts?.jobId && perQuestion.length > 0) {
+  // ── RB 8.4 — SHADOW MODE (chỉ TIER 0–1): TUỲ CHỌN qua RETRIEVAL_SHADOW=1.
+  // K1 (04/12/2026 — chốt sau đánh giá kiến trúc): 242 dòng shadow (15/11→03/12)
+  // đã đủ chốt — v2 trả ĐÚNG TẬP CHA của v1 ở 100% cặp câu hỏi (chứa đủ 6 nguồn
+  // dense của v1 + thêm ~17 ứng viên cho rerank TIER 3) · shadow-analysis:
+  // docs/golden/shadow-analysis-2026-12-04.md. Đối chiếu ngày nữa không cho thông
+  // tin mới, chỉ tốn gấp đôi khối lượng retrieval mỗi lượt research → MẶC ĐỊNH TẮT.
+  // Bật lại khi nâng tier retrieval cần A/B: ghi RETRIEVAL_SHADOW=1 vào .env —
+  // chạy song song v1 + ghi cả hai vào RetrievalEval (retention 30 ngày) như cũ,
+  // không tốn thêm call LLM (embed rẻ, không tính budget).
+  if (config.shadowOn && opts?.jobId && perQuestion.length > 0) {
     try {
       const v1Rows = await shadowV1ForQuestions(questions)
       await logShadow(opts.jobId, perQuestion, v1Rows)

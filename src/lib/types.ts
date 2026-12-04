@@ -73,6 +73,10 @@ export type ArticleCard = {
   // đã chuẩn hoá (điền sẵn mặc định tier / câu hỏi charter / heading các section)
   // nên UI mở dialog là có ngay giá trị để sửa.
   settings: ArticleSettings
+  // K3 (04/12) — điểm kiểm định cơ khí lần fact_check gần nhất (DOI sống · rút
+  // hồi · cosine claim↔nguồn — 0 LLM), đọc từ article.settings.factcheck;
+  // null = bài chạy trước 04/12 chưa có tóm tắt (lượt factcheck kế tiếp sẽ ghi).
+  factcheck: { at: string; claims: number; pass: number; warn: number; fail: number; avgSupport: number | null } | null
 }
 
 // Cấu trúc cài đặt từng bài — TB thêm/bớt/chỉnh trước khi phán quyết Cổng 2.
@@ -91,6 +95,18 @@ export type GatesResponse = {
   gate2: ArticleCard[]
   gate3: unknown[]
   gate3Note: string
+}
+
+// K4 (04/12 — đánh giá kiến trúc) — GET /api/metrics: đo lường vận hành thật
+// tổng hợp từ 2 nguồn: (1) bộ đếm in-process trong llm.ts (từ lúc boot server);
+// (2) DB — ngân sách LLM theo dự án, thời gian từng loại bước pipeline 7 ngày
+// (JobStep startedAt/finishedAt), kho đánh giá RetrievalEval, hội đồng 30 ngày.
+export type MetricsResponse = {
+  llmProcess: { bootAt: string; calls: number; ok: number; failed: number; avgMs: number | null; maxMs: number; lastAt: string | null }
+  llmBudget: { used: number; budget: number; projects: { code: string; used: number; budget: number }[] }
+  steps: { name: string; n: number; medianMs: number; avgMs: number }[]
+  evals: { golden: number; shadow: number; lastGoldenAt: string | null; lastGoldenRunId: string | null }
+  reviews: { n30d: number; articles: number; avgTotal: number | null; passRate: number | null }
 }
 
 export type LibraryItem = {

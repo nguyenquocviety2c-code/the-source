@@ -60,49 +60,94 @@ export function isPermanentLlmError(msg: string): boolean {
   return /quota|欠费|arrears|insufficient|balance|billing|额度|配额|usage.?limit|exhausted/i.test(msg)
 }
 
+// ── K4 (04/12 — đánh giá kiến trúc) — bộ đếm LLM trong-process (xem ghi chú
+// trong llm()). llmStats() trả snapshot cho /api/metrics; reset khi restart.
+export const LLM_STATS = {
+  bootAt: Date.now(),
+  calls: 0,
+  ok: 0,
+  failed: 0,
+  totalMs: 0,
+  maxMs: 0,
+  lastAt: null as number | null,
+}
+
+export type LlmStatsSnapshot = {
+  bootAt: number
+  calls: number
+  ok: number
+  failed: number
+  totalMs: number
+  maxMs: number
+  lastAt: number | null
+}
+
+export function llmStats(): LlmStatsSnapshot {
+  return { ...LLM_STATS }
+}
+
 export async function llm(call: LlmCall): Promise<string> {
   await chargeLlm(call.projectId ?? null)
   const zai = await brain()
-  // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff tăng dần,
-  // tối đa 7 lần thử. FIX 28/11: bão 429 hôm nay kéo dài >3 phút đã giết chết
-  // cả bước review (206s retry hết sạch) lẫn job dịch giữa chừng — nới cửa sổ
-  // chịu nghẽn từ ~200s lên ~500s: luồng dài (dịch từng cặp mục, review 3 người)
-  // chờ qua bão thay vì chết oan. Quota vĩnh viễn vẫn ném NGAY (check trước).
-  // FIX 17/11: lượt chờ đầu rút xuống 5s (đo thực tế: sau ~5s là gọi được lại) —
-  // tránh giữ worker 20s vì một cơn nghẽn chớp nhoáng.
-  const BACKOFFS = [5000, 15000, 30000, 60000, 90000, 120000, 180000]
-  let lastErr: unknown = null
-  for (let attempt = 0; attempt <= BACKOFFS.length; attempt++) {
-    try {
-      // BB 34.2 (25/11 — vụ bài Rescorla-Wagner cụt giữa câu): mặc định SDK cắt
-      // output ở trần token thấp → lượt viết CẢ BÀI 1 call đứt giữa câu. Caller
-      // viết/ viết lại bài truyền maxTokens cao (16k) — các lượt khác giữ mặc định.
-      const completion = await zai.chat.completions.create({
-        messages: call.messages.map((m) => ({ role: m.role, content: m.content })),
-        ...(call.maxTokens ? { max_tokens: call.maxTokens } : {}),
-        thinking: { type: "disabled" },
-      })
-      const content = completion.choices[0]?.message?.content
-      if (!content || content.trim().length === 0) throw new Error("GLM trả lời rỗng")
-      return content
-    } catch (e) {
-      const msg = (e as Error).message || ""
-      // FIX 25/11 (TB: "trừ trường hợp hết quota thì không tính"): lỗi HẾT QUOTA/
-      // hạn mức là vĩnh viễn — ném NGAY không retry (quota message thường kèm mã
-      // 429 nhưng phải thắng check transient bên dưới — xét TRƯỚC).
-      if (isPermanentLlmError(msg)) {
-        throw new Error(`Hết hạn mức/quota GLM — dừng ngay, không thử lại: ${msg}`)
+  // ── K4 (04/12 — đánh giá kiến trúc) — OBSERVABILITY LLM: mỗi lượt gọi llm()
+  // đếm + đo wall-time (kể cả backoff retry). PM2 giữ process sống lâu → số liệu
+  // "từ lúc boot" có ý nghĩa; restart thì reset (UI ghi đúng nhãn đó). Độ trễ bền
+  // theo TỪNG BƯỚC pipeline đã có sẵn trong JobStep (startedAt/finishedAt) —
+  // /api/metrics tổng hợp cả hai nguồn. console.log đi vào pm2-out.log để tra cứu.
+  const t0 = Date.now()
+  LLM_STATS.calls += 1
+  LLM_STATS.lastAt = t0
+  let succeeded = false
+  try {
+    // BB 34.1 — retry khi API tạm nghẽn 429 (rate limit): backoff tăng dần,
+    // tối đa 7 lần thử. FIX 28/11: bão 429 hôm nay kéo dài >3 phút đã giết chết
+    // cả bước review (206s retry hết sạch) lẫn job dịch giữa chừng — nới cửa sổ
+    // chịu nghẽn từ ~200s lên ~500s: luồng dài (dịch từng cặp mục, review 3 người)
+    // chờ qua bão thay vì chết oan. Quota vĩnh viễn vẫn ném NGAY (check trước).
+    // FIX 17/11: lượt chờ đầu rút xuống 5s (đo thực tế: sau ~5s là gọi được lại) —
+    // tránh giữ worker 20s vì một cơn nghẽn chớp nhoáng.
+    const BACKOFFS = [5000, 15000, 30000, 60000, 90000, 120000, 180000]
+    let lastErr: unknown = null
+    for (let attempt = 0; attempt <= BACKOFFS.length; attempt++) {
+      try {
+        // BB 34.2 (25/11 — vụ bài Rescorla-Wagner cụt giữa câu): mặc định SDK cắt
+        // output ở trần token thấp → lượt viết CẢ BÀI 1 call đứt giữa câu. Caller
+        // viết/ viết lại bài truyền maxTokens cao (16k) — các lượt khác giữ mặc định.
+        const completion = await zai.chat.completions.create({
+          messages: call.messages.map((m) => ({ role: m.role, content: m.content })),
+          ...(call.maxTokens ? { max_tokens: call.maxTokens } : {}),
+          thinking: { type: "disabled" },
+        })
+        const content = completion.choices[0]?.message?.content
+        if (!content || content.trim().length === 0) throw new Error("GLM trả lời rỗng")
+        succeeded = true
+        return content
+      } catch (e) {
+        const msg = (e as Error).message || ""
+        // FIX 25/11 (TB: "trừ trường hợp hết quota thì không tính"): lỗi HẾT QUOTA/
+        // hạn mức là vĩnh viễn — ném NGAY không retry (quota message thường kèm mã
+        // 429 nhưng phải thắng check transient bên dưới — xét TRƯỚC).
+        if (isPermanentLlmError(msg)) {
+          throw new Error(`Hết hạn mức/quota GLM — dừng ngay, không thử lại: ${msg}`)
+        }
+        // FIX 17/11/2026: "GLM trả lời rỗng" cũng là lỗi tạm thời (mô hình nghẽn/thở
+        // nhanh) — trước đây ném ngay chết cả luồng dịch giữa chừng (vụ 500 ở giây 48).
+        const transient =
+          msg.includes("429") || msg.includes("Too many requests") || msg.toLowerCase().includes("timeout") || msg.includes("trả lời rỗng") || msg.includes("502") || msg.includes("503")
+        lastErr = e
+        if (!transient || attempt === BACKOFFS.length) throw e
+        await new Promise((r) => setTimeout(r, BACKOFFS[attempt]))
       }
-      // FIX 17/11/2026: "GLM trả lời rỗng" cũng là lỗi tạm thời (mô hình nghẽn/thở
-      // nhanh) — trước đây ném ngay chết cả luồng dịch giữa chừng (vụ 500 ở giây 48).
-      const transient =
-        msg.includes("429") || msg.includes("Too many requests") || msg.toLowerCase().includes("timeout") || msg.includes("trả lời rỗng") || msg.includes("502") || msg.includes("503")
-      lastErr = e
-      if (!transient || attempt === BACKOFFS.length) throw e
-      await new Promise((r) => setTimeout(r, BACKOFFS[attempt]))
     }
+    throw lastErr
+  } finally {
+    const ms = Date.now() - t0
+    LLM_STATS.totalMs += ms
+    LLM_STATS.maxMs = Math.max(LLM_STATS.maxMs, ms)
+    if (succeeded) LLM_STATS.ok += 1
+    else LLM_STATS.failed += 1
+    console.log(`[llm] lượt ${LLM_STATS.calls}: ${ms}ms${succeeded ? "" : " (LỖI)"}`)
   }
-  throw lastErr
 }
 
 // Yêu cầu JSON, bọc parse an toàn (SDK không có response_format → prompt + parse khoan dung)

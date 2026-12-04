@@ -64,6 +64,11 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       questions: strArr(body.questions),
       angles: strArr(body.angles),
       notes,
+      // K3 (04/12) — giữ nguyên tóm tắt kiểm định cơ khí của lần fact_check gần
+      // nhất (article.settings.factcheck) khi TB lưu cài đặt — không bị ghi đè mất.
+      ...((article.settings as Record<string, unknown> | null)?.factcheck
+        ? { factcheck: (article.settings as Record<string, unknown>).factcheck }
+        : {}),
     }
     await db.article.update({ where: { id }, data: { settings, categories } })
     return Response.json({

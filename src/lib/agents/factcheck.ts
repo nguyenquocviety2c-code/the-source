@@ -24,6 +24,43 @@ export type FactCheckResult = {
   noCitations?: boolean
 }
 
+// K3 (04/12 — đánh giá kiến trúc) — tóm tắt kiểm định cơ khí lưu vào
+// article.settings.factcheck để hiển thị tại Cổng 2: TB thấy con số end-cuối
+// 0-LLM (DOI sống + rút hồi + cosine claim↔nguồn) ngay trên thẻ bài, không phải
+// mò vào JobStep. Ghi MERGE — giữ nguyên cài đặt TB đã lưu trong settings.
+export type FactcheckSummary = {
+  at: string
+  claims: number
+  pass: number
+  warn: number
+  fail: number
+  avgSupport: number | null
+}
+
+async function persistFactcheckSummary(articleId: string, checks: ClaimCheck[], failed: number, warned: number): Promise<void> {
+  try {
+    const art = await db.article.findUnique({ where: { id: articleId }, select: { settings: true } })
+    const prev = (art?.settings as Record<string, unknown> | null) ?? null
+    const withSupport = checks.filter((c) => c.support > 0)
+    const summary: FactcheckSummary = {
+      at: new Date().toISOString(),
+      claims: checks.length,
+      pass: checks.filter((c) => c.status === "pass").length,
+      warn: warned,
+      fail: failed,
+      avgSupport: withSupport.length
+        ? Math.round((withSupport.reduce((s, c) => s + c.support, 0) / withSupport.length) * 100) / 100
+        : null,
+    }
+    await db.article.update({
+      where: { id: articleId },
+      data: { settings: { ...prev, factcheck: summary } },
+    })
+  } catch {
+    /* lưu tóm tắt thất bại không được làm hỏng factcheck chính */
+  }
+}
+
 export async function factCheckArticle(articleId: string): Promise<FactCheckResult> {
   const links = await db.articleSource.findMany({
     where: { articleId },
@@ -96,5 +133,6 @@ export async function factCheckArticle(articleId: string): Promise<FactCheckResu
   }
   const failed = checks.filter((c) => c.status === "fail").length
   const warned = checks.filter((c) => c.status === "warn").length
+  await persistFactcheckSummary(articleId, checks, failed, warned)
   return { checks, failed, warned, clean: failed === 0 && warned === 0 }
 }

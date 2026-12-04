@@ -52,6 +52,16 @@ export const config = {
     return envVar("RETRIEVAL_HYDE") !== "0"
   },
 
+  // ── K1 (đánh giá kiến trúc · 04/12) — flag shadow mode RB 8.4: MẶC ĐỊNH TẮT.
+  // 242 dòng shadow (15/11→03/12) đã chốt: v2 trả đúng tập cha của v1 ở 100%
+  // cặp câu (đủ 6 nguồn dense của v1 + ~17 ứng viên cho rerank) — đối chiếu
+  // thêm không cho thông tin mới, chỉ tốn gấp đôi retrieval mỗi lượt research.
+  // Bật RETRIEVAL_SHADOW=1 khi nâng tier retrieval và cần A/B lại (ghi
+  // RetrievalEval kind=shadow như cũ, retention 30 ngày).
+  get shadowOn(): boolean {
+    return envVar("RETRIEVAL_SHADOW") === "1"
+  },
+
   // ── TB session
   get tbPassword(): string {
     return process.env.TB_PASSWORD || "thesource2026"

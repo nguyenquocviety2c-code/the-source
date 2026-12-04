@@ -1226,6 +1226,9 @@ function ArticleCardItem({
         {/* Tóm tắt hội đồng chấm mù — KHÔNG liệt kê từng reviewer (TB không cần) */}
         <ReviewSummaryStrip article={article} />
 
+        {/* K3 (04/12) — điểm kiểm định cơ khí lần fact_check gần nhất (0 LLM) */}
+        <FactcheckStrip fc={article.factcheck} />
+
         {/* Đối chiếu claim → DOI — dàn hàng dọc, hết chồng chữ giữa các cột */}
         {article.claims.length > 0 && <ClaimsList claims={article.claims} />}
       </CardContent>
@@ -1272,6 +1275,44 @@ function ArticleCardItem({
         />
       </CardFooter>
     </Card>
+  )
+}
+
+// K3 (04/12) — điểm kiểm định cơ khí (fact_check): 1 dòng cho TB con số end-cuối
+// 0-LLM của lần kiểm định gần nhất — DOI sống · rút hồi · cosine claim↔nguồn.
+// fc = null → dòng "chưa có tóm tắt" mờ (bài chạy trước 04/12, lượt factcheck sau sẽ ghi).
+function FactcheckStrip({ fc }: { fc: ArticleCard["factcheck"] }) {
+  if (!fc) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-lg border bg-paper p-3 text-xs text-muted-foreground">
+        <ShieldCheck className="size-4 shrink-0" aria-hidden />
+        Kiểm định cơ khí — chưa có tóm tắt lần kiểm gần nhất (bài chạy trước 04/12; lượt fact_check kế tiếp sẽ ghi).
+      </div>
+    )
+  }
+  const ok = fc.fail === 0 && fc.warn === 0
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border p-3",
+        ok ? "border-chart-2/40 bg-chart-2/5" : "border-chart-4/40 bg-chart-4/5",
+      )}
+      role="status"
+    >
+      {ok ? <ShieldCheck className="size-4 shrink-0 text-chart-2" aria-hidden /> : <TriangleAlert className="size-4 shrink-0 text-chart-4" aria-hidden />}
+      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+        Kiểm định cơ khí{" "}
+        <span className="font-normal text-muted-foreground">
+          — {fc.pass}/{fc.claims} trích dẫn đạt
+          {fc.avgSupport != null ? ` · đối chiếu cosine TQ ${fc.avgSupport.toFixed(2)}` : ""}
+          {fc.fail > 0 ? ` · ${fc.fail} LỖI` : ""}
+          {fc.warn > 0 ? ` · ${fc.warn} cảnh báo` : ""}
+        </span>
+      </p>
+      <span className="shrink-0 text-[11px] text-muted-foreground">
+        DOI sống · rút hồi · cosine · 0 LLM{fc.at ? ` · ${relTime(fc.at)}` : ""}
+      </span>
+    </div>
   )
 }
 

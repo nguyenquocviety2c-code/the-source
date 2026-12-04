@@ -6,11 +6,15 @@
 //    mù · Publisher · Consolidator
 //  - TB (con người) giữ 3 cổng duyệt — AI 80% · TB 20%
 //  - Hoạt động gần đây: agent_runs thật từ /api/overview (store chung).
+// K4 (04/12): thẻ Đo lường & hiệu năng — /api/metrics (đếm LLM từ lúc boot +
+// thời gian theo loại bước 7 ngày + kho đánh giá retrieval + hội đồng 30 ngày).
+import { useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  Activity,
   Bot,
   Compass,
   Database,
@@ -30,6 +34,8 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAppStore } from "@/lib/store"
+import { api } from "@/lib/api-client"
+import type { MetricsResponse } from "@/lib/types"
 import { relTime } from "@/components/app/format"
 
 // ── Danh sách agent THẬT trong hệ thống (đối chiếu src/lib/agents/*) ──────────
@@ -200,12 +206,28 @@ const ROLE_LABEL: Record<string, string> = {
   r3: "Hội đồng chấm mù",
   publisher: "Publisher",
   ingest: "Ingest",
+  evaluator: "Evaluator (golden)",
 }
 
 export function AgentsScreen() {
   const { overview } = useAppStore()
   const activity = overview?.activity ?? []
   const llm = overview?.llm
+  const [metrics, setMetrics] = useState<MetricsResponse | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api<MetricsResponse>("/api/metrics")
+      .then((m) => {
+        if (!cancelled) setMetrics(m)
+      })
+      .catch(() => {
+        /* màn này không bắt buộc — giữ nguyên trạng thái hiện có */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <div className="max-w-6xl mx-auto w-full space-y-4 md:space-y-4">
@@ -295,6 +317,9 @@ export function AgentsScreen() {
           </div>
         </CardContent>
       </Card>
+
+      {/* ── K4 (04/12) — Đo lường & hiệu năng (số thật từ /api/metrics) ── */}
+      <MetricsCard metrics={metrics} />
 
       {/* ── Trả lời câu hỏi TB: agent ảnh — CHƯA CÓ ── */}
       <Card>
@@ -403,6 +428,103 @@ export function AgentsScreen() {
         </Card>
       </div>
     </div>
+  )
+}
+
+// K4 (04/12) — thẻ đo lường & hiệu năng: tổng hợp quan sát vận hành thật:
+// LLM từ lúc boot server · thời gian theo loại bước pipeline 7 ngày (median) ·
+// kho đánh giá retrieval (golden/shadow) · hội đồng chấm mù 30 ngày.
+function fmtMs(ms: number): string {
+  return ms >= 60_000 ? `${Math.round(ms / 60_000)} phút` : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
+}
+
+function MetricsCard({ metrics }: { metrics: MetricsResponse | null }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Activity className="size-4 text-primary" aria-hidden />
+          Đo lường & hiệu năng (thật)
+        </CardTitle>
+        <CardDescription>
+          Đếm từ lúc khởi động server (PM2 restart thì đặt lại) · thời gian theo loại bước pipeline lấy 7 ngày gần nhất · đánh giá retrieval theo kho RetrievalEval.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {!metrics ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {/* LLM từ lúc boot */}
+            <div className="rounded-lg border bg-paper p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lệnh gọi LLM</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{metrics.llmProcess.calls}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                từ lúc {relTime(new Date(metrics.llmProcess.bootAt).toISOString())}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {metrics.llmProcess.calls > 0 ? (
+                  <>
+                    OK {metrics.llmProcess.ok} · lỗi {metrics.llmProcess.failed}
+                    {metrics.llmProcess.avgMs != null && <> · TQ {fmtMs(metrics.llmProcess.avgMs)}</>}
+                    {metrics.llmProcess.maxMs > 0 && <> · chậm nhất {fmtMs(metrics.llmProcess.maxMs)}</>}
+                  </>
+                ) : (
+                  "chưa có lượt gọi nào từ lúc khởi động"
+                )}
+              </p>
+            </div>
+            {/* Bước pipeline 7 ngày */}
+            <div className="rounded-lg border bg-paper p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bước pipeline · 7 ngày</p>
+              {metrics.steps.length === 0 ? (
+                <p className="mt-1 text-xs text-muted-foreground">chưa có bước nào hoàn tất trong 7 ngày</p>
+              ) : (
+                <ul className="mt-1.5 space-y-1">
+                  {metrics.steps.slice(0, 5).map((s) => (
+                    <li key={s.name} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={s.name}>
+                        {s.name}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {s.n}× · TQ <span className="font-medium text-foreground/80">{fmtMs(s.medianMs)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {/* Đánh giá retrieval */}
+            <div className="rounded-lg border bg-paper p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Đánh giá retrieval</p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline" className="bg-paper text-[11px] tabular-nums">golden {metrics.evals.golden}</Badge>
+                <Badge variant="outline" className="bg-paper text-[11px] tabular-nums">shadow {metrics.evals.shadow}</Badge>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                {metrics.evals.lastGoldenAt
+                  ? `lượt golden gần nhất ${relTime(metrics.evals.lastGoldenAt)} · ${metrics.evals.lastGoldenRunId ?? ""}`
+                  : "chưa có lượt golden nào"}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                golden tự chạy hàng tuần trong pha CONSOLIDATE; shadow đã tắt theo mặc định (K1) — bật RETRIEVAL_SHADOW=1 khi cần A/B.
+              </p>
+            </div>
+            {/* Hội đồng 30 ngày */}
+            <div className="rounded-lg border bg-paper p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Hội đồng chấm mù · 30 ngày</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
+                {metrics.reviews.avgTotal != null ? `${metrics.reviews.avgTotal.toFixed(2)}/10` : "—"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {metrics.reviews.n30d} lượt chấm / {metrics.reviews.articles} bài
+                {metrics.reviews.passRate != null && <> · {(metrics.reviews.passRate * 100).toFixed(0)}% lượt đạt</>}
+              </p>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
