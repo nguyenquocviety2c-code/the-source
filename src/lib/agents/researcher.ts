@@ -12,6 +12,7 @@ import { logAgentRun, llmJson } from "./llm"
 import { tierOf } from "../standards"
 import { pubYear } from "../utils"
 import { config } from "../config"
+import { nimRerank } from "../nim-rerank"
 import { cosine, parseEmbed } from "../embed"
 import {
   retrieveForQuestions,
@@ -133,15 +134,61 @@ async function collectSourcesV1(
 
 type V2Candidate = RetrievedSource & { rrf: number; rerank?: number }
 
-// RB 4.2A — rerank LLM listwise GỘP: 1 call cho cả project, xếp hạng toàn bộ
-// câu hỏi × ứng viên. Xáo trộn trước khi gán id c1..cN để khử thiên lệch vị trí
-// (RB 9.1). Lỗi LLM / vượt budget → giữ nguyên thứ tự RRF (thoái hoá êm, không chết pha).
+// RG-4 (05/12 — TB duyệt NeMo Retriever rerank) — dispatcher nhà cung cấp:
+//   RERANK_PROVIDER=off  → bỏ rerank (giữ thứ tự RRF, tiết kiệm call)
+//   RERANK_PROVIDER=nim  → cross-encoder NIM (KHÔNG tốn call GLM/llmBudget —
+//                          giải phóng 1 trong 8 call researcher RB 7); lỗi/
+//                          endpoint chưa cấp quyền (gateway 404 "Function not
+//                          found for account" — thực tế probe 05/12) → thoái
+//                          hoá êm về đường LLM listwise bên dưới, đúng pattern
+//                          graceful degradation của retrieval v2
+//   mặc định "llm"       → GLM listwise gộp 1 call/project (đường hiện tại)
 async function rerankCandidates(
   questions: { q: string }[],
   cands: V2Candidate[],
   projectId: string,
+): Promise<"nim" | "llm" | "none"> {
+  if (cands.length <= 3) return "none" // quá ít ứng viên — không tốn call
+  if (config.rerankProvider === "off") return "none"
+  if (config.rerankProvider === "nim") {
+    try {
+      await nimRerankCandidates(questions, cands)
+      return "nim"
+    } catch (e) {
+      // account NIM chưa được cấp hàm rerank (probe 05/12) / lỗi gateway —
+      // rơi về listwise GLM: pipeline không chết, ranking vẫn có tầng TIER 3
+      console.warn("[rerank] NIM lỗi — thoái hoá về LLM listwise:", String((e as Error).message).slice(0, 120))
+    }
+  }
+  await llmRerankCandidates(questions, cands, projectId)
+  return "llm"
+}
+
+// RG-4 — rerank bằng NeMo Retriever Reranking NIM (cross-encoder): mỗi câu hỏi
+// 1 call riêng (API nhận 1 query × N docs), điểm ứng viên = MAX qua các câu hỏi
+// (nguồn mạnh cho BẤT KỲ câu hỏi nào đều giá trị — cùng ngữ nghĩa chấm "đúng
+// chủ đề câu hỏi" của listwise cũ). Pool top ~20 sau RRF như đường LLM (RB 4.2).
+async function nimRerankCandidates(questions: { q: string }[], cands: V2Candidate[]): Promise<void> {
+  const pool = cands.slice(0, 20)
+  const passages = pool.map((c) => `${c.title}. ${(c.abstract || "").slice(0, 200)}`)
+  for (const q of questions) {
+    const results = await nimRerank(q.q, passages)
+    for (const r of results) {
+      const c = pool[r.index]
+      if (!c) continue
+      c.rerank = Math.max(c.rerank ?? 0, r.score)
+    }
+  }
+}
+
+// RB 4.2A — rerank LLM listwise GỘP: 1 call cho cả project, xếp hạng toàn bộ
+// câu hỏi × ứng viên. Xáo trộn trước khi gán id c1..cN để khử thiên lệch vị trí
+// (RB 9.1). Lỗi LLM / vượt budget → giữ nguyên thứ tự RRF (thoái hoá êm, không chết pha).
+async function llmRerankCandidates(
+  questions: { q: string }[],
+  cands: V2Candidate[],
+  projectId: string,
 ): Promise<void> {
-  if (cands.length <= 3) return // quá ít ứng viên — không tốn call
   // RB 7 — chừa ≥ 2 call cho outline/draft: cạn budget thì bỏ rerank
   const proj = await db.project.findUnique({
     where: { id: projectId },
@@ -487,7 +534,7 @@ async function collectSourcesV2(
 
   // ── RB 4.2A — rerank gộp 1 call/project trên pool cuối cùng (SAU CRAG để nguồn
   // viết lại cũng được xếp hạng, tránh rerank 2 lần)
-  await rerankCandidates(questions, cands, project.id)
+  const rerankPath = await rerankCandidates(questions, cands, project.id)
 
   // ── fallback community khi kho cục bộ non — giữ nguyên ngữ nghĩa v1 (BB 22.1)
   if (cands.length < 3) {
@@ -524,17 +571,23 @@ async function collectSourcesV2(
   const finalList = cands.slice(0, cap).map((c) => ({ ...c, score: Math.round(((c.rerank ?? c.rrf) + Number.EPSILON) * 1000) / 1000 }))
 
   // ghi vết CRAG + router vào AgentRun (RB 5.1 yêu cầu phi chức năng — phân tích sau)
+  // RG-4 — call researcher chỉ đếm call GLM: đường nim không tốn call (+0), đường
+  // llm (kể cả fallback từ nim) tốn 1 — đếm đúng cả khi thoái hoá giữa chừng
+  const rerankCall = rerankPath === "llm" ? 1 : 0
   try {
     await logAgentRun({
       agentRole: "researcher",
       action: "collect_v2_diag",
       projectId: project.id,
-      resultSummary: `P1: ${cands.length} ứng viên · ${perQuestion.filter((p) => p.firstModeHit).length}/${perQuestion.length} hit mode đầu · CRAG [${graderLog.join(" → ") || "bỏ qua"}] · ${spent + (cands.some((c) => c.rerank !== undefined) ? 1 : 0)} call researcher`,
+      resultSummary: `P1: ${cands.length} ứng viên · ${perQuestion.filter((p) => p.firstModeHit).length}/${perQuestion.length} hit mode đầu · CRAG [${graderLog.join(" → ") || "bỏ qua"}] · ${spent + rerankCall} call researcher${rerankPath === "nim" ? " (rerank=NIM, 0 call GLM)" : ""}`,
       lessons: {
         router: perQuestion.map((p: PerQuestionResult) => ({ q: p.question.slice(0, 120), type: p.qType, firstMode: p.firstMode, hit: p.firstModeHit, cascaded: p.cascaded })),
         crag: { rounds: graderLog, spent },
         // RG-1 (24/11) — đường đồ thị đang dùng (ppr|bfs) để đọc chẩn đoán từ vết
         kg: config.retrievalKg,
+        // RG-4 (05/12) — đường rerank đã CHẠY THẬT (nim | llm | none): nim kẹt
+        // endpoint sẽ hiện llm (fallback) — soi hậu quả thoái hoá từ AgentRun
+        rerank: rerankPath,
         // RG-2 (24/11) — HyDE: {used, rounds} như hồ sơ mục 3.3
         hyde: { used: hydeUsed, rounds: hydeLog },
         candidates: cands.length,

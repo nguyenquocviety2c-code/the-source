@@ -135,6 +135,17 @@ Rerank top ~20 nguồn sau RRF trước khi cắt về số lượng gửi Write
 Quyết định: **A trước** — khớp cơ chế theo dõi budget sẵn có, không thêm hạ tầng.
 Chống thiên lệch vị trí: **xáo trộn thứ tự ứng viên** trước khi gửi, yêu cầu JSON ra theo id.
 
+**RG-4 (05/12 — TB duyệt): B đã wiring xong qua flag `RERANK_PROVIDER=llm|nim|off`**
+(đường `nim` giải phóng 1 call researcher — không tính llmUsed; mỗi câu hỏi 1 call
+NIM, điểm ứng viên = max qua các câu; lỗi/endpoint chết → thoái hoá êm về A).
+Thực nghiệm probe 05/12: gateway NIM nhận route `/v1/retrieval/{model}/reranking`
+nhưng **account của NIM_API_KEY hiện tại chưa được cấp hàm rerank** (gateway JSON 404
+"Function …: Not found for account"; danh sách 31 models của key không chứa
+reranker nào) → default giữ `llm`. Ngày account được cấp quyền: đặt
+`RERANK_PROVIDER=nim` là chạy, không cần đổi code; lúc đó chạy A/B golden
+(hit-rate/NDCG — lưu ý phép đo câu hỏi VI ↔ abstract EN là rủi ro chính) trước
+khi đổi default thật.
+
 ### 4.3 Contextual prefix trước embed + re-embed toàn kho MỘT LẦN
 
 Node text hiện rất ngắn (label + abstract cắt). Chèn tiền tố ngữ cảnh trước khi embed:

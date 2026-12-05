@@ -52,6 +52,26 @@ export const config = {
     return envVar("RETRIEVAL_HYDE") !== "0"
   },
 
+  // ── RG-4 (05/12 — TB duyệt tích hợp NeMo Retriever rerank) — nhà cung cấp
+  // rerank ở TIER 3 của retrieval v2 (rerankCandidates trong researcher.ts):
+  //   "llm" (mặc định) — GLM listwise gộp 1 call/project, tính llmUsed (đường hiện tại)
+  //   "nim" — NeMo Retriever Reranking cross-encoder: KHÔNG tốn call GLM/llmBudget
+  //           (giải phóng 1 trong 8 call researcher — RB 7). LƯU Ý (probe 05/12):
+  //           gateway NIM nhận route /v1/retrieval/{model}/reranking nhưng chưa cấp
+  //           hàm cho account của NIM_API_KEY hiện tại → adapter thoái hoá êm về llm.
+  //           Ngày account được cấp quyền (hoặc deploy NeMo Retriever riêng): chỉ cần
+  //           đặt RERANK_PROVIDER=nim, không đổi code.
+  //   "off" — tắt hẳn rerank (giữ thứ tự RRF — tiết kiệm cả call GLM lẫn call NIM).
+  get rerankProvider(): "llm" | "nim" | "off" {
+    const v = envVar("RERANK_PROVIDER")
+    return v === "nim" || v === "off" ? v : "llm"
+  },
+  // Model rerank mặc định: nv-rerankqa-mistral-4b-v3-ranker (đường mà gateway
+  // NIM nhận biết route). Ghi đè bằng NIM_RERANK_MODEL khi NVIDIA đổi thế hệ model.
+  get nimRerankModel(): string {
+    return envVar("NIM_RERANK_MODEL") || "nvidia/nv-rerankqa-mistral-4b-v3-ranker"
+  },
+
   // ── K1 (đánh giá kiến trúc · 04/12) — flag shadow mode RB 8.4: MẶC ĐỊNH TẮT.
   // 242 dòng shadow (15/11→03/12) đã chốt: v2 trả đúng tập cha của v1 ở 100%
   // cặp câu (đủ 6 nguồn dense của v1 + ~17 ứng viên cho rerank) — đối chiếu

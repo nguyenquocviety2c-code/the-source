@@ -1,7 +1,9 @@
 // GraphRAG 2 chế độ (BB 4.9, 21.5 + Phase 2 11/2026):
 //  cục bộ: vector top-k (pgvector ANN → fallback cosine TS) → mở rộng 1–2 hop qua graph_edges → subgraph
 //  toàn cục: Leiden community → tóm tắt cộng đồng được embed → khớp câu hỏi rộng với cộng đồng
-// (NIM không có rerank, giữ thứ tự vector + trust tie-break)
+// (RG-4 05/12: NIM hosted ĐÃ CÓ họ rerank cross-encoder nhưng account hiện chưa
+// được cấp hàm — rerank nằm ở TIER 3 researcher (RERANK_PROVIDER), đường đồ thị
+// kgpath này vẫn giữ thứ tự vector + trust tie-break như thiết kế gốc)
 import { db } from "./db"
 import { embedOne, parseEmbed, serializeEmbed, cosine } from "./embed"
 
