@@ -137,14 +137,39 @@ Chống thiên lệch vị trí: **xáo trộn thứ tự ứng viên** trước
 
 **RG-4 (05/12 — TB duyệt): B đã wiring xong qua flag `RERANK_PROVIDER=llm|nim|off`**
 (đường `nim` giải phóng 1 call researcher — không tính llmUsed; mỗi câu hỏi 1 call
-NIM, điểm ứng viên = max qua các câu; lỗi/endpoint chết → thoái hoá êm về A).
-Thực nghiệm probe 05/12: gateway NIM nhận route `/v1/retrieval/{model}/reranking`
-nhưng **account của NIM_API_KEY hiện tại chưa được cấp hàm rerank** (gateway JSON 404
-"Function …: Not found for account"; danh sách 31 models của key không chứa
-reranker nào) → default giữ `llm`. Ngày account được cấp quyền: đặt
-`RERANK_PROVIDER=nim` là chạy, không cần đổi code; lúc đó chạy A/B golden
-(hit-rate/NDCG — lưu ý phép đo câu hỏi VI ↔ abstract EN là rủi ro chính) trước
-khi đổi default thật.
+NIM chạy song song, điểm ứng viên = max qua các câu; lỗi/endpoint chết → thoái hoá êm về A).
+SỬA MODEL 06/12 (TB chỉ ra NVIDIA đã đổi thế hệ — probe 05/12 dùng tên cũ
+`nv-rerankqa-mistral-4b-v3-ranker` nên gateway trả 404 và TƯỞNG SAI rằng account
+chưa được cấp hàm): cả họ rerank cũ NVIDIA đã EOL (nv-rerankqa-mistral-4b-v3
+404-account · llama-nemotron-rerank-1b-v2 410 Gone 2026-08-25 · vl-1b-v2 410 Gone
+2026-11-16). Model hosted HIỆN TẠI: **`nvidia/nemotron-3.5-rerank-8b`** (docs
+`nvidia-nemotron-3_5-rerank-8b` · model card phát hành 2026-10-20 · đánh giá 34
+ngôn ngữ CÓ tiếng Việt) — schema RankRequest mới `{model, query:{text},
+passages:[{text}], truncate:"END"}` → response `{rankings:[{index,logit}]}`.
+Verify live 06/12 bằng NIM_API_KEY của dự án: 200 OK, query VI xếp đúng passage
+EN (cross-lingual ổn — rủi ro chính của kế hoạch đã đo được là không có).
+
+A/B golden 06/12 (`scripts/golden-rerank-ab.ts` — 50 câu VI có qrels, pool top-20
+sau RRF, chỉ đổi thứ tự; report `docs/golden/rerank-ab-2026-12-05.md`):
+A = thứ tự RRF (hiện trạng) · B = NIM 8b · C = NIM 1b (biến thể nhẹ ~0.3s/call,
+không có docs chính thức):
+
+| Chỉ số | A (RRF) | B (NIM 8b) | C (NIM 1b) |
+|---|---|---|---|
+| relevance@6 | 51.0% | **51.0% (0.0pp)** | 49.7% (−1.3pp) |
+| NDCG@6 | 0.738 | **0.764 (+0.026)** | 0.755 |
+| có grade-2 trong top-6 | 88.0% | 86.0% (−2pp, 1 câu) | 86.0% |
+| cặp ↑/↓ | — | 13↑ / 9↓ | 12↑ / 9↓ |
+| latency/call | — | med 3.1s · p90 10.8s | med 0.3s |
+
+→ **Chốt 06/12: BẬT `RERANK_PROVIDER=nim` (model mặc định 8b trong config, không
+cần NIM_RERANK_MODEL)**: rel@6 không giảm (an toàn cho Writer), NDCG tăng (grade-2
+nguồn đẩy lên cao hơn — thứ tự tốt hơn cho outline/draft), giải phóng 1 call GLM
+(RB 7) cho grader/rewrite, chi phí ~3–5s/project (call song song). Biến thể 1b
+kém cả hai chỉ số → không dùng. Ghi chú 422 content-safety NIM từ chối oan 5/50
+câu (đều domain life/y-sinh — abstract nguồn chứa thuật ngữ y khoa, đúng F14):
+per-question allSettled tự chịu — câu đó mất đóng góp điểm, các câu khác vẫn
+chạy; cả 3 câu charter đều bị chặn thì thoái hoá về LLM listwise (đường sống).
 
 ### 4.3 Contextual prefix trước embed + re-embed toàn kho MỘT LẦN
 

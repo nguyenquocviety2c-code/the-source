@@ -52,24 +52,27 @@ export const config = {
     return envVar("RETRIEVAL_HYDE") !== "0"
   },
 
-  // ── RG-4 (05/12 — TB duyệt tích hợp NeMo Retriever rerank) — nhà cung cấp
-  // rerank ở TIER 3 của retrieval v2 (rerankCandidates trong researcher.ts):
+  // ── RG-4 (05/12 — TB duyệt tích hợp NeMo Retriever rerank; SỬA MODEL 06/12) —
+  // nhà cung cấp rerank ở TIER 3 của retrieval v2 (rerankCandidates trong researcher.ts):
   //   "llm" (mặc định) — GLM listwise gộp 1 call/project, tính llmUsed (đường hiện tại)
   //   "nim" — NeMo Retriever Reranking cross-encoder: KHÔNG tốn call GLM/llmBudget
-  //           (giải phóng 1 trong 8 call researcher — RB 7). LƯU Ý (probe 05/12):
-  //           gateway NIM nhận route /v1/retrieval/{model}/reranking nhưng chưa cấp
-  //           hàm cho account của NIM_API_KEY hiện tại → adapter thoái hoá êm về llm.
-  //           Ngày account được cấp quyền (hoặc deploy NeMo Retriever riêng): chỉ cần
-  //           đặt RERANK_PROVIDER=nim, không đổi code.
+  //           (giải phóng 1 trong 8 call researcher — RB 7). ĐÃ VERIFY LIVE 06/12
+  //           với model đúng (TB chỉ ra NVIDIA đã đổi thế hệ — model cũ trong kế hoạch
+  //           RG-4 sai tên): account được cấp sẵn hàm rerank, chỉ cần model HIỆN TẠI
+  //           nvidia/nemotron-3.5-rerank-8b. Bật: đặt RERANK_PROVIDER=nim.
   //   "off" — tắt hẳn rerank (giữ thứ tự RRF — tiết kiệm cả call GLM lẫn call NIM).
   get rerankProvider(): "llm" | "nim" | "off" {
     const v = envVar("RERANK_PROVIDER")
     return v === "nim" || v === "off" ? v : "llm"
   },
-  // Model rerank mặc định: nv-rerankqa-mistral-4b-v3-ranker (đường mà gateway
-  // NIM nhận biết route). Ghi đè bằng NIM_RERANK_MODEL khi NVIDIA đổi thế hệ model.
+  // Model rerank mặc định: nemotron-3.5-rerank-8b — model rerank hosted HIỆN TẠI
+  // của NIM (model card 2026-10-20; NV đã retire các thế hệ cũ — probe 06/12:
+  // nv-rerankqa-mistral-4b-v3 404-account, llama-nemotron-rerank-*-v2 410 Gone).
+  // Đánh giá 34 ngôn ngữ CÓ tiếng Việt → query VI xếp passage EN (verify live).
+  // Warm ~5s/call (cold start tới ~40s). Ghi đè bằng NIM_RERANK_MODEL khi cần —
+  // vd nvidia/nemotron-3.5-rerank-1b (~0.4s/call, biến thể nhẹ không có docs).
   get nimRerankModel(): string {
-    return envVar("NIM_RERANK_MODEL") || "nvidia/nv-rerankqa-mistral-4b-v3-ranker"
+    return envVar("NIM_RERANK_MODEL") || "nvidia/nemotron-3.5-rerank-8b"
   },
 
   // ── K1 (đánh giá kiến trúc · 04/12) — flag shadow mode RB 8.4: MẶC ĐỊNH TẮT.

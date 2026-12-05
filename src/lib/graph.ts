@@ -1,9 +1,11 @@
 // GraphRAG 2 chế độ (BB 4.9, 21.5 + Phase 2 11/2026):
 //  cục bộ: vector top-k (pgvector ANN → fallback cosine TS) → mở rộng 1–2 hop qua graph_edges → subgraph
 //  toàn cục: Leiden community → tóm tắt cộng đồng được embed → khớp câu hỏi rộng với cộng đồng
-// (RG-4 05/12: NIM hosted ĐÃ CÓ họ rerank cross-encoder nhưng account hiện chưa
-// được cấp hàm — rerank nằm ở TIER 3 researcher (RERANK_PROVIDER), đường đồ thị
-// kgpath này vẫn giữ thứ tự vector + trust tie-break như thiết kế gốc)
+// (RG-4 06/12 — SỬA sau khi verify live: NIM hosted CÓ rerank cross-encoder
+// (nemotron-3.5-rerank-8b) và account ĐÃ được cấp hàm — model cũ trong kế hoạch
+// RG-4 sai tên khiến probe tưởng "chưa cấp". Rerank nằm ở TIER 3 researcher
+// (RERANK_PROVIDER), đường đồ thị kgpath này vẫn giữ thứ tự vector + trust
+// tie-break như thiết kế gốc)
 import { db } from "./db"
 import { embedOne, parseEmbed, serializeEmbed, cosine } from "./embed"
 

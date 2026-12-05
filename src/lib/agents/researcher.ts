@@ -134,14 +134,17 @@ async function collectSourcesV1(
 
 type V2Candidate = RetrievedSource & { rrf: number; rerank?: number }
 
-// RG-4 (05/12 — TB duyệt NeMo Retriever rerank) — dispatcher nhà cung cấp:
+// RG-4 (05/12 — TB duyệt NeMo Retriever rerank; model SỬA 06/12) — dispatcher
+// nhà cung cấp:
 //   RERANK_PROVIDER=off  → bỏ rerank (giữ thứ tự RRF, tiết kiệm call)
 //   RERANK_PROVIDER=nim  → cross-encoder NIM (KHÔNG tốn call GLM/llmBudget —
-//                          giải phóng 1 trong 8 call researcher RB 7); lỗi/
-//                          endpoint chưa cấp quyền (gateway 404 "Function not
-//                          found for account" — thực tế probe 05/12) → thoái
-//                          hoá êm về đường LLM listwise bên dưới, đúng pattern
-//                          graceful degradation của retrieval v2
+//                          giải phóng 1 trong 8 call researcher RB 7). ĐÃ
+//                          VERIFY LIVE 06/12: account được cấp sẵn hàm rerank
+//                          với model đúng nvidia/nemotron-3.5-rerank-8b (model
+//                          cũ trong kế hoạch RG-4 sai tên — TB chỉ ra NVIDIA đổi
+//                          thế hệ). Lỗi NIM/gateway → thoái hoá êm về đường LLM
+//                          listwise bên dưới, đúng pattern graceful degradation
+//                          của retrieval v2
 //   mặc định "llm"       → GLM listwise gộp 1 call/project (đường hiện tại)
 async function rerankCandidates(
   questions: { q: string }[],
@@ -155,8 +158,8 @@ async function rerankCandidates(
       await nimRerankCandidates(questions, cands)
       return "nim"
     } catch (e) {
-      // account NIM chưa được cấp hàm rerank (probe 05/12) / lỗi gateway —
-      // rơi về listwise GLM: pipeline không chết, ranking vẫn có tầng TIER 3
+      // lỗi gateway NIM (mất key / model đổi tên / 5xx) — rơi về listwise GLM:
+      // pipeline không chết, ranking vẫn có tầng TIER 3
       console.warn("[rerank] NIM lỗi — thoái hoá về LLM listwise:", String((e as Error).message).slice(0, 120))
     }
   }
@@ -164,20 +167,31 @@ async function rerankCandidates(
   return "llm"
 }
 
-// RG-4 — rerank bằng NeMo Retriever Reranking NIM (cross-encoder): mỗi câu hỏi
-// 1 call riêng (API nhận 1 query × N docs), điểm ứng viên = MAX qua các câu hỏi
-// (nguồn mạnh cho BẤT KỲ câu hỏi nào đều giá trị — cùng ngữ nghĩa chấm "đúng
-// chủ đề câu hỏi" của listwise cũ). Pool top ~20 sau RRF như đường LLM (RB 4.2).
+// RG-4 — rerank bằng NeMo Retriever Reranking NIM (cross-encoder nemotron-3.5-
+// rerank-8b, multilingual có tiếng Việt — query VI xếp passage EN ổn): mỗi câu hỏi
+// 1 call riêng (RankRequest nhận 1 query × N passage), điểm ứng viên = MAX qua các
+// câu hỏi (nguồn mạnh cho BẤT KỲ câu hỏi nào đều giá trị — cùng ngữ nghĩa chấm
+// "đúng chủ đề câu hỏi" của listwise cũ). Pool top ~20 sau RRF như đường LLM (RB 4.2).
+// Các call chạy SONG SONG (Promise.allSettled) — 8b warm ~5s/call nhưng cold start
+// tới ~40s; song song để 3 câu hỏi không cộng dồn thành phút. 1 câu lỗi shape →
+// bỏ kết quả câu đó (điểm còn lại vẫn dùng); TẤT CẢ lỗi → ném để dispatcher thoái
+// hoá về LLM listwise.
 async function nimRerankCandidates(questions: { q: string }[], cands: V2Candidate[]): Promise<void> {
   const pool = cands.slice(0, 20)
   const passages = pool.map((c) => `${c.title}. ${(c.abstract || "").slice(0, 200)}`)
-  for (const q of questions) {
-    const results = await nimRerank(q.q, passages)
-    for (const r of results) {
+  const settled = await Promise.allSettled(questions.map((q) => nimRerank(q.q, passages)))
+  let ok = 0
+  for (const s of settled) {
+    if (s.status !== "fulfilled") continue
+    ok++
+    for (const r of s.value) {
       const c = pool[r.index]
       if (!c) continue
       c.rerank = Math.max(c.rerank ?? 0, r.score)
     }
+  }
+  if (ok === 0 && settled.length > 0) {
+    throw new Error(`NIM rerank: 0/${settled.length} câu hỏi thành công (${String((settled.find((s) => s.status === "rejected") as PromiseRejectedResult | undefined)?.reason?.message ?? "?").slice(0, 80)})`)
   }
 }
 
