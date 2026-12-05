@@ -197,6 +197,34 @@
 .reader-prose strong {
   @apply font-semibold text-foreground;
 }
+/* FIX 05/12 (TB chỉ thị) — bảng số liệu GFM trong bài khoa học (remark-gfm render
+   <table>): viền mảnh + header nổi nền muted + zebra hàng chẵn lẻ + cột số thẳng
+   cột phải; mobile tràn ngang thì cuộn trong khung (bảng 4–5 cột không bóp méo
+   layout dialog đọc). */
+.reader-prose table {
+  @apply my-6 w-full border-collapse overflow-hidden rounded-lg border border-border;
+  display: block;
+  overflow-x: auto;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.reader-prose thead th {
+  @apply border-b border-border bg-muted/70 px-3 py-2 text-left font-semibold;
+}
+.reader-prose tbody td {
+  @apply border-b border-border/60 px-3 py-1.5;
+}
+.reader-prose tbody tr:last-child td {
+  @apply border-b-0;
+}
+.reader-prose tbody tr:nth-child(even) {
+  @apply bg-muted/30;
+}
+/* ô chứa số liệu (0.62 · 1.8 · 0.83…) canh phải cho dễ so sánh cột */
+.reader-prose td:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 /* UI-ILL · BB 28 — ảnh minh hoạ của ILLUSTRATOR trong dialog đọc bài + thư viện */
 .reader-prose img {
   @apply my-6 w-full rounded-xl border border-border/60 shadow-sm;
