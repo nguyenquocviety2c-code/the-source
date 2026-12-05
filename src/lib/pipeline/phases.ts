@@ -39,6 +39,26 @@ function slugify(s: string): string {
     .slice(0, 80)
 }
 
+// FIX 05/12 — chống sinh HÀNG CHỜ CỔNG 2 TRÙNG BÀI (root cause console error
+// "duplicate key" tại QueueScreen). Bài revision được viết lại/cắm lại chấm
+// trong khi hàng pending cũ chưa được TB phán quyết → tạo thêm hàng mới làm
+// Cổng 2 render 2 thẻ cùng bài (key=articleId) + badge overview đếm sai.
+// Nguyên tắc: 1 bài chỉ có TỐI ĐA 1 hàng pending tại mọi thời điểm — đóng gói
+// lại khi hàng cũ còn sống thì CẬP NHẬT đúng hàng đó (note mới nhất), không tạo.
+async function upsertGate2Pending(articleId: string, note: string): Promise<void> {
+  const existing = await db.gateDecision.findFirst({
+    where: { gate: 2, entityId: articleId, decision: "pending" },
+    orderBy: { createdAt: "desc" },
+  })
+  if (existing) {
+    await db.gateDecision.update({ where: { id: existing.id }, data: { note } })
+  } else {
+    await db.gateDecision.create({
+      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note },
+    })
+  }
+}
+
 // ─────────────────────────── INGEST (05:30) ───────────────────────────
 async function phaseIngest(runner: StepRunner): Promise<PhaseSummary> {
   const revived = await reviveStaleSteps()
@@ -164,9 +184,11 @@ export async function finishArticleChain(
       illus = { note: `illustrator bỏ qua: ${(e as Error).message.slice(0, 100)}` }
     }
     await db.article.update({ where: { id: articleId }, data: { status: "pending_gate2" } })
-    await db.gateDecision.create({
-      data: { id: uuidv4(), gate: 2, entityId: articleId, decision: "pending", note: `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}` },
-    })
+    // FIX 05/12 — upsert (hàng pending cũ còn sống → ghi đè note, không tạo trùng)
+    await upsertGate2Pending(
+      articleId,
+      `Đóng gói bởi pipeline — avg ${rev.avg}/10${(illus as { embedded?: number })?.embedded ? ` · ${illus.embedded} ảnh minh hoạ` : ""}`,
+    )
     // AUTO-VI (chỉ thị TB 28/11): bài EN hoàn thành với điểm ≥ 8 (đóng gói lên Cổng 2)
     // → TỰ ĐỘNG mở job dịch VI ngay, không đợi TB bấm Song ngữ. Job chạy nền
     // theo đúng mô hình job của route translate (idempotent — có sẵn/đang chạy thì bỏ).
@@ -507,9 +529,8 @@ async function phaseReview(runner: StepRunner): Promise<PhaseSummary> {
             // ảnh là best-effort — bài vẫn lên cổng
           }
           await db.article.update({ where: { id: article.id }, data: { status: "pending_gate2" } })
-          await db.gateDecision.create({
-            data: { id: uuidv4(), gate: 2, entityId: article.id, decision: "pending", note: `REVIEW phase đóng gói — avg ${r.avg}/10` },
-          })
+          // FIX 05/12 — upsert chống trùng hàng (đồng bộ gate2_package của chuỗi research)
+          await upsertGate2Pending(article.id, `REVIEW phase đóng gói — avg ${r.avg}/10`)
           // AUTO-VI (chỉ thị TB 28/11) — đồng bộ gate2_package của chuỗi research:
           // bài đạt ≥ 8 lên Cổng 2 qua lưới an toàn cũng tự mở job dịch VI
           // (29/11 — không còn bước soát: VI-REVIEWER đã bỏ theo chỉ thị TB).

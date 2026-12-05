@@ -21,6 +21,12 @@ async function loadGate1(): Promise<CharterCard[]> {
     where: { gate: 1, decision: "pending" },
     orderBy: { createdAt: "asc" },
   })
+  // FIX 05/12 — khử trùng phòng thủ: nếu cùng đề tài có nhiều hàng pending (hàng
+  // rác từ script/lỗi lịch sử) chỉ giữ hàng MỚI NHẤT — tránh Cổng 1 render 2 thẻ
+  // cùng charter (React duplicate key projectId). Map ghi đè theo thứ tự asc →
+  // hàng sau (mới hơn) thắng.
+  const latestPerEntity = new Map<string, (typeof pendings)[number]>()
+  for (const d of pendings) latestPerEntity.set(d.entityId, d)
   // 29/11 — hàng Cổng 1 đã lên ~140 charter (duyệt hàng loạt ý tưởng RAG vào sách)
   // → findUnique TỪNG charter (N+1) chậm ~30s. Batch 1 findMany theo id-in thay thế.
   const projects = await db.project.findMany({
@@ -32,7 +38,7 @@ async function loadGate1(): Promise<CharterCard[]> {
   })
   const byId = new Map(projects.map((p) => [p.id, p]))
   const out: CharterCard[] = []
-  for (const d of pendings) {
+  for (const d of latestPerEntity.values()) {
     const p = byId.get(d.entityId)
     if (!p) continue
     // UI-28 — cài đặt đề tài (dialog Cài đặt tại Cổng 1): trả bản chuẩn hoá để
@@ -190,8 +196,14 @@ export async function GET() {
       where: { gate: 2, decision: "pending" },
       orderBy: { createdAt: "asc" },
     })
+    // FIX 05/12 — khử trùng phòng thủ theo bài: bài từng bị sinh 2 hàng pending
+    // (đóng gói 04/12 + viết lại revision đóng gói 05/12, hàng cũ chưa ai quyết)
+    // → GET trả 2 card cùng articleId → QueueScreen crash console "duplicate key
+    // 69326344-…". Chỉ lấy hàng MỚI NHẤT của từng bài.
+    const latest2 = new Map<string, (typeof pendings2)[number]>()
+    for (const d of pendings2) latest2.set(d.entityId, d)
     const gate2: ArticleCard[] = []
-    for (const d of pendings2) {
+    for (const d of latest2.values()) {
       const card = await loadArticleCard(d.entityId)
       if (card) gate2.push(card)
     }
@@ -234,6 +246,13 @@ export async function POST(req: NextRequest) {
       : await db.gateDecision.create({
           data: { id: uuidv4(), gate, entityId, decision, note: body.note, decidedAt: now },
         })
+    // FIX 05/12 — đóng TẤT CẢ hàng pending còn sót của cùng entity, không chỉ hàng
+    // mới nhất: hàng cũ sót lại (trùng bài từ lỗi đóng gói 2 lượt) từng giữ bài
+    // hiển thị "ma" trong Cổng 1/2 sau khi TB đã phán quyết (GET chỉ list pending).
+    await db.gateDecision.updateMany({
+      where: { gate, entityId, decision: "pending", id: { not: decisionRow.id } },
+      data: { decision, decidedAt: now },
+    })
 
     if (gate === 1) {
       const project = await db.project.findUnique({ where: { id: entityId } })
