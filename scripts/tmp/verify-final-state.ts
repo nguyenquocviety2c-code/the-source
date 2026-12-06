@@ -1,0 +1,22 @@
+import { db } from "../../src/lib/db"
+async function main() {
+  const book = await db.book.findFirst({ where: { slug: "ban-do-cac-he-thong-rag-hien-dai" } })
+  const chapters = await db.chapter.findMany({ where: { bookId: book!.id }, orderBy: { order: "asc" } })
+  console.log(`Chương: ${chapters.length} → ${chapters.map((c) => c.order).join(",")}`)
+  console.log(`subtitle: ${book!.subtitle?.slice(0, 60)}…`)
+  const pending = await db.project.findMany({ where: { bookId: book!.id, status: "pending_gate1" }, orderBy: { code: "asc" }, select: { code: true, chapterId: true } })
+  console.log(`Charter sách pending_gate1: ${pending.length}`)
+  const chMap = new Map(chapters.map((c) => [c.id, c.order]))
+  for (const p of pending) console.log(`  ${p.code} → ch${p.chapterId ? chMap.get(p.chapterId) : "!"}`)
+  const active = await db.project.count({ where: { bookId: book!.id, status: "active" } })
+  console.log(`Active sách: ${active}`)
+  const standalone = await db.project.count({ where: { status: "pending_gate1", bookId: null } })
+  console.log(`Charter standalone (không sách, chờ Cổng 1): ${standalone}`)
+  const g2 = await db.article.findMany({ where: { status: "pending_gate2", lang: "en", parentArticleId: null }, select: { title: true, chapterId: true } })
+  for (const a of g2) console.log(`Cổng 2: ${a.title.slice(0, 50)} ch=${a.chapterId ? chMap.get(a.chapterId) : "—"}`)
+  const ideasOpen = await db.idea.count({ where: { status: { in: ["new", "exploring", "dismissed"] } } })
+  console.log(`Ý tưởng đang mở: ${ideasOpen}`)
+  const secOrphans = await db.article.count({ where: { project: { bookId: book!.id }, lang: "en", parentArticleId: null, status: { in: ["revision", "citation_checked"] } } })
+  console.log(`Bài a2 theo angle còn trong dòng chảy: ${secOrphans}`)
+}
+main().catch((e) => { console.error(e); process.exit(1) }).finally(() => db.$disconnect())

@@ -378,3 +378,34 @@ viết lại đạt 8.93 điểm). TB gọi 21 hệ phụ = 14 charter đã xế
   trong ngày (a2 8.17) bị a3 thay thế; trần lượt vừa đủ là biện pháp giữ chi phí,
   không tăng vô hạn. Cron 558980 giữ nguyên nhịp 8h — ALL DONE 5/5 + VI ColPali
   xong thì đề xuất TB xoá job.
+
+## K. CHỐT DANH SÁCH ĐỀ TÀI HOÀN THIỆN SÁCH (06/12/2026 · TB chỉ thị)
+
+TB chỉ thị 06/12: không đưa toàn bộ đề tài/ý tưởng vào sách — chỉ những gì thật sự
+cần thiết, đủ để sách xứng đáng tiêu đề; Bảo mật RAG tách hẳn chương; chốt 1 danh
+sách hoàn thiện mọi khía cạnh → **file danh sách chốt chính thức:
+`docs/RAG-BOOK-FINAL-PLAN.md`** (kế thừa mạch mục G/J của file này).
+
+Tóm tắt thực thi 06/12 (mọi thao tác qua API app — script
+`scripts/tmp/curate-book-final.ts`):
+
+- **Chương 9 "Bảo mật RAG — phòng thủ kho tri thức"** tạo mới (order 9, chương cuối);
+  subtitle/description sách cập nhật "8 chương" → "9 chương" (kèm bảo mật); mô tả
+  chương 2 bỏ câu "Nhiều ý tưởng đang chờ" hết hiệu lực.
+- **12 charter chờ Cổng 1 thuộc sách (chốt)**: 10 charter mới sinh từ 10 ý tưởng
+  tạo 06/12 (taxonomy + decision map ch0 · query decomposition ch1 · so sánh
+  chunking ch3 · hiệu chuẩn + abstention ch5 · regression testing + golden set ch8 ·
+  poisoning+injection + membership inference + chuỗi phòng thủ ch9) + 2 charter
+  backlog GIỮ (IDEA-2026-11-75 adaptive depth ch6 · IDEA-2026-11-31 hallucination ch5).
+  Tất cả gán sẵn chương (bài qua Cổng 2 tự vào đúng chương).
+- **Gỡ 113/115 charter backlog còn lại khỏi sách** (bookId=null — vẫn chờ Cổng 1
+  như đề tài thường, không mất; 16 charter gap mục G/J đã active từ trước và có bài
+  hoàn tất nên không nằm trong số này).
+- **Dọn bài trùng kèm theo** (`scripts/tmp/cleanup-dup-orphans.ts`): xoá 3 bài a2
+  mù (FLARE, Reranking Paradox, Evaluation Gap — không cấu hình TB); GIỮ 4 bài a2
+  theo angle TB ("Nếu dựng thật, bắt đầu từ đâu": Step-Back, DSPy, GPTCache, Tiền
+  sử RAG — tiếp tục dòng chảy bình thường).
+- 2 bài chờ Cổng 2 (RAGS-07, RAGS-11) gán sẵn chương (ch5, ch3) cho duyệt tay.
+
+Trình tự duyệt đề nghị xem mục 5 file danh sách chốt: ch9 Bảo mật trước → ch0 →
+các mảnh đơn lẻ. Quy tắc giữ nguyên: KHÔNG tự duyệt Cổng 2.
