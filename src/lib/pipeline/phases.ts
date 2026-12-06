@@ -12,7 +12,7 @@ import { editorialReview } from "../agents/reviewers"
 import { publishToMedium, publishToBlogger } from "../publish/adapters"
 import { config } from "../config"
 import { llmJson, logAgentRun } from "../agents/llm"
-import { embedOne, serializeEmbed } from "../embed"
+import { embedOne, serializeEmbed, parseEmbed, cosine } from "../embed"
 import { uuidv4 } from "../ids"
 import { loadRubric, isPass } from "../rubric"
 import { checkLength, hasVietnamese, tierOf, type LengthOverride } from "../standards"
@@ -138,6 +138,46 @@ export async function finishArticleChain(
     return { articleId, note: reason }
   }
 
+  // FIX 06/12 (TB chỉ thị “siết kiểm định cơ khí” — nhiều bài lên Cổng 2 với cảnh
+  // báo đối chiếu yếu): nhiều cảnh báo HOẶC cosine trung bình quá thấp → KHÔNG cho
+  // lên cổng — chuyển revision kèm danh sách cảnh báo (ghi vào settings) để lượt
+  // viết lại gán lại claim cho đúng nguồn. Ngưỡng TB duyệt: ≥ 2 cảnh báo hoặc
+  // avgSupport < 0.3 (avgSupport tính trên các claim có cosine, cùng công thức
+  // persistFactcheckSummary hiển thị tại Cổng 2).
+  const fcFull = checked.result as unknown as import("../agents/factcheck").FactCheckResult
+  const withSupport = fcFull.checks.filter((c) => c.support > 0)
+  const avgSupport = withSupport.length > 0 ? withSupport.reduce((s, c) => s + c.support, 0) / withSupport.length : null
+  const fcWarns = fcFull.checks.filter((c) => c.status === "warn")
+  if (fcWarns.length >= 2 || (avgSupport !== null && avgSupport < 0.3)) {
+    const warnList = fcWarns
+      .map((c) => `[${c.citationNo}] ${c.note ?? "đối chiếu yếu"} (cosine ${c.support}) — "${(c.sourceTitle ?? "").slice(0, 80)}"`)
+      .join("\n")
+    try {
+      const art = await db.article.findUnique({ where: { id: articleId }, select: { settings: true } })
+      const prev = (art?.settings as Record<string, unknown> | null) ?? null
+      await db.article.update({
+        where: { id: articleId },
+        data: {
+          status: "revision",
+          settings: {
+            ...prev,
+            factcheckWarnings: {
+              at: new Date().toISOString(),
+              avgSupport: avgSupport !== null ? Math.round(avgSupport * 100) / 100 : null,
+              warnings: fcWarns.map((c) => ({ citationNo: c.citationNo, note: c.note, support: c.support, sourceTitle: c.sourceTitle })),
+            },
+          },
+        },
+      })
+    } catch {
+      /* ghi cài đặt thất bại không được chặn việc chuyển revision */
+    }
+    return {
+      articleId,
+      note: `kiểm định cơ khí chưa đạt — ${fcWarns.length} cảnh báo đối chiếu yếu${avgSupport !== null ? ` · cosine trung bình ${Math.round(avgSupport * 100) / 100}` : ""} — chuyển revision, lượt viết lại gán lại claim cho đúng nguồn:\n${warnList}`,
+    }
+  }
+
   // 5) editorial_review — 3 reviewer chấm mù (BB 33: kèm factcheck cơ khí vừa chạy
   //     ở bước 4 — reviewer thấy đúng trạng thái sống/chết DOI, khỏi đoán từ trí nhớ)
   const fcForReview = checked.result as unknown as import("../agents/factcheck").FactCheckResult
@@ -246,11 +286,24 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
       const deficiencyNotes = prevReviews
         .map((r) => `- ${r.reviewer} (${r.total}/10${r.verdict ? "" : " · FAIL"}): ${r.notes}`)
         .join("\n")
+      // FIX 06/12 — nạp danh sách cảnh báo KIỂM ĐỊNH CƠ KHÍ (finishArticleChain ghi
+      // settings.factcheckWarnings khi bài bị gác vì ≥ 2 cảnh báo đối chiếu yếu)
+      // vào ghi chú viết lại — Writer gán lại claim cho đúng nguồn / bỏ claim lệch.
+      const fcWarnBlock = (revisionArt.settings as Record<string, unknown> | null)?.factcheckWarnings as
+        | { at: string; avgSupport: number | null; warnings: { citationNo: number; note?: string; support: number; sourceTitle?: string }[] }
+        | undefined
+      const fcWarnNotes =
+        fcWarnBlock && fcWarnBlock.warnings && fcWarnBlock.warnings.length > 0
+          ? `[THIẾU SÓT KIỂM ĐỊNH CƠ KHÍ (đối chiếu cosine yếu — claims gán nhầm nguồn/nguồn lệch lĩnh vực. Gán lại claim cho đúng nguồn có nội dung khớp, hoặc bỏ claim; nguồn không khớp nội dung thì KHÔNG trích lại)]:\n${fcWarnBlock.warnings
+              .map((w) => `[${w.citationNo}] ${w.note ?? ""} (cosine ${w.support}) — "${(w.sourceTitle ?? "").slice(0, 80)}"`)
+              .join("\n")}`
+          : null
       const rewriteNotes = [
         eff.notes || null,
         deficiencyNotes
           ? `[THIẾU SÓT REVIEWER LƯỢT CHẤM TRƯỚC — bài bị gác vì chưa đạt ≥ 8/10. Ưu tiên sửa các điểm sau, KHÔNG lặp lại]:\n${deficiencyNotes}`
           : null,
+        fcWarnNotes,
       ]
         .filter(Boolean)
         .join("\n\n")
@@ -349,6 +402,10 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
               contentVi: null,
               titleVi: null,
               contentViAt: null, // bản dịch preview cũ hết hiệu lực — TB duyệt lại sẽ dịch mới
+              // FIX 06/12 — xoá danh sách cảnh báo kiểm định cũ: lượt viết lại sẽ
+              // được fact_check lại từ đầu; cảnh báo mới (nếu còn) được ghi lại —
+              // không để danh sách cũ tồn tại mãi khiến ghi chú viết lại lặp vô hạn.
+              settings: { ...((revisionArt.settings as Record<string, unknown>) ?? {}), factcheckWarnings: null },
             },
           })
           return {
@@ -387,11 +444,24 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
       continue
     }
 
+    // FIX 06/12 (TB chỉ thị sau đợt 10 bài trùng 05/12): đề tài ĐÃ CÓ bài hoàn tất
+    // (chờ cổng/duyệt/đăng) thì KHÔNG tự viết bài mới — agent không biết bài cũ đã
+    // viết gì nên lặp lại nội dung (vụ 12 bài pending_gate2 trùng 61 bài đã đăng
+    // 05/12). Viết bài tiếp CHỈ khi TB chủ động đặt câu hỏi / góc khai thác mới
+    // trong Cài đặt đề tài (questions/angles) — hoặc bài đang revision (nhánh trên).
+    const projEff = effectiveWriterSettings(project.settings)
+    const hasCompleted = articles.some((a) => ["pending_gate2", "approved", "scheduled", "published"].includes(a.status))
+    if (hasCompleted && projEff.questions.length === 0 && projEff.angles.length === 0) {
+      results.push({
+        project: project.code,
+        note: "bỏ qua — đề tài đã có bài hoàn tất; viết bài tiếp cần TB đặt câu hỏi/góc khai thác mới trong Cài đặt đề tài (chống lặp bài)",
+      })
+      continue
+    }
     const prefix = `research:${project.code}:a${articles.length + 1}`
     // UI-28 · BB 27 — CÀI ĐẶT ĐỀ TÀI (dialog Cài đặt tại Cổng 1): TB chỉ đạo truy vấn
     // nguồn theo câu hỏi, dàn ý, khung số từ, ý khai thác + ghi chú cho Writer —
     // áp cho mỗi bài MỚI của đề tài (bài revision vẫn theo spec riêng của bài đó)
-    const projEff = effectiveWriterSettings(project.settings)
     try {
       // 1) collect_sources — GraphRAG 2 tầng (câu hỏi TB chỉ định thì truy vấn theo chúng)
       const collected = await runner.runStep("research:collect_sources", `${prefix}:collect`, async () => {
@@ -479,6 +549,53 @@ async function phaseResearch(runner: StepRunner, onlyProjectId?: string): Promis
       })
       if (!drafted.result) throw new Error(`draft skip: ${drafted.skipReason}`)
       const articleId = drafted.result.articleId as string
+
+      // FIX 06/12 — SO TRÙNG CƠ KHÍ (lớp 2): embed bài mới vs embed các bài đã hoàn
+      // tất CÙNG đề tài — cosine cao (cùng luận điểm) → xoá nháp ngay, không đưa
+      // vào chuỗi chấm/đóng gói. Bảo hiểm cho trường hợp TB đã đặt câu hỏi mới
+      // nhưng Writer vẫn quay về nội dung bài cũ (embed đã có sẵn theo rubric #6:
+      // 1 vector/bài, serialize trong step draft_en).
+      const dupChecked = await runner.runStep("research:dupcheck", `${prefix}:dupcheck`, async () => {
+        const mine = await db.article.findUnique({ where: { id: articleId }, select: { embed: true } })
+        const myVec = parseEmbed(mine?.embed)
+        const siblings = await db.article.findMany({
+          where: {
+            projectId: project.id,
+            id: { not: articleId },
+            parentArticleId: null,
+            status: { in: ["pending_gate2", "approved", "scheduled", "published"] },
+          },
+          select: { id: true, title: true, embed: true },
+        })
+        let maxSim = 0
+        let vsTitle: string | null = null
+        if (myVec) {
+          for (const s of siblings) {
+            const v = parseEmbed(s.embed)
+            if (!v) continue
+            const sim = cosine(myVec, v)
+            if (sim > maxSim) {
+              maxSim = sim
+              vsTitle = s.title
+            }
+          }
+        }
+        const maxR = Math.round(maxSim * 100) / 100
+        if (myVec && maxSim >= 0.86 && vsTitle) {
+          await db.article.delete({ where: { id: articleId } }) // cascade: ArticleSource/Review/PublishSchedule/ArticleMetric
+          return { duplicate: true, maxSim: maxR, vsTitle }
+        }
+        return { duplicate: false, maxSim: maxR }
+      })
+      if (!dupChecked.result) throw new Error(`dupcheck skip: ${dupChecked.skipReason}`)
+      const dupRes = dupChecked.result as unknown as { duplicate: boolean; maxSim: number; vsTitle?: string }
+      if (dupRes.duplicate) {
+        results.push({
+          project: project.code,
+          note: `hủy nháp trùng — cosine ${dupRes.maxSim} vs bài cũ "${dupRes.vsTitle}" (so trùng cơ khí lớp 2)`,
+        })
+        continue
+      }
 
       // MODULE Ý TƯỞNG — câu hỏi mở sống ở module, không còn cuối bài (TB 16/11)
       try {
