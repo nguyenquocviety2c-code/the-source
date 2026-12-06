@@ -105,15 +105,15 @@ tự gán theo chủ đề; 2 bài chờ Cổng 2 đã gán sẵn chương: RAGS
 
 | Mã | Chương | Trạng thái | Ghi chú |
 |---|---|---|---|
-| IDEA-2026-12-17 | 9 | chờ Cổng 1 | tấn công kho tri thức |
-| IDEA-2026-12-8 | 9 | chờ Cổng 1 | quyền riêng tư |
-| IDEA-2026-12-9 | 9 | chờ Cổng 1 | phòng thủ nhiều lớp |
-| IDEA-2026-12-10 | 0 | chờ Cổng 1 | taxonomy |
-| IDEA-2026-12-11 | 0 | chờ Cổng 1 | decision map |
-| IDEA-2026-12-12 | 1 | chờ Cổng 1 | query decomposition |
-| IDEA-2026-12-13 | 3 | chờ Cổng 1 | so sánh chunking |
-| IDEA-2026-12-14 | 5 | chờ Cổng 1 | hiệu chuẩn + abstention |
-| IDEA-2026-11-31 | 5 | chờ Cổng 1 | hallucination |
+| IDEA-2026-12-17 | 9 | chạy research | tấn công kho tri thức — Cổng 1 ✓, research đang lặp qua bão 429 |
+| IDEA-2026-12-8 | 9 | chạy research | quyền riêng tư — Cổng 1 ✓, research đang lặp |
+| IDEA-2026-12-9 | 9 | chạy research | phòng thủ nhiều lớp — Cổng 1 ✓, research đang lặp |
+| IDEA-2026-12-10 | 0 | chờ Cổng 2 | taxonomy — 06/12: bài 2411 từ, điểm 8.93 |
+| IDEA-2026-12-11 | 0 | chờ Cổng 2 | decision map — 06/12: bài 2038 từ, điểm 9.2 |
+| IDEA-2026-12-12 | 1 | chờ Cổng 2 | query decomposition — 06/12: bài 1894 từ, điểm 9.33 |
+| IDEA-2026-12-13 | 3 | chờ Cổng 2 | so sánh chunking — 06/12: bài 2476 từ, điểm 8.77, cover + VI đủ |
+| IDEA-2026-12-14 | 5 | chờ Cổng 2 | hiệu chuẩn + abstention — 06/12: bài 4412 từ, điểm 8.5, cover + VI đủ |
+| IDEA-2026-11-31 | 5 | chờ Cổng 2 | hallucination — 06/12: bài 3449 từ, điểm 9.07, cover + VI đủ |
 | IDEA-2026-11-75 | 6 | chờ Cổng 1 | adaptive depth |
 | IDEA-2026-12-15 | 8 | chờ Cổng 1 | regression testing |
 | IDEA-2026-12-16 | 8 | chờ Cổng 1 | golden set |
