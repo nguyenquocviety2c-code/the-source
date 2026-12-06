@@ -114,9 +114,9 @@ tự gán theo chủ đề; 2 bài chờ Cổng 2 đã gán sẵn chương: RAGS
 | IDEA-2026-12-13 | 3 | chờ Cổng 2 | so sánh chunking — 06/12: bài 2476 từ, điểm 8.77, cover + VI đủ |
 | IDEA-2026-12-14 | 5 | chờ Cổng 2 | hiệu chuẩn + abstention — 06/12: bài 4412 từ, điểm 8.5, cover + VI đủ |
 | IDEA-2026-11-31 | 5 | chờ Cổng 2 | hallucination — 06/12: bài 3449 từ, điểm 9.07, cover + VI đủ |
-| IDEA-2026-11-75 | 6 | chờ Cổng 1 | adaptive depth |
-| IDEA-2026-12-15 | 8 | chờ Cổng 1 | regression testing |
-| IDEA-2026-12-16 | 8 | chờ Cổng 1 | golden set |
+| IDEA-2026-11-75 | 6 | chờ Cổng 2 | adaptive depth — 06/12: bài 2623 từ, điểm 10, VI cache đủ; cover đang chờ illustrator vượt bão 429 |
+| IDEA-2026-12-15 | 8 | chờ Cổng 2 | regression testing — 06/12: bài 2707 từ, điểm 9.2, cover + VI cache đủ |
+| IDEA-2026-12-16 | 8 | chờ Cổng 2 | golden set — 06/12: bài 1757 từ, điểm 9.2, cover đủ; VI cache chết trong bão 429, chờ fix-vi chạy lại |
 
 ---
 Chốt bởi TB 06/12/2026 · Điều hành thực thi: agent (script `scripts/tmp/curate-book-final.ts`
