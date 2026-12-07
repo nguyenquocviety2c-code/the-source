@@ -106,8 +106,8 @@ tự gán theo chủ đề; 2 bài chờ Cổng 2 đã gán sẵn chương: RAGS
 | Mã | Chương | Trạng thái | Ghi chú |
 |---|---|---|---|
 | IDEA-2026-12-17 | 9 | chờ Cổng 2 | corpus poisoning + prompt injection — 07/12: bài 2749 từ, điểm 9.3, cover + VI cache đủ |
-| IDEA-2026-12-8 | 9 | chờ Cổng 2 | quyền riêng tư + membership inference — 07/12: bài 3876 từ, điểm 10, cover đủ; VI hồi phục qua vòng tự phục hồi sau bão 429 |
-| IDEA-2026-12-9 | 9 | chờ Cổng 2 | phòng thủ nhiều lớp — 07/12: bài 2539 từ, điểm 10, cover minh hoạ tay (content filter lượt 1); VI hồi phục qua vòng tự phục hồi |
+| IDEA-2026-12-8 | 9 | chờ Cổng 2 | quyền riêng tư + membership inference — 07/12: bài 3876 từ, điểm 10, cover + VI cache đủ |
+| IDEA-2026-12-9 | 9 | chờ Cổng 2 | phòng thủ nhiều lớp — 07/12: bài 2539 từ, điểm 10, cover + VI cache đủ (minh hoạ tay vì content filter chặn lượt 1) |
 | IDEA-2026-12-10 | 0 | chờ Cổng 2 | taxonomy — 06/12: bài 2411 từ, điểm 8.93 |
 | IDEA-2026-12-11 | 0 | chờ Cổng 2 | decision map — 06/12: bài 2038 từ, điểm 9.2 |
 | IDEA-2026-12-12 | 1 | chờ Cổng 2 | query decomposition — 06/12: bài 1894 từ, điểm 9.33 |
