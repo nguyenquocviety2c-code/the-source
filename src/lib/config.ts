@@ -86,11 +86,21 @@ export const config = {
   },
 
   // ── TB session
+  // AUDIT 08/12 — đã BỎ 2 fallback hardcode cho TB_PASSWORD/SESSION_SECRET
+  // (giá trị cũ từng nằm công khai trong repo nên không trích lại ở đây).
+  // Thiếu env giờ lỗi rõ ràng thay vì chạy với secret mà cả internet đều đọc
+  // được. env-guard (scripts/ts-env-restore.sh, chứa cả 2 key) bảo đảm sau
+  // sandbox recycle .env/.env.local vẫn có đủ giá trị → không có kịch bản
+  // rơi fallback.
   get tbPassword(): string {
-    return process.env.TB_PASSWORD || "thesource2026"
+    const v = process.env.TB_PASSWORD
+    if (!v) throw new Error("TB_PASSWORD chưa cấu hình trong env (audit 08/12: đã bỏ fallback hardcode)")
+    return v
   },
   get sessionSecret(): string {
-    return process.env.SESSION_SECRET || "the-source-local-session-secret"
+    const v = process.env.SESSION_SECRET
+    if (!v) throw new Error("SESSION_SECRET chưa cấu hình trong env (audit 08/12: đã bỏ fallback hardcode)")
+    return v
   },
 
   // ── API keys (chỉ tình trạng — giá trị thật nằm env sandbox)
