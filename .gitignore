@@ -65,3 +65,9 @@ tool-results/
 # Outbox render dry-run publish (BB 3.1) — artifact cục bộ, không vào repo
 db/publish_out/
 .env-guard-backup
+
+# 08/12 — dữ liệu nội bộ KHÔNG vào repo public (file sống ở sandbox)
+db/custom.db
+db/migration-backup.json
+upload/blueprint-the-source.md
+scripts/ts-env-restore.sh

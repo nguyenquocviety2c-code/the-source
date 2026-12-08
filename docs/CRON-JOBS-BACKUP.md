@@ -15,7 +15,7 @@
 - Payload (agentTurn):
   ```
   P1 INGEST hàng ngày (05:30 VN). Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron -X POST http://localhost:3000/api/pipeline -d '{"phase":"ingest"}' (có thể mất 60–180 giây).
   Báo cáo tối đa 5 dòng: số nguồn mới nạp theo từng truy vấn, tổng nguồn mới trong kho, lỗi nếu có.
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.
@@ -27,7 +27,7 @@
 - Payload (agentTurn):
   ```
   P2 SCOUT hàng ngày (06:00 VN). Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron -X POST http://localhost:3000/api/pipeline -d '{"phase":"scout"}' (có thể mất 60–120 giây).
   Báo cáo tối đa 5 dòng: số charter/đề tài đề xuất mới, tổng charter đang chờ, lỗi nếu có.
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.
@@ -39,7 +39,7 @@
 - Payload (agentTurn):
   ```
   P3 RESEARCH hàng ngày (06:30 VN) — triển khai đề tài được TB duyệt từ Cổng 1. Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron --max-time 1500 -X POST http://localhost:3000/api/pipeline -d '{"phase":"research"}' (có thể mất 5–15 phút: mỗi đề tài ACTIVE → thu thập nguồn → dàn ý → viết bài EN → fact-check → 3 reviewer chấm mù → đóng gói lên Cổng 2; các step đã xong ở lượt trước tự bỏ qua — idempotent).
   Báo cáo tối đa 5 dòng: số đề tài active được xử lý, bài mới lên Cổng 2 / bài revision viết lại, bài bị gác (lý do), lỗi nếu có.
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.
@@ -51,7 +51,7 @@
 - Payload (agentTurn):
   ```
   P4 REVIEW hàng ngày (09:00 VN) — lưới an toàn cho bài kẹt giữa chuỗi (draft / citation_checked / board_review do lỗi lượt 06:30). Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron --max-time 600 -X POST http://localhost:3000/api/pipeline -d '{"phase":"review"}' (chấm lại tối đa 2 bài kẹt: đủ điểm → lên Cổng 2, thiếu → chuyển revision viết lại ở lượt research sau).
   Báo cáo tối đa 5 dòng: các bài đã chấm lại và kết quả, lỗi nếu có.
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.
@@ -63,7 +63,7 @@
 - Payload (agentTurn):
   ```
   P5 CONSOLIDATE đêm (23:00 VN). Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron -X POST http://localhost:3000/api/pipeline -d '{"phase":"consolidate"}' (có thể mất 1–5 phút tuỳ kho dữ liệu).
   Báo cáo tối đa 5 dòng: số nguồn cũ đã rà (>6 tháng, Crossref rút hồi), số kinh nghiệm/chủ đề được promote, thống kê kho (sources/nodes/edges).
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.
@@ -75,7 +75,7 @@
 - Payload (agentTurn):
   ```
   P6 PUBLISH hàng ngày (15:00 VN) — rà bài được TB duyệt từ Cổng 2 rồi đăng tải. Làm việc trong /home/z/my-project. Chạy:
-  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"thesource2026"}'
+  ① curl -s -c /tmp/ts.cron -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{"password":"<TB_PASSWORD>"}'
   ② curl -s -b /tmp/ts.cron --max-time 900 -X POST http://localhost:3000/api/pipeline -d '{"phase":"publish"}' (kiểm tra bài status approved: dịch VN → lên kế hoạch → đăng các lịch đến hạn lên Medium/Blogger; step đã xong tự bỏ qua — idempotent, không đăng trùng).
   Báo cáo tối đa 5 dòng: số bài Cổng 2 mới duyệt được xử lý, số lịch đã đến hạn đã đăng (Medium/Blogger, ghi rõ dry-run hay live), bài bị chặn (lý do), lỗi nếu có.
   Thất bại thì thử lại đúng 1 lần, vẫn lỗi thì viết 2 câu lý do.

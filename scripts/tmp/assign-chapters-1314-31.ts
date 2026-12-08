@@ -17,7 +17,7 @@ async function main() {
   const login = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password: process.env.APP_PASSWORD ?? "thesource2026" }),
+    body: JSON.stringify({ password: process.env.APP_PASSWORD ?? process.env.TB_PASSWORD ?? "" }),
   })
   const cookie = (login.headers.getSetCookie?.() ?? []).join("; ") || (login.headers.get("cookie") ?? "")
   console.log(`login: ${login.status} · cookie: ${cookie ? "OK" : "KHÔNG"}`)

@@ -1,0 +1,56 @@
+THE SOURCE — PROPRIETARY LICENSE
+All Rights Reserved
+
+Copyright (c) 2026 The Source / vietnq130593-code. All rights reserved.
+
+1. SUBJECT MATTER
+   This license covers the ENTIRE repository, including but not limited to:
+   source code, configuration, documentation, research articles and drafts,
+   translations, prompts and agent instructions, databases schemas, images,
+   illustrations, and any other content or metadata (collectively, the "Work").
+
+2. OWNERSHIP
+   The Work is the exclusive property of the copyright holder. No ownership
+   or co-ownership rights are granted to anyone by publishing this repository
+   publicly, downloading, cloning, or viewing the Work.
+
+3. PERMITTED USE
+   You may: (a) view the Work on GitHub; (b) clone/fork the repository
+   exclusively for private, non-executed, read-only reference.
+
+4. PROHIBITIONS — WITHOUT PRIOR WRITTEN CONSENT OF THE COPYRIGHT HOLDER,
+   YOU MAY NOT:
+   a) copy, redistribute, republish, sublicense, sell, or commercially exploit
+      any part of the Work;
+   b) create derivative works, translations, adaptations, or modified
+      versions of any part of the Work;
+   c) run, deploy, or host the pipeline or any part of the Work as your own
+      service or product;
+   d) use the Work — including its articles, summaries, prompts, agent
+      instructions, structure, or style — to train, fine-tune, evaluate,
+      prompt, or improve any machine-learning or AI system (including LLMs),
+      or to build datasets for such purposes;
+   e) remove or alter this license, copyright notices, authorship marks,
+      or AI-disclosure captions embedded in the Work;
+   f) use the Work to circumvent access controls of any deployment operated
+      by the copyright holder.
+
+5. NO OPEN-SOURCE LICENSE
+   Nothing in this repository grants any open-source license. The absence of
+   an OSI-approved license means ALL RIGHTS ARE RESERVED by default. GitHub's
+   Terms of Service apply only to hosting and viewing; they do not grant any
+   usage rights beyond Section 3.
+
+6. ENFORCEMENT
+   Unauthorized use constitutes copyright infringement and may also violate
+   trade-secret, contract and computer-misuse laws. The copyright holder may
+   pursue injunctive relief and damages in any competent jurisdiction, and
+   will pursue takedown of infringing mirrors, forks, or AI-training datasets.
+
+7. CONTACT
+   Permission requests: open a private channel via the GitHub account
+   "vietnq130593-code".
+
+THIS WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. THE COPYRIGHT HOLDER DISCLAIMS ALL LIABILITY FOR ANY USE OF THE
+WORK PERMITTED UNDER SECTION 3.
