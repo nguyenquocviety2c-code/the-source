@@ -18,6 +18,11 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!res.ok) {
+    // AUDIT 08/12 (C-01): mọi 401 ở phía client phát sự kiện toàn cục — App shell
+    // lắng nghe để hiện màn đăng nhập thay vì dữ liệu lỗi rải rác từng màn hình.
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ts-unauthorized"))
+    }
     throw new Error((data as { error?: string }).error || `Lỗi HTTP ${res.status}`)
   }
   return data as T

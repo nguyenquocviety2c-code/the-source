@@ -133,14 +133,13 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
     setRedirectUri(window.location.origin + "/api/blogger/callback")
   }, [])
 
-  // Điền sẵn form Bước 5 bằng client ID/secret đang lưu (BB 24.4) — TB cần nhìn thấy
-  // trực tiếp cấu hình đang chạy khi tự chẩn đoán lỗi 403; không đè khi TB đang gõ giá trị khác
+  // Điền sẵn form Bước 5 bằng client ID đang lưu (BB 24.4). AUDIT 08/12 (C-03):
+  // secret không còn được trả về qua API (clientSecret luôn null) — ô secret để
+  // trống kèm ghi chú "đã lưu trong env"; TB chỉ nhập lại khi muốn đổi secret.
   useEffect(() => {
-    if (!blogger.clientId && !blogger.clientSecret) return
-    setClientForm((f) =>
-      f.clientId || f.clientSecret ? f : { clientId: blogger.clientId ?? "", clientSecret: blogger.clientSecret ?? "" }
-    )
-  }, [blogger.clientId, blogger.clientSecret])
+    if (!blogger.clientId) return
+    setClientForm((f) => (f.clientId || f.clientSecret ? f : { clientId: blogger.clientId ?? "", clientSecret: "" }))
+  }, [blogger.clientId])
 
   async function copyRedirectUri() {
     try {
@@ -465,7 +464,7 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   <div className="flex flex-wrap gap-2">
                     <Input
                       type={showSecret ? "text" : "password"}
-                      placeholder="Client Secret"
+                      placeholder={blogger.hasClientSecret && !clientForm.clientSecret ? "Client Secret — đã lưu trong env" : "Client Secret"}
                       value={clientForm.clientSecret}
                       onChange={(e) => setClientForm((f) => ({ ...f, clientSecret: e.target.value }))}
                       className="h-9 min-w-0 flex-1 font-mono text-xs"
@@ -491,6 +490,11 @@ function BloggerCard({ blogger, onReload }: { blogger: BloggerStatus; onReload: 
                   >
                     {savingClient && <Loader2 className="size-4 animate-spin" aria-hidden />} Lưu OAuth client
                   </Button>
+                  {blogger.hasClientSecret && !clientForm.clientSecret && (
+                    <p className="text-xs text-muted-foreground">
+                      Secret đang lưu trong env máy chủ, không hiển thị lại (AUDIT 08/12) — chỉ nhập ô trên khi muốn thay secret mới.
+                    </p>
+                  )}
                 </div>
               </li>
               <li className="flex items-start gap-3">

@@ -8,7 +8,7 @@ import { db } from "@/lib/db"
 import { guardApi } from "@/lib/auth"
 import { config } from "@/lib/config"
 import { envVar, upsertEnvVar } from "@/lib/env-file"
-import { bloggerBlogId, bloggerBlogUrl, googleClientId, googleClientSecret, hasOAuthClient, isConnected, liveConnectionCheck } from "@/lib/blogger/oauth"
+import { bloggerBlogId, bloggerBlogUrl, googleClientId, hasOAuthClient, isConnected, liveConnectionCheck } from "@/lib/blogger/oauth"
 import { loadRubric, saveRubricWeights, totalWeight } from "@/lib/rubric"
 import type { SettingsResponse } from "@/lib/types"
 
@@ -70,7 +70,11 @@ export async function GET() {
         blogId: bloggerBlogId(),
         hasClient: hasOAuthClient(),
         clientId: googleClientId() ?? null, // điền sẵn form Bước 5 (BB 24.4 — TB tự kiểm tra khi chẩn đoán 403)
-        clientSecret: googleClientSecret() ?? null, // hiển thị dạng che ở UI, con mắt để mở
+        // AUDIT 08/12 (C-03) — secret KHÔNG rời máy chủ: trước đây GET trả giá trị
+        // GOOGLE_CLIENT_SECRET đầy đủ (35 ký tự) cho bất kỳ ai gọi /api/settings.
+        // Giờ chỉ trả cờ hasClientSecret để UI hiển thị "đã lưu trong env".
+        clientSecret: null,
+        hasClientSecret: !!envVar("GOOGLE_CLIENT_SECRET"),
         clientIdMasked: maskClientId(envVar("GOOGLE_CLIENT_ID")),
         connected: isConnected(),
         accountEmail: envVar("GOOGLE_ACCOUNT_EMAIL") || null, // BB 24.6/24.7 — envVar (file-first) — lưu tại callback/exchange sau consent

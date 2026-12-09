@@ -302,7 +302,8 @@ export type BloggerStatus = {
   blogId: string | null
   hasClient: boolean // GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET đã nạp
   clientId: string | null // Client ID đầy đủ đang lưu — điền sẵn form Bước 5 (TB yêu cầu nhìn thấy trực tiếp khi chẩn đoán 403)
-  clientSecret: string | null // Secret đầy đủ đang lưu — điền sẵn form Bước 5, hiển thị dạng che (BB 24.4)
+  clientSecret: null // AUDIT 08/12 (C-03): luôn null — secret không rời máy chủ
+  hasClientSecret: boolean // GOOGLE_CLIENT_SECRET đã lưu trong env — UI hiển thị "đã lưu"
   clientIdMasked: string | null // Client ID đang lưu (che bớt — ID công khai, có sẵn trong URL consent)
   connected: boolean // GOOGLE_REFRESH_TOKEN đã có
   accountEmail: string | null

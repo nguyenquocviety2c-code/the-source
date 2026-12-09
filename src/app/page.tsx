@@ -1,6 +1,8 @@
 "use client"
 // THE SOURCE — App shell (BB 9.2–9.3): điều hướng bên trái · UI tiếng Việt · nền sáng academic
-import { useEffect, useSyncExternalStore } from "react"
+// AUDIT 08/12 (C-01): cổng đăng nhập đơn nhân sự — GET /api/auth/session lúc mở app;
+// mọi 401 từ api-client phát sự kiện "ts-unauthorized" → quay lại màn đăng nhập.
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { useAppStore, type TabId } from "@/lib/store"
 import { useToast } from "@/hooks/use-toast"
@@ -13,6 +15,7 @@ import { ScheduleScreen } from "@/components/screens/schedule-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
 import { AgentsScreen } from "@/components/screens/agents-screen"
 import { EnrichBackgroundMonitor } from "@/components/app/enrich-monitor"
+import { LoginGate } from "@/components/app/login-gate"
 import { Button } from "@/components/ui/button"
 import {
   LayoutDashboard,
@@ -52,10 +55,29 @@ export default function Home() {
     () => true,
     () => false,
   )
+  // AUDIT 08/12 (C-01): null = đang kiểm phiên · true = đã đăng nhập · false = cần login
+  const [authed, setAuthed] = useState<boolean | null>(null)
 
   useEffect(() => {
-    void refreshOverview()
-  }, [refreshOverview])
+    let alive = true
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => {
+        if (alive) setAuthed(r.ok)
+      })
+      .catch(() => {
+        if (alive) setAuthed(false)
+      })
+    const onUnauthorized = () => setAuthed(false)
+    window.addEventListener("ts-unauthorized", onUnauthorized)
+    return () => {
+      alive = false
+      window.removeEventListener("ts-unauthorized", onUnauthorized)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (authed) void refreshOverview()
+  }, [authed, refreshOverview])
 
   // bắt query param kết quả OAuth Blogger (BB 23.4): /?blogger=ok&email=… | /?blogger=error&reason=…
   // Toaster nằm ở layout nên toast hiện được kể cả khi content chưa mount (chưa đăng nhập)
@@ -94,11 +116,16 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (!authed) return
     const t = setInterval(() => refreshOverview(), 60_000) // poll nhẹ 60s
     return () => clearInterval(t)
-  }, [refreshOverview])
+  }, [authed, refreshOverview])
 
-  if (!mounted) {
+  if (authed === false) {
+    return <LoginGate onSuccess={() => setAuthed(true)} />
+  }
+
+  if (!mounted || authed === null) {
     // Shell hiển thị ngay cả khi SSR/chưa hydrate — không bao giờ màn hình trắng
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background">
