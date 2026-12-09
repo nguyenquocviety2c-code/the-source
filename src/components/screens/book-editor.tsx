@@ -7,8 +7,10 @@
 //
 // SỬA NỘI DUNG: mỗi mục có chế độ ĐỌC (render markdown như trình đọc blog) và
 // chế độ SỬA (textarea) → lưu vào BookSection (bản đè riêng cho bản in sách,
-// KHÔNG ghi đè bài đăng blog). Bài trong chương mặc định dùng bản VI, fallback
-// bản EN (có nhãn cảnh báo); "Phục hồi nguyên bản" bỏ bản đè.
+// KHÔNG ghi đè bài đăng blog). Theo ngôn ngữ cuốn sách (Book.lang · TB chỉ thị
+// 09/12: sách RAG dùng PHIÊN BẢN TIẾNG ANH): sách EN dùng bài gốc EN, nhãn mục
+// tiếng Anh (Preface/Chapter…); sách VI dùng bản VI (fallback EN, có nhãn cảnh
+// báo); "Phục hồi nguyên bản" bỏ bản đè.
 //
 // XUẤT FILE: PDF (soffice) · EPUB 3 · Leanpub (ZIP manuscript/ Markua) — xuất
 // nguyên trạng các phần ĐÃ CÓ nội dung; các mục trống không nằm trong file.
@@ -448,7 +450,11 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
             <NotebookPen className="size-5 text-primary shrink-0" aria-hidden />
             <span className="truncate">{b.title}</span>
           </h2>
-          {b.subtitle && <p className="text-xs text-muted-foreground truncate">{b.subtitle}</p>}
+          <p className="text-xs text-muted-foreground truncate">
+            {b.author && <span className="font-medium">{b.author}</span>}
+            {b.author && b.subtitle && <span> · </span>}
+            {b.subtitle && <span className="truncate">{b.subtitle}</span>}
+          </p>
         </div>
         <Button variant="ghost" size="icon" onClick={reloadOutline} aria-label="Làm mới bản thảo" className="size-8">
           <RefreshCw className="size-4" aria-hidden />
@@ -485,11 +491,13 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
           { v: String(st.articleCount), l: `Bài (${st.publishedCount} đã đăng)` },
           { v: nf(st.totalWords), l: "Tổng từ ≈ " + nf(st.estimatedPages) + " trang" },
           { v: String(st.editedSections), l: "Mục đã biên tập" },
-          { v: String(st.missingVi), l: st.missingVi > 0 ? "Bài chưa có bản VI" : "Đủ bản VI" },
+          st.bookLang === "en"
+            ? { v: "EN", l: "Sách tiếng Anh — bài bản gốc EN" }
+            : { v: String(st.missingVi), l: st.missingVi > 0 ? "Bài chưa có bản VI" : "Đủ bản VI" },
           { v: relTime(st.generatedAt), l: "Cập nhật" },
         ].map((c, i) => (
           <div key={i} className="rounded-lg border p-2.5 space-y-0.5">
-            <div className={cn("text-base font-bold tabular-nums leading-none", i === 4 && st.missingVi > 0 && "text-chart-4")}>
+            <div className={cn("text-base font-bold tabular-nums leading-none", i === 4 && st.bookLang === "vi" && st.missingVi > 0 && "text-chart-4")}>
               {c.v}
             </div>
             <div className="text-[11px] text-muted-foreground leading-snug">{c.l}</div>
@@ -543,7 +551,7 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
               {/* breadcrumb + tiêu đề mục */}
               <div className="space-y-1.5">
                 <p className="text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap">
-                  <span>{meta.kind === "front" ? "Mở đầu" : meta.kind === "back" ? "Kết sách" : meta.kind === "chapter-lead" ? "Đoạn mở chương" : "Bài trong chương"}</span>
+                  <span>{meta.kind === "front" ? "Mở đầu" : meta.kind === "back" ? "Kết sách" : meta.kind === "chapter-lead" ? (st.bookLang === "en" ? "Chapter opening" : "Đoạn mở chương") : "Bài trong chương"}</span>
                   {meta.chapterTitle && (
                     <>
                       <ChevronRight className="size-3" aria-hidden />
@@ -557,10 +565,10 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                   {sec.article
                     ? `${(meta.articleIndex ?? 0) + 1}. ${sec.article.displayTitle}`
                     : meta.kind === "chapter-lead"
-                      ? `Đoạn mở chương ${(meta.chapterIndex ?? 0) + 1}`
-                      : sec.key === "preface"
-                        ? "Lời nói đầu"
-                        : meta.label}
+                      ? st.bookLang === "en"
+                        ? `Chapter ${(meta.chapterIndex ?? 0) + 1} opening`
+                        : `Đoạn mở chương ${(meta.chapterIndex ?? 0) + 1}`
+                      : meta.label}
                 </h3>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <StatusDot status={sec.status} />
@@ -579,7 +587,7 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                     <Badge variant="outline" className="h-4.5 px-1.5 text-[10px]">TB đã duyệt bản VI</Badge>
                   )}
                 </div>
-                {sec.langUsed === "en" && (
+                {sec.langUsed === "en" && st.bookLang === "vi" && (
                   <p className="text-[11px] leading-relaxed text-chart-4/90">
                     Bài này chưa có bản dịch VI — bản thảo tạm dùng bản gốc EN. Khi Cổng 2 duyệt xong bản dịch, mục
                     này tự chuyển sang bản VI (trừ khi TB đã lưu bản đè).

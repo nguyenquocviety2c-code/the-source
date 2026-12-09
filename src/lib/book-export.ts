@@ -2,19 +2,54 @@
 //   · PDF   — dựng HTML in (khổ 15.5×23.5cm, serif, ngắt chương) → soffice headless
 //   · EPUB  — đóng gói EPUB 3 bằng zip tự viết (mimetype stored đầu tiên, OPF + nav)
 //   · Leanpub — ZIP manuscript/ Markua: Book.txt + từng chương một file .md
-// Nội dung mỗi bài dùng bản VI (fallback EN); heading bài được hạ sâu 1 bậc để
-// lồng vào chương (chương = h1, bài = h2) — giữ cấu trúc cuốn sách liền mạch.
+// Theo ngôn ngữ cuốn sách (Book.lang · TB chỉ thị 09/12: sách RAG dùng bản EN):
+// sách EN → nội dung bài là bản gốc EN, nhãn in là tiếng Anh (Chapter/Contents/
+// Preface/…), dc:language=en, dc:creator = tác giả; sách VI giữ nhãn như trước.
+// Heading bài được hạ sâu 1 bậc để lồng vào chương (chương = h1, bài = h2).
 import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { marked } from "marked"
+import sharp from "sharp"
 import { repoRoot } from "@/lib/paths"
 import { makeZip, type ZipEntry } from "@/lib/zip"
 import { compileManuscriptFull, type CompiledBook, type CompiledChapter } from "@/lib/book-manuscript"
 import type { ManuscriptSourceRef } from "@/lib/types"
 
 export type ExportFormat = "pdf" | "epub" | "leanpub"
+
+// ── Gói nhãn in theo ngôn ngữ sách ──────────────────────────────────────────
+export type PrintPack = {
+  chapterWord: string // "Chương" | "Chapter"
+  tocTitle: string // "Mục lục" | "Contents"
+  draftNote: string // "Bản thảo biên tập" | "Editing draft"
+  sourcesTitle: string // "Nguồn trích dẫn" | "Sources Cited"
+  retracted: string // "RÚT HỒI" | "RETRACTED"
+  articles: string // "bài" | "articles"
+  chapters: string // "chương" | "chapters"
+  words: string // "từ" | "words"
+  htmlLang: "vi" | "en"
+  dateVN: string // ngày xuất hiển thị theo ngôn ngữ
+}
+
+function printPack(b: CompiledBook): PrintPack {
+  const en = b.book.lang === "en"
+  return {
+    chapterWord: en ? "Chapter" : "Chương",
+    tocTitle: en ? "Contents" : "Mục lục",
+    draftNote: en ? "Editing draft" : "Bản thảo biên tập",
+    sourcesTitle: en ? "Sources Cited" : "Nguồn trích dẫn",
+    retracted: en ? "RETRACTED" : "RÚT HỒI",
+    articles: en ? "articles" : "bài",
+    chapters: en ? "chapters" : "chương",
+    words: en ? "words" : "từ",
+    htmlLang: en ? "en" : "vi",
+    dateVN: en
+      ? new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" })
+      : todayVN(),
+  }
+}
 
 // ── Tiện ích chung ──────────────────────────────────────────────────────────
 export function countWords(text: string): number {
@@ -35,6 +70,29 @@ function escapeHtml(s: string): string {
 function mdToHtml(md: string): string {
   const normalized = md.replace(/(<link\b[^>]*\/?>)[ \t]*\n(?!\n)/g, "$1\n\n")
   return marked.parse(normalized, { async: false, gfm: true, breaks: false })
+}
+
+// Bỏ H1 đầu nội dung nếu trùng tiêu đề mục — vì bản in đã tự chèn tiêu đề riêng
+// (PDF: h1/h2 · EPUB: h1/h2 · Leanpub: "#"). Tránh lặp "Preface" hai lần khi
+// người viết bắt đầu markdown bằng chính tiêu đề mục. So khớp bỏ dấu/khoảng trắng.
+export function stripLeadingTitle(md: string, title: string): string {
+  const norm = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+  const t = norm(title)
+  if (!t) return md
+  const lines = md.split("\n")
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const h1 = /^#\s+(.+)$/.exec(trimmed)
+    if (h1 && norm(h1[1]) === t) {
+      const rest = lines.slice(i + 1)
+      while (rest.length && !rest[0].trim()) rest.shift()
+      return rest.join("\n")
+    }
+    break // dòng không trống đầu tiên không phải H1 trùng → giữ nguyên
+  }
+  return md
 }
 
 // Hạ sâu heading ATX (+1 bậc) để nội dung bài lồng vào chương; bỏ qua fence code
@@ -114,7 +172,7 @@ function readPublicAsset(publicPath: string): Buffer | null {
 }
 
 // ── Khối "Nguồn trích dẫn" cuối mỗi bài (HTML — PDF/EPUB) ───────────────────
-function sourcesHtml(sources: ManuscriptSourceRef[]): string {
+function sourcesHtml(sources: ManuscriptSourceRef[], pack: PrintPack): string {
   if (!sources.length) return ""
   const items = sources.map((s) => {
     const bits: string[] = []
@@ -123,46 +181,84 @@ function sourcesHtml(sources: ManuscriptSourceRef[]): string {
     const meta = [s.venue, s.pubYear ? String(s.pubYear) : null].filter(Boolean).join(" · ")
     if (meta) bits.push(escapeHtml(meta))
     if (s.doiUrl) bits.push(`<a href="${s.doiUrl}">${escapeHtml(s.doi ?? s.doiUrl)}</a>`)
-    if (s.retracted) bits.push('<span class="retracted">RÚT HỒI</span>')
+    if (s.retracted) bits.push(`<span class="retracted">${pack.retracted}</span>`)
     return `<li>[${s.citationNo}] ${bits.join(" — ")}</li>`
   })
-  return `<div class="sources"><h3>Nguồn trích dẫn</h3><ol>${items.join("")}</ol></div>`
+  return `<div class="sources"><h3>${pack.sourcesTitle}</h3><ol>${items.join("")}</ol></div>`
 }
 
 // ── HTML IN (PDF) ───────────────────────────────────────────────────────────
 // nhúng ảnh local /images/… thành data URI cho HTML in (soffice không đọc được
-// đường dẫn tương đối của app) — ảnh không tồn tại thì giữ nguyên và bị bỏ khi in
-function inlineLocalImages(html: string): string {
-  return html.replace(/src="(\/images\/[^"\s]+)"/g, (full, p: string) => {
+// đường dẫn tương đối của app). LibreOffice KHÔNG tôn trọng CSS max-width →
+// ảnh to tự nhiên tràn mép — nên ảnh được resize bằng sharp về bề rộng tối đa
+// 440px (≈116mm < vùng in 119mm) TRƯỚC khi nhúng; ảnh không tồn tại giữ nguyên.
+const PRINT_IMG_MAX_W = 440
+
+async function inlineLocalImages(html: string): Promise<string> {
+  const matches = [...html.matchAll(/src="(\/images\/[^"\s]+)"/g)]
+  if (!matches.length) return html
+  let out = html
+  for (const m of matches.reverse()) {
+    const p = m[1] as string
     const buf = readPublicAsset(p)
-    if (!buf) return full
-    return `src="data:${mimeOf(p)};base64,${buf.toString("base64")}"`
-  })
+    if (!buf) continue
+    let data: Buffer
+    try {
+      const img = sharp(buf)
+      const meta = await img.metadata()
+      if (meta.width && meta.width > PRINT_IMG_MAX_W) {
+        const isJpeg = /\.jpe?g$/i.test(p)
+        data = isJpeg
+          ? await img.resize({ width: PRINT_IMG_MAX_W }).jpeg({ quality: 85 }).toBuffer()
+          : await img.resize({ width: PRINT_IMG_MAX_W }).png({ compressionLevel: 8 }).toBuffer()
+      } else {
+        data = buf
+      }
+    } catch {
+      data = buf
+    }
+    out = out.replace(`src="${p}"`, `src="data:${mimeOf(p)};base64,${data.toString("base64")}"`)
+  }
+  return out
 }
 
-function chapterPrintHtml(ch: CompiledChapter): string {
+function chapterPrintHtml(ch: CompiledChapter, pack: PrintPack): string {
   const parts: string[] = []
-  parts.push(`<h1 class="chapter">Chương ${ch.number} — ${escapeHtml(ch.title)}</h1>`)
-  if (ch.lead) parts.push(mdToHtml(ch.lead))
+  parts.push(`<h1 class="chapter">${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</h1>`)
+  if (ch.lead) parts.push(mdToHtml(stripLeadingTitle(ch.lead, ch.title)))
   ch.articles.forEach((a, i) => {
     parts.push(`<h2 class="article">${ch.number}.${i + 1} · ${escapeHtml(a.displayTitle)}</h2>`)
-    parts.push(mdToHtml(shiftHeadings(a.contentMd, 1)))
-    parts.push(sourcesHtml(a.sources))
+    parts.push(mdToHtml(shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)))
+    parts.push(sourcesHtml(a.sources, pack))
   })
   return parts.join("\n")
 }
 
-function buildPrintHtml(b: CompiledBook): string {
-  const coverImg = b.book.coverImage ? readPublicAsset(b.book.coverImage) : null
+async function buildPrintHtml(b: CompiledBook): Promise<string> {
+  const pack = printPack(b)
+  const author = b.book.author ?? "The Source"
+  // ảnh bìa nhúng thẳng data URI (không qua inlineLocalImages) — resize riêng
+  // về 300px (≈79mm) vì LibreOffice bỏ max-width CSS
+  let coverImg: Buffer | null = b.book.coverImage ? readPublicAsset(b.book.coverImage) : null
+  if (coverImg) {
+    try {
+      const meta = await sharp(coverImg).metadata()
+      if (meta.width && meta.width > 300) {
+        coverImg = await sharp(coverImg).resize({ width: 300 }).png({ compressionLevel: 8 }).toBuffer()
+      }
+    } catch {
+      /* giữ nguyên nếu sharp lỗi */
+    }
+  }
   const coverImgTag = coverImg
-    ? `<img class="cover-img" src="data:${mimeOf(b.book.coverImage!)};base64,${coverImg.toString("base64")}" alt="Bìa ${escapeHtml(b.book.title)}"/>`
+    ? `<img class="cover-img" src="data:${mimeOf(b.book.coverImage!)};base64,${coverImg.toString("base64")}" alt="${escapeHtml(b.book.title)}"/>`
     : ""
-  const statsLine = `${b.stats.chapterCount} chương · ${b.stats.articleCount} bài · ${b.stats.totalWords.toLocaleString("vi-VN")} từ`
+  const statsLine = `${b.stats.chapterCount} ${pack.chapters} · ${b.stats.articleCount} ${pack.articles} · ${b.stats.totalWords.toLocaleString("vi-VN")} ${pack.words}`
   const tocEntries: string[] = []
   if (b.front) tocEntries.push(`<li>${escapeHtml(b.front.title)}</li>`)
   for (const ch of b.chapters) {
     tocEntries.push(
-      `<li><strong>Chương ${ch.number} — ${escapeHtml(ch.title)}</strong> <em>(${ch.articles.length} bài)</em></li>`,
+      `<li><strong>${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</strong> <em>(${ch.articles.length} ${pack.articles})</em></li>`,
     )
   }
   for (const c of b.back) tocEntries.push(`<li>${escapeHtml(c.title)}</li>`)
@@ -172,25 +268,27 @@ function buildPrintHtml(b: CompiledBook): string {
 ${coverImgTag}
 <h1 class="cover-title">${escapeHtml(b.book.title)}</h1>
 ${b.book.subtitle ? `<p class="cover-sub">${escapeHtml(b.book.subtitle)}</p>` : ""}
-<p class="cover-meta">Bản thảo biên tập · ${todayVN()}</p>
+<p class="cover-author">${escapeHtml(author)}</p>
+<p class="cover-meta">${pack.draftNote} · ${pack.dateVN}</p>
 <p class="cover-stats">${statsLine}</p>
-${b.book.description ? `<p class="cover-desc">${escapeHtml(b.book.description)}</p>` : ""}
+${b.book.description && pack.htmlLang === "vi" ? `<p class="cover-desc">${escapeHtml(b.book.description)}</p>` : ""}
 </div>`)
-  body.push(`<div class="toc"><h1 class="toc-title">Mục lục</h1><ol>${tocEntries.join("")}</ol></div>`)
-  if (b.front) body.push(`<div class="front"><h1 class="chapter">${escapeHtml(b.front.title)}</h1>${mdToHtml(b.front.contentMd)}</div>`)
-  for (const ch of b.chapters) body.push(chapterPrintHtml(ch))
+  body.push(`<div class="toc"><h1 class="toc-title">${pack.tocTitle}</h1><ol>${tocEntries.join("")}</ol></div>`)
+  if (b.front) body.push(`<div class="front"><h1 class="chapter">${escapeHtml(b.front.title)}</h1>${mdToHtml(stripLeadingTitle(b.front.contentMd, b.front.title))}</div>`)
+  for (const ch of b.chapters) body.push(chapterPrintHtml(ch, pack))
   for (const c of b.back) {
-    body.push(`<div class="back"><h1 class="chapter">${escapeHtml(c.title)}</h1>${mdToHtml(c.contentMd)}</div>`)
+    body.push(`<div class="back"><h1 class="chapter">${escapeHtml(c.title)}</h1>${mdToHtml(stripLeadingTitle(c.contentMd, c.title))}</div>`)
   }
-  return inlineLocalImages(`<!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"/><title>${escapeHtml(b.book.title)} — bản thảo biên tập</title>
+  return await inlineLocalImages(`<!DOCTYPE html>
+<html lang="${pack.htmlLang}"><head><meta charset="utf-8"/><title>${escapeHtml(b.book.title)} — ${pack.draftNote}</title>
 <style>
 @page { size: 15.5cm 23.5cm; margin: 20mm 18mm; }
 body { font-family: "Liberation Serif", serif; font-size: 10.5pt; line-height: 1.6; color: #111; }
 .cover { text-align: center; padding-top: 55mm; page-break-after: always; }
 .cover-img { max-width: 72mm; }
 .cover-title { font-family: "Liberation Sans", sans-serif; font-size: 21pt; margin: 10pt 0 4pt; }
-.cover-sub { font-size: 12pt; color: #444; margin: 0 0 18pt; }
+.cover-sub { font-size: 12pt; color: #444; margin: 0 0 10pt; }
+.cover-author { font-family: "Liberation Sans", sans-serif; font-size: 13pt; font-weight: bold; margin: 0 0 16pt; }
 .cover-meta { font-size: 10.5pt; margin: 0; }
 .cover-stats { font-size: 9.5pt; color: #555; margin: 2pt 0 14pt; }
 .cover-desc { font-size: 9.5pt; color: #555; margin: 0 24mm; text-align: left; }
@@ -252,7 +350,7 @@ function runSoffice(dir: string, htmlPath: string): Promise<void> {
 }
 
 async function buildPdf(b: CompiledBook): Promise<Buffer> {
-  const html = buildPrintHtml(b)
+  const html = await buildPrintHtml(b)
   const dir = mkdtempSync(path.join(os.tmpdir(), "src-bientap-"))
   try {
     const htmlPath = path.join(dir, "manuscript.html")
@@ -279,10 +377,10 @@ function xhtmlify(html: string): string {
     .replace(/src="(\/images\/[^"]+)"/g, (_m, p) => `src="${String(p).slice(1)}"`)
 }
 
-function xhtmlDoc(title: string, body: string): string {
+function xhtmlDoc(title: string, body: string, htmlLang: "vi" | "en" = "vi"): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="vi" xml:lang="vi">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${htmlLang}" xml:lang="${htmlLang}">
 <head><title>${escapeHtml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body>
 ${body}
@@ -304,6 +402,7 @@ blockquote { border-left: 2px solid #ccc; margin-left: 0; padding-left: 0.8em; c
 .sources h3 { font-size: 1em; }
 .cover { text-align: center; margin-top: 4em; }
 .cover-img { max-height: 70%; }
+.cover-author { font-weight: bold; font-size: 1.05em; margin: 0.4em 0 0.8em; }
 `
 
 const CONTAINER_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -314,6 +413,8 @@ const CONTAINER_XML = `<?xml version="1.0" encoding="utf-8"?>
 type EpubSection = { id: string; file: string; title: string; bodyXhtml: string; children: { title: string; href: string }[] }
 
 function buildEpub(b: CompiledBook): Buffer {
+  const pack = printPack(b)
+  const author = b.book.author ?? "The Source"
   const sections: EpubSection[] = []
   const images = new Map<string, Buffer>() // publicPath → buffer
 
@@ -339,26 +440,26 @@ function buildEpub(b: CompiledBook): Buffer {
   }
 
   if (b.front) {
-    const raw = `<h1>${escapeHtml(b.front.title)}</h1>${mdToHtml(b.front.contentMd)}`
+    const raw = `<h1>${escapeHtml(b.front.title)}</h1>${mdToHtml(stripLeadingTitle(b.front.contentMd, b.front.title))}`
     collectImages(raw) // phải chạy TRƯỚC xhtmlify (đổi src /images/… → images/…)
     push(b.front.title, xhtmlify(raw), [])
   }
   for (const ch of b.chapters) {
     const children: EpubSection["children"] = []
-    const parts: string[] = [`<h1>Chương ${ch.number} — ${escapeHtml(ch.title)}</h1>`]
-    if (ch.lead) parts.push(mdToHtml(ch.lead))
+    const parts: string[] = [`<h1>${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</h1>`]
+    if (ch.lead) parts.push(mdToHtml(stripLeadingTitle(ch.lead, ch.title)))
     ch.articles.forEach((a, i) => {
       children.push({ title: `${ch.number}.${i + 1} · ${a.displayTitle}`, href: "" }) // href điền sau khi biết file
       parts.push(`<h2>${ch.number}.${i + 1} · ${escapeHtml(a.displayTitle)}</h2>`)
-      parts.push(mdToHtml(shiftHeadings(a.contentMd, 1)))
-      parts.push(sourcesHtml(a.sources))
+      parts.push(mdToHtml(shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)))
+      parts.push(sourcesHtml(a.sources, pack))
     })
     const raw = parts.join("\n")
     collectImages(raw)
-    push(`Chương ${ch.number} — ${ch.title}`, xhtmlify(raw), children)
+    push(`${pack.chapterWord} ${ch.number} — ${ch.title}`, xhtmlify(raw), children)
   }
   for (const c of b.back) {
-    const raw = `<h1>${escapeHtml(c.title)}</h1>${mdToHtml(c.contentMd)}`
+    const raw = `<h1>${escapeHtml(c.title)}</h1>${mdToHtml(stripLeadingTitle(c.contentMd, c.title))}`
     collectImages(raw)
     push(c.title, xhtmlify(raw), [])
   }
@@ -367,13 +468,14 @@ function buildEpub(b: CompiledBook): Buffer {
 
   // ── cover.xhtml ──
   const coverBody = xhtmlify(
-    `<div class="cover">${coverImgPath ? `<img class="cover-img" src="${coverImgPath.slice(1)}" alt="Bìa ${escapeHtml(b.book.title)}"/>` : ""}
+    `<div class="cover">${coverImgPath ? `<img class="cover-img" src="${coverImgPath.slice(1)}" alt="${escapeHtml(b.book.title)}"/>` : ""}
 <h1>${escapeHtml(b.book.title)}</h1>
 ${b.book.subtitle ? `<h2>${escapeHtml(b.book.subtitle)}</h2>` : ""}
-<p>Bản thảo biên tập · ${todayVN()}</p>
+<p class="cover-author">${escapeHtml(author)}</p>
+<p>${pack.draftNote} · ${pack.dateVN}</p>
 </div>`,
   )
-  const coverXhtml = xhtmlDoc(b.book.title, coverBody)
+  const coverXhtml = xhtmlDoc(b.book.title, coverBody, pack.htmlLang)
 
   // ── nav.xhtml ──
   const navLis: string[] = []
@@ -387,10 +489,10 @@ ${b.book.subtitle ? `<h2>${escapeHtml(b.book.subtitle)}</h2>` : ""}
   }
   const navXhtml = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="vi" xml:lang="vi">
-<head><title>Mục lục</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${pack.htmlLang}" xml:lang="${pack.htmlLang}">
+<head><title>${pack.tocTitle}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body>
-<nav epub:type="toc" id="toc"><h1>Mục lục</h1><ol>${navLis.join("")}</ol></nav>
+<nav epub:type="toc" id="toc"><h1>${pack.tocTitle}</h1><ol>${navLis.join("")}</ol></nav>
 </body>
 </html>`
 
@@ -412,13 +514,13 @@ ${coverImgItem}
 ${imageItems.join("\n")}
 ${sections.map((s) => `<item id="${s.id}" href="${s.file}" media-type="application/xhtml+xml"/>`).join("\n")}`
   const opf = `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="vi">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="${pack.htmlLang}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="pub-id">urn:uuid:${b.book.id}</dc:identifier>
 <dc:title>${escapeHtml(b.book.title)}</dc:title>
-<dc:language>vi</dc:language>
-<dc:creator>The Source</dc:creator>
-${b.book.description ? `<dc:description>${escapeHtml(b.book.description)}</dc:description>` : ""}
+<dc:language>${pack.htmlLang}</dc:language>
+<dc:creator>${escapeHtml(author)}</dc:creator>
+${b.book.description && pack.htmlLang === "vi" ? `<dc:description>${escapeHtml(b.book.description)}</dc:description>` : ""}
 <meta property="dcterms:modified">${modified}</meta>
 ${coverImgPath ? `<meta name="cover" content="cover-image"/>` : ""}
 </metadata>
@@ -439,13 +541,13 @@ ${spine}
   entries.push({ path: "OEBPS/nav.xhtml", data: navXhtml })
   entries.push({ path: "OEBPS/style.css", data: EPUB_CSS })
   entries.push({ path: "OEBPS/cover.xhtml", data: coverXhtml })
-  for (const s of sections) entries.push({ path: `OEBPS/${s.file}`, data: xhtmlDoc(s.title, s.bodyXhtml) })
+  for (const s of sections) entries.push({ path: `OEBPS/${s.file}`, data: xhtmlDoc(s.title, s.bodyXhtml, pack.htmlLang) })
   for (const [p, buf] of images) entries.push({ path: `OEBPS/${p.slice(1)}`, data: buf })
   return makeZip(entries)
 }
 
 // ── Leanpub (manuscript/ — Book.txt + Markua) ───────────────────────────────
-function sourcesMd(sources: ManuscriptSourceRef[]): string {
+function sourcesMd(sources: ManuscriptSourceRef[], pack: PrintPack): string {
   if (!sources.length) return ""
   const items = sources.map((s) => {
     const bits: string[] = []
@@ -454,13 +556,14 @@ function sourcesMd(sources: ManuscriptSourceRef[]): string {
     const meta = [s.venue, s.pubYear ? String(s.pubYear) : null].filter(Boolean).join(" · ")
     if (meta) bits.push(meta)
     if (s.doiUrl) bits.push(`[${s.doi}](${s.doiUrl})`)
-    if (s.retracted) bits.push("RÚT HỒI")
+    if (s.retracted) bits.push(pack.retracted)
     return `- [${s.citationNo}] ${bits.join(" — ")}`
   })
-  return `### Nguồn trích dẫn\n\n${items.join("\n")}\n`
+  return `### ${pack.sourcesTitle}\n\n${items.join("\n")}\n`
 }
 
 function buildLeanpub(b: CompiledBook): Buffer {
+  const pack = printPack(b)
   const entries: ZipEntry[] = []
   const bookTxt: string[] = []
   let n = 0
@@ -471,18 +574,18 @@ function buildLeanpub(b: CompiledBook): Buffer {
     bookTxt.push(name)
   }
 
-  if (b.front) addFile(`# ${b.front.title}\n\n${b.front.contentMd}\n`, b.front.title)
+  if (b.front) addFile(`# ${b.front.title}\n\n${stripLeadingTitle(b.front.contentMd, b.front.title)}\n`, b.front.title)
   for (const ch of b.chapters) {
-    const parts: string[] = [`# Chương ${ch.number} — ${ch.title}\n`]
-    if (ch.lead) parts.push(`${ch.lead}\n`)
+    const parts: string[] = [`# ${pack.chapterWord} ${ch.number} — ${ch.title}\n`]
+    if (ch.lead) parts.push(`${stripLeadingTitle(ch.lead, ch.title)}\n`)
     ch.articles.forEach((a, i) => {
       parts.push(`## ${ch.number}.${i + 1} · ${a.displayTitle}\n`)
-      parts.push(`${shiftHeadings(a.contentMd, 1)}\n`)
-      parts.push(sourcesMd(a.sources))
+      parts.push(`${shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)}\n`)
+      parts.push(sourcesMd(a.sources, pack))
     })
-    addFile(parts.join("\n"), `Chương ${ch.number} ${ch.title}`)
+    addFile(parts.join("\n"), `${pack.chapterWord} ${ch.number} ${ch.title}`)
   }
-  for (const c of b.back) addFile(`# ${c.title}\n\n${c.contentMd}\n`, c.title)
+  for (const c of b.back) addFile(`# ${c.title}\n\n${stripLeadingTitle(c.contentMd, c.title)}\n`, c.title)
 
   entries.push({ path: "manuscript/Book.txt", data: `${bookTxt.join("\n\n")}\n` })
   entries.push({
@@ -494,7 +597,7 @@ CẤU TRÚC (Leanpub — Markua):
 - manuscript/Book.txt            : danh sách file theo đúng thứ tự cuốn sách (mỗi file
                                    cách nhau một dòng trống = ngắt chương khi build).
 - manuscript/NN-ten-muc.md       : từng mục; "#" = chương, "##" = bài, "###" = mục
-                                   con; "### Nguồn trích dẫn" cuối mỗi bài kèm DOI.
+                                   con; "### ${pack.sourcesTitle}" cuối mỗi bài kèm DOI.
 - Ảnh minh hoạ nằm trong repo The Source tại /images/articles/<slug-bài>/... —
   khi đưa lên Leanpub cần upload ảnh vào Dropbox/GitHub của Leanpub rồi đổi
   đường dẫn tương ứng trong file .md.
@@ -502,6 +605,7 @@ CẤU TRÚC (Leanpub — Markua):
 THÔNG TIN CUỐN SÁCH (tự nhập trong Leanpub Web UI):
 - Tiêu đề: ${b.book.title}
 - Phụ đề: ${b.book.subtitle ?? "(chưa có)"}
+- Tác giả: ${b.book.author ?? "(chưa có — nhập: Nguyễn Quốc Việt)"}
 - Mô tả: ${b.book.description ?? "(chưa có)"}
 - Thống kê bản thảo: ${b.stats.chapterCount} chương · ${b.stats.articleCount} bài · ${b.stats.totalWords} từ ≈ ${b.stats.estimatedPages} trang.
 

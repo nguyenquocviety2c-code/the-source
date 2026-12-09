@@ -36,6 +36,10 @@ model Book {
   domain      String    @default("formal") // formal|life|social|applied
   coverImage  String? // /images/books/<slug>.jpg — ảnh bìa local
   status      String    @default("active") // active|archived
+  // 09/12/2026 · TB chỉ thị: sách RAG dùng PHIÊN BẢN TIẾNG ANH (tên + bài viết).
+  // lang chọn nội dung gốc khi biên tập/xuất: vi = contentVi (như cũ) · en = contentMd.
+  lang        String    @default("vi") // vi|en — ngôn ngữ bản thảo của cuốn sách
+  author      String? // tác giả — hiện trên bìa, trang nhan đề, metadata EPUB/Leanpub (vd Nguyễn Quốc Việt)
   createdAt   DateTime  @default(now())
   projects    Project[]
   chapters    Chapter[]

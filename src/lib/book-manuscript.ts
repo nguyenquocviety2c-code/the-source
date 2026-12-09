@@ -4,10 +4,14 @@
 // từng chương (đoạn mở chương + các bài đã biên tập) → Lời kết · Tham khảo ·
 // Phụ lục. Phần CHƯA được viết để trống (không sinh nội dung tự động).
 //
-// NGUỒN NỘI DUNG: bài trong chương dùng bản VI (contentVi) nếu có, fallback
-// bản EN (contentMd) — như trình đọc blog. Khi TB/agent biên tập một mục, bản
-// đã sửa lưu vào bảng BookSection (bản đè) — KHÔNG ghi đè Article.contentVi/
-// contentMd: bài đăng blog giữ nguyên, bản in sách tách rời khỏi bản blog.
+// NGUỒN NỘI DUNG THEO NGÔN NGỮ SÁCH (Book.lang · chỉ thị TB 09/12: sách RAG dùng
+// PHIÊN BẢN TIẾNG ANH — tên EN, bài dùng bản gốc EN):
+//   · lang = "en" → bài trong chương dùng BẢN GỐC EN (contentMd), nhãn mục bằng
+//     tiếng Anh (Preface/Chapter… như cuốn sách sẽ xuất).
+//   · lang = "vi" → như trước: bản VI (contentVi) nếu có, fallback EN (nhãn VI).
+// Khi TB/agent biên tập một mục, bản đã sửa lưu vào bảng BookSection (bản đè) —
+// KHÔNG ghi đè Article.contentVi/contentMd: bài đăng blog giữ nguyên, bản in
+// sách tách rời khỏi bản blog.
 //
 // Các hàm chính:
 //   manuscriptOutline(bookId)            — cấu trúc mục lục + thống kê (nhẹ, không tải nội dung)
@@ -33,11 +37,23 @@ import {
 // preface | conclusion | references | appendix | lead:<chapterId> | article:<articleId>
 const KEY_RE = /^(preface|conclusion|references|appendix|lead:[0-9a-f-]{36}|article:[0-9a-f-]{36})$/
 
-export const CUSTOM_LABELS: Record<string, string> = {
+export const CUSTOM_LABELS_VI: Record<string, string> = {
   preface: "Lời nói đầu",
   conclusion: "Lời kết",
   references: "Tham khảo",
   appendix: "Phụ lục",
+}
+
+export const CUSTOM_LABELS_EN: Record<string, string> = {
+  preface: "Preface",
+  conclusion: "Conclusion",
+  references: "References",
+  appendix: "Appendix",
+}
+
+// nhãn mục khép sách (preface/conclusion/references/appendix) theo ngôn ngữ cuốn sách
+export function labelsFor(lang: string): Record<string, string> {
+  return lang === "en" ? CUSTOM_LABELS_EN : CUSTOM_LABELS_VI
 }
 
 export function isValidSectionKey(key: string): boolean {
@@ -68,7 +84,8 @@ type KeyInfo =
 
 async function resolveSectionKey(bookId: string, key: string): Promise<KeyInfo | null> {
   if (!isValidSectionKey(key)) return null
-  if (key in CUSTOM_LABELS) return { kind: "custom", key, label: CUSTOM_LABELS[key] }
+  const bookLang = (await db.book.findUnique({ where: { id: bookId }, select: { lang: true } }))?.lang ?? "vi"
+  if (key in labelsFor(bookLang)) return { kind: "custom", key, label: labelsFor(bookLang)[key] }
   const [tag, id] = key.split(":")
   if (tag === "lead") {
     const chapter = await db.chapter.findFirst({ where: { id, bookId }, select: { id: true, title: true, order: true } })
@@ -91,6 +108,8 @@ type BookCore = {
   description: string | null
   domain: string
   coverImage: string | null
+  lang: string
+  author: string | null
 }
 
 function toBookInfo(b: BookCore): ManuscriptBookInfo {
@@ -102,6 +121,8 @@ function toBookInfo(b: BookCore): ManuscriptBookInfo {
     description: b.description,
     domain: b.domain,
     coverImage: b.coverImage,
+    lang: b.lang === "en" ? "en" : "vi",
+    author: b.author,
   }
 }
 
@@ -171,10 +192,22 @@ async function mapHasVi(articleIds: string[]): Promise<Map<string, boolean>> {
   return out
 }
 
+// chọn nội dung gốc của bài theo ngôn ngữ cuốn sách — trả về (bản dùng + ngôn ngữ)
+function pickOriginal(bookLang: string, a: { contentMd: string | null; contentVi: string | null }): {
+  content: string
+  langUsed: "vi" | "en"
+} {
+  if (bookLang === "en") return { content: a.contentMd ?? "", langUsed: "en" }
+  if (a.contentVi) return { content: a.contentVi, langUsed: "vi" }
+  return { content: a.contentMd ?? "", langUsed: "en" }
+}
+
 // ── CẤU TRÚC BẢN THẢO (mục lục + thống kê) ─────────────────────────────────
 export async function manuscriptOutline(bookId: string): Promise<ManuscriptResponse | null> {
   const book = await loadBookWithSections(bookId)
   if (!book) return null
+  const bookLang = book.lang === "en" ? "en" : "vi"
+  const labels = labelsFor(bookLang)
   const chapters = await loadChaptersMeta(bookId)
   const overrides = new Map(book.sections.map((s) => [s.key, s]))
   const hasVi = await mapHasVi(chapters.flatMap((c) => c.articles.map((a) => a.id)))
@@ -188,7 +221,7 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
     sections.push({
       key,
       kind: key === "preface" ? "front" : "back",
-      label: CUSTOM_LABELS[key],
+      label: labels[key],
       chapterIndex: null,
       chapterTitle: null,
       articleIndex: null,
@@ -210,7 +243,7 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
     sections.push({
       key: leadKey,
       kind: "chapter-lead",
-      label: `Đoạn mở chương ${ci + 1}`,
+      label: bookLang === "en" ? `Chapter ${ci + 1} opening` : `Đoạn mở chương ${ci + 1}`,
       chapterIndex: ci,
       chapterTitle: ch.title,
       articleIndex: null,
@@ -227,13 +260,14 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
       sections.push({
         key: `article:${a.id}`,
         kind: "article",
-        label: vi ? (a.titleVi ?? a.title) : a.title,
+        // sách EN dùng đầu bài gốc EN; sách VI ưu tiên đầu bài dịch
+        label: bookLang === "en" ? a.title : vi ? (a.titleVi ?? a.title) : a.title,
         chapterIndex: ci,
         chapterTitle: ch.title,
         articleIndex: ai,
         wordCount: edited ? countWords(row!.contentMd) : (a.wordCount ?? 0),
         status: edited ? "edited" : "original",
-        langUsed: edited ? null : vi ? "vi" : "en",
+        langUsed: edited ? null : bookLang === "vi" ? (vi ? "vi" : "en") : null,
         hasVi: vi,
         updatedAt: row?.updatedAt.toISOString() ?? null,
       })
@@ -255,7 +289,9 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
     totalWords,
     estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
     editedSections: sections.filter((s) => s.status === "edited").length,
-    missingVi: articleSections.filter((s) => s.hasVi === false).length,
+    // sách VI: bài chưa có dịch → bản thảo tạm dùng EN · sách EN: luôn = 0 (chuẩn là EN)
+    missingVi: bookLang === "en" ? 0 : articleSections.filter((s) => s.hasVi === false).length,
+    bookLang,
     generatedAt: new Date().toISOString(),
   }
   return { book: toBookInfo(book), stats, sections }
@@ -319,7 +355,7 @@ export async function manuscriptSectionContent(
     }
   }
 
-  // mục bài viết: bản đè (nếu có) hoặc nội dung gốc VI/EN
+  // mục bài viết: bản đè (nếu có) hoặc nội dung gốc theo ngôn ngữ cuốn sách
   const a = await db.article.findUnique({
     where: { id: info.article.id },
     include: {
@@ -337,14 +373,12 @@ export async function manuscriptSectionContent(
     content = cleanForManuscript(row.contentMd)
     status = "edited"
     langUsed = null
-  } else if (a.contentVi) {
-    content = cleanForManuscript(a.contentVi)
-    status = "original"
-    langUsed = "vi"
   } else {
-    content = cleanForManuscript(a.contentMd)
+    const picked = pickOriginal(book.lang, a)
+    content = cleanForManuscript(picked.content)
     status = "original"
-    langUsed = "en"
+    // sách VI: gắn nhãn bản VI/EN để TB biết đang đọc bản nào · sách EN: EN là chuẩn, không nhãn
+    langUsed = book.lang === "en" ? null : picked.langUsed
   }
   const settings = (a.settings as Record<string, unknown> | null) ?? {}
   return {
@@ -359,7 +393,8 @@ export async function manuscriptSectionContent(
       id: a.id,
       slug: a.slug,
       title: a.title,
-      displayTitle: hasVi ? (a.titleVi ?? a.title) : a.title,
+      displayTitle:
+        book.lang === "en" ? a.title : hasVi ? (a.titleVi ?? a.title) : a.title,
       status: a.status,
       tier: a.tier,
       publishedAt: a.publishedAt?.toISOString() ?? null,
@@ -436,12 +471,14 @@ export type CompiledBook = {
 export async function compileManuscriptFull(bookId: string): Promise<CompiledBook | null> {
   const book = await loadBookWithSections(bookId)
   if (!book) return null
+  const bookLang = book.lang === "en" ? "en" : "vi"
+  const labels = labelsFor(bookLang)
   const chapters = await loadChaptersFull(bookId)
   const overrides = new Map(book.sections.map((s) => [s.key, s]))
 
   const customOf = (key: string): CompiledCustom | null => {
     const content = cleanForManuscript(overrides.get(key)?.contentMd)
-    return content ? { key, title: CUSTOM_LABELS[key], contentMd: content } : null
+    return content ? { key, title: labels[key], contentMd: content } : null
   }
 
   let totalWords = 0
@@ -450,14 +487,15 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
     const articles: CompiledArticle[] = ch.articles.map((a) => {
       const row = overrides.get(`article:${a.id}`)
       const edited = !!(row && row.contentMd.trim().length > 0)
-      const langUsed: "vi" | "en" = a.contentVi ? "vi" : "en"
-      const contentMd = cleanForManuscript(edited ? row!.contentMd : (a.contentVi ?? a.contentMd))
+      const picked = pickOriginal(bookLang, a)
+      const langUsed = picked.langUsed
+      const contentMd = cleanForManuscript(edited ? row!.contentMd : picked.content)
       const wordCount = countWords(contentMd)
       totalWords += wordCount
       return {
         id: a.id,
         slug: a.slug,
-        displayTitle: langUsed === "vi" ? (a.titleVi ?? a.title) : a.title,
+        displayTitle: bookLang === "en" ? a.title : langUsed === "vi" ? (a.titleVi ?? a.title) : a.title,
         status: a.status,
         tier: a.tier,
         langUsed,
@@ -484,7 +522,8 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
     totalWords,
     estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
     editedSections: compiledChapters.filter((c) => c.lead.length > 0).length + overrides.size,
-    missingVi: allArticles.filter((a) => a.langUsed === "en").length,
+    missingVi: bookLang === "en" ? 0 : allArticles.filter((a) => a.langUsed === "en").length,
+    bookLang,
     generatedAt: new Date().toISOString(),
   }
   return { book: toBookInfo(book), front, chapters: compiledChapters, back, stats }

@@ -290,7 +290,8 @@ export type ManuscriptStats = {
   totalWords: number
   estimatedPages: number
   editedSections: number // số mục đã có bản biên tập
-  missingVi: number // bài chưa có bản dịch VI (bản thảo tạm dùng bản EN)
+  missingVi: number // sách VI: bài chưa có bản dịch VI · sách EN: luôn = 0 (chuẩn là EN)
+  bookLang: "vi" | "en" // ngôn ngữ bản thảo (chỉ thị TB 09/12: sách RAG = EN)
   generatedAt: string
 }
 
@@ -302,6 +303,8 @@ export type ManuscriptBookInfo = {
   description: string | null
   domain: string
   coverImage: string | null
+  lang: "vi" | "en" // nội dung bài dùng bản EN (en) hay bản VI (vi)
+  author: string | null // tác giả — hiện bìa/trang nhan đề/metadata xuất bản
 }
 
 export type ManuscriptResponse = {
@@ -323,7 +326,7 @@ export type ManuscriptSectionContent = {
     id: string
     slug: string
     title: string
-    displayTitle: string // tiêu đề hiển thị trong sách (VI nếu có bản VI)
+    displayTitle: string // tiêu đề hiển thị trong sách (theo ngôn ngữ sách: EN gốc hoặc bản dịch VI)
     status: string
     tier: string
     publishedAt: string | null

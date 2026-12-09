@@ -1,19 +1,20 @@
 // SEED GIÁ SÁCH (28/11/2026 — TB chỉ thị: module Dự án = tập hợp các dự án có kế
 // hoạch chuyển thành sách; gom các bài kiến trúc RAG thành một dự án sách RAG).
-// Book 1 — "Bản đồ các hệ thống RAG hiện đại": gom 13 charter RAGS-00…12
-//   (scripts/seed-series-projects.ts · docs/SERIES-RAG-SYSTEMS.md) — mỗi charter
-//   1 chương; toàn bộ bài viết RAG hiện có đều nằm trong series này.
+// Book 1 — "A Map of Modern RAG Systems": gom 13 charter RAGS-00…12
+//   (scripts/seed-series-projects.ts · docs/SERIES-RAG-SYSTEMS.md).
+//   09/12 TB chỉ thị: sách dùng PHIÊN BẢN TIẾNG ANH — title/subtitle EN,
+//   lang='en' (bài biên tập/xuất lấy bản gốc EN), author=Nguyễn Quốc Việt.
 // Book 2 — "Tâm lý học × Machine Learning": gom 13 charter psych theo đúng thứ tự
 //   scripts/insert-psych-charters.ts (Hebb → attention/RLHF → digital phenotyping).
 // Idempotent: upsert Book theo slug; gán lại bookId + chapterOrder cho charter.
-// Chạy: bun run --env-file=.env scripts/seed-books.ts
+// Chạy: bash scripts/ts-env-restore.sh; bun run --env-file=.env scripts/seed-books.ts
 import { db } from "../src/lib/db"
 
 const RAG_SLUG = "ban-do-cac-he-thong-rag-hien-dai"
 const PSYCH_SLUG = "tam-ly-hoc-va-machine-learning"
 
 const RAG_DESCRIPTION =
-  "Tập hợp 13 chương về kiến trúc RAG hiện đại — mỗi chương 1 hệ chính + hệ vệ tinh, khuôn: nguyên lý → hiện thực trong THE SOURCE → khi nào chọn. Góc khác biệt: mọi chương đối chiếu hệ thống production thật (~1.300 nguồn, Hybrid GraphRAG + Agentic Verifier), không review paper suông."
+  "Tập hợp 9 chương về kiến trúc RAG hiện đại — mỗi chương 1 chủ đề, nhiều bài, khuôn: nguyên lý → hiện thực trong THE SOURCE → khi nào chọn. Góc khác biệt: mọi chương đối chiếu hệ thống production thật (~1.300 nguồn, Hybrid GraphRAG + Agentic Verifier), không review paper suông. Chỉ thị TB 09/12: bản in sách dùng TIẾNG ANH — bài lấy bản gốc EN, chương đặt tên EN."
 
 const PSYCH_DESCRIPTION =
   "Tập hợp 13 chương nơi tâm lý học gặp machine learning: từ quy tắc Hebb đến backpropagation, học củng cố và học tăng cường, attention của Transformer, RLHF, digital phenotyping, mạng triệu chứng, lý thuyết tâm trí của LLM, silicon sampling, cognitive offloading, đo LLM bằng trắc nghiệm học (IRT), algorithm aversion."
@@ -47,10 +48,19 @@ async function attachBook(opts: {
   description: string
   domain: string
   codes: string[]
+  lang?: string
+  author?: string
 }) {
   const book = await db.book.upsert({
     where: { slug: opts.slug },
-    update: { title: opts.title, subtitle: opts.subtitle, description: opts.description, domain: opts.domain },
+    update: {
+      title: opts.title,
+      subtitle: opts.subtitle,
+      description: opts.description,
+      domain: opts.domain,
+      ...(opts.lang ? { lang: opts.lang } : {}),
+      ...(opts.author ? { author: opts.author } : {}),
+    },
     create: {
       slug: opts.slug,
       title: opts.title,
@@ -58,6 +68,8 @@ async function attachBook(opts: {
       description: opts.description,
       domain: opts.domain,
       coverImage: `/images/books/${opts.slug}.png`,
+      ...(opts.lang ? { lang: opts.lang } : {}),
+      ...(opts.author ? { author: opts.author } : {}),
     },
   })
   let linked = 0
@@ -76,11 +88,14 @@ async function attachBook(opts: {
 async function main() {
   await attachBook({
     slug: RAG_SLUG,
-    title: "Bản đồ các hệ thống RAG hiện đại",
-    subtitle: "13 chương — từ naive RAG đến agentic: HyDE, RRF, Contextual Retrieval, RAPTOR, HippoRAG, Self-RAG, CRAG, Adaptive-RAG, FLARE, LongRAG, RAGAS…",
+    title: "A Map of Modern RAG Systems",
+    subtitle:
+      "Nine chapters from naive RAG to agentic and security: HyDE, RRF, Contextual Retrieval, RAPTOR, HippoRAG, Self-RAG, CRAG, Adaptive-RAG, FLARE, LongRAG, RAGAS, corpus poisoning…",
     description: RAG_DESCRIPTION,
     domain: "formal",
     codes: RAG_CODES,
+    lang: "en", // TB 09/12 — bản in sách dùng tiếng Anh (bài lấy bản gốc EN)
+    author: "Nguyễn Quốc Việt", // TB 09/12 — tên tác giả trên bìa
   })
   await attachBook({
     slug: PSYCH_SLUG,
