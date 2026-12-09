@@ -15,6 +15,7 @@ import {
   Languages,
   ListPlus,
   Loader2,
+  NotebookPen,
   Pencil,
   Plus,
   RotateCcw,
@@ -27,6 +28,7 @@ import { DomainBadge, ScoreBadge, StatusBadge } from "@/components/app/badges"
 import { fmtDateVN, relTime } from "@/components/app/format"
 import { Pager, usePager } from "@/components/app/pager"
 import { ReaderDialog } from "@/components/app/reader-dialog"
+import { BookEditor } from "@/components/screens/book-editor"
 import {
   WORDS_PER_PAGE,
   type BookArticleCandidate,
@@ -59,7 +61,7 @@ import { cn } from "@/lib/utils"
 const nf = (n: number) => n.toLocaleString("vi-VN")
 
 // ── Thẻ sách trên giá ─────────────────────────────────────────────────────
-function BookTile({ b, onOpen }: { b: BookCard; onOpen: () => void }) {
+function BookTile({ b, onOpen, onEdit }: { b: BookCard; onOpen: () => void; onEdit: () => void }) {
   const pct = b.articleCount > 0 ? Math.round((b.publishedCount / b.articleCount) * 100) : 0
   return (
     <Card
@@ -111,6 +113,20 @@ function BookTile({ b, onOpen }: { b: BookCard; onOpen: () => void }) {
               <Badge variant="outline" className="text-[10px] tabular-nums">{b.chapterCount} chương</Badge>
               <Badge variant="outline" className="text-[10px] tabular-nums">{b.articleCount} bài</Badge>
             </div>
+          </div>
+          <div className="flex justify-end pt-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-8 gap-1.5 h-8 px-2.5 text-xs"
+              onClick={(e) => {
+                e.stopPropagation()
+                onEdit()
+              }}
+              aria-label={`Mở trình biên tập cuốn sách: ${b.title}`}
+            >
+              <NotebookPen className="size-3.5" aria-hidden /> Biên tập
+            </Button>
           </div>
         </div>
       </div>
@@ -594,6 +610,7 @@ function BookDialog({
   onAssignArticles,
   onEditChapter,
   onAddChapter,
+  onEditBook,
 }: {
   book: BookCard | null
   editing: boolean
@@ -604,6 +621,7 @@ function BookDialog({
   onAssignArticles: (ch: BookChapter) => void
   onEditChapter: (ch: BookChapter) => void
   onAddChapter: (bookId: string) => void
+  onEditBook: (bookId: string) => void
 }) {
   // hook đứng trước mọi return — dialog mở/đóng không làm đổi thứ tự hook
   const { toast } = useToast()
@@ -630,6 +648,15 @@ function BookDialog({
             <DomainBadge domain={b.domain} />
             <Badge variant="outline" className="text-[10px] tabular-nums">{b.chapterCount} chương</Badge>
             <Badge variant="outline" className="text-[10px] tabular-nums">{b.articleCount} bài</Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-9 gap-1.5"
+              onClick={() => onEditBook(b.id)}
+              aria-label="Mở trình biên tập cuốn sách (trang đầy đủ)"
+            >
+              <NotebookPen className="size-3.5" aria-hidden /> Biên tập
+            </Button>
             <Button
               variant={editing ? "default" : "outline"}
               size="sm"
@@ -767,6 +794,9 @@ export function ProjectsScreen() {
   const [editing, setEditing] = useState(false)
   const [chapterForm, setChapterForm] = useState<{ bookId: string; chapter: BookChapter | null } | null>(null)
   const [assignTo, setAssignTo] = useState<{ bookId: string; chapter: BookChapter } | null>(null)
+  // 09/12 — màn BIÊN TẬP SÁCH (TB chỉ thị): null = giá sách · có giá trị = trang
+  // biên tập full-page của cuốn sách đó (Lời nói đầu → từng chương → phụ lục).
+  const [editBookId, setEditBookId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -800,6 +830,11 @@ export function ProjectsScreen() {
     [books, dialogBookId],
   )
   const reload = () => setReloadKey((k) => k + 1)
+
+  // Trang biên tập full-page thay cả giá sách (quay lại bằng nút "Giá sách")
+  if (editBookId) {
+    return <BookEditor bookId={editBookId} onBack={() => setEditBookId(null)} />
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 md:space-y-4">
@@ -866,6 +901,10 @@ export function ProjectsScreen() {
                   setEditing(false)
                   setDialogBookId(b.id)
                 }}
+                onEdit={() => {
+                  setDialogBookId(null)
+                  setEditBookId(b.id)
+                }}
               />
             ))}
           </div>
@@ -883,6 +922,10 @@ export function ProjectsScreen() {
         onAssignArticles={(ch) => dialogBook && setAssignTo({ bookId: dialogBook.id, chapter: ch })}
         onEditChapter={(ch) => dialogBook && setChapterForm({ bookId: dialogBook.id, chapter: ch })}
         onAddChapter={(bookId) => setChapterForm({ bookId, chapter: null })}
+        onEditBook={(bookId) => {
+          setDialogBookId(null)
+          setEditBookId(bookId)
+        }}
       />
       <AssignArticlesDialog
         bookId={assignTo?.bookId ?? ""}

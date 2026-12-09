@@ -39,6 +39,31 @@ model Book {
   createdAt   DateTime  @default(now())
   projects    Project[]
   chapters    Chapter[]
+  sections    BookSection[]
+}
+
+// ─── BẢN THẢO BIÊN TẬP SÁCH (09/12/2026 · TB chỉ thị) — nút "Biên tập" trong
+// module Dự án mở giao diện full-page dựng cuốn sách TỪNG PHẦN (TB yêu cầu viết
+// lần lượt: Lời nói đầu → từng chương → Tham khảo/Phụ lục; chưa yêu cầu thì để
+// trắng). Mỗi dòng = NỘI DUNG TB/agent đã biên tập của một mục bản thảo:
+//  · key "preface" | "conclusion" | "references" | "appendix" — mục dựng sẵn
+//    (nội dung ban đầu trống — TB yêu cầu agent viết từng phần khi tới lượt)
+//  · key "lead:<chapterId>" — đoạn mở/ghép chương do TB/agent viết
+//  · key "article:<articleId>" — BẢN ĐÔ CỦA NỘI DUNG BÀI trong sách: nội dung
+//    bài (bản VI ưu tiên, fallback EN) chỉ là GỐC hiển thị; khi TB sửa thì bản
+//    lưu ở đây trở thành bản dùng cho bản thảo & xuất (PDF/EPUB/Leanpub) —
+//    KHÔNG ghi đè Article.contentVi/contentMd (bài đăng blog giữ nguyên).
+model BookSection {
+  id        String   @id @default(uuid())
+  bookId    String
+  key       String // preface | conclusion | references | appendix | lead:<chapterId> | article:<articleId>
+  contentMd String   @default("")
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, key])
+  @@index([bookId])
 }
 
 // ─── CHƯƠNG SÁCH (29/11/2026 · TB chỉ thị) — đơn vị tổ chức của cuốn sách: một

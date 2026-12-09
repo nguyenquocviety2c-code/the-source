@@ -248,6 +248,100 @@ export type BooksResponse = {
   books: BookCard[]
 }
 
+// ── BẢN THẢO BIÊN TẬP SÁCH (09/12/2026 · TB chỉ thị) — nút "Biên tập" trong
+// module Dự án mở trang full-page dựng cuốn sách TỪNG PHẦN. Cấu trúc mục:
+// preface | lead:<chapterId> | article:<articleId> | conclusion | references | appendix
+// (lưu trong bảng BookSection — bản đè của TB, KHÔNG đụng nội dung bài đăng blog).
+export type ManuscriptSectionKind = "front" | "chapter-lead" | "article" | "back"
+export type ManuscriptSectionStatus = "empty" | "original" | "edited"
+
+export type ManuscriptSourceRef = {
+  citationNo: number
+  claimText: string | null
+  sourceTitle: string
+  venue: string | null
+  pubYear: number | null
+  doi: string | null
+  doiUrl: string | null
+  trustScore: number | null
+  retracted: boolean
+  sourceKind: string
+}
+
+// Một mục trong mục lục bản thảo (chưa chứa nội dung — tải riêng khi mở mục)
+export type ManuscriptSectionMeta = {
+  key: string
+  kind: ManuscriptSectionKind
+  label: string
+  chapterIndex: number | null // 0-based vị trí chương trong sách
+  chapterTitle: string | null
+  articleIndex: number | null // 0-based vị trí bài trong chương
+  wordCount: number
+  status: ManuscriptSectionStatus // empty = chưa viết (để trống theo chỉ thị TB) · original = nội dung gốc bài · edited = TB/agent đã biên tập
+  langUsed: "vi" | "en" | null // bài gốc đang dùng bản VI hay EN (edited → null)
+  hasVi: boolean
+  updatedAt: string | null
+}
+
+export type ManuscriptStats = {
+  chapterCount: number
+  articleCount: number
+  publishedCount: number
+  totalWords: number
+  estimatedPages: number
+  editedSections: number // số mục đã có bản biên tập
+  missingVi: number // bài chưa có bản dịch VI (bản thảo tạm dùng bản EN)
+  generatedAt: string
+}
+
+export type ManuscriptBookInfo = {
+  id: string
+  slug: string
+  title: string
+  subtitle: string | null
+  description: string | null
+  domain: string
+  coverImage: string | null
+}
+
+export type ManuscriptResponse = {
+  book: ManuscriptBookInfo
+  stats: ManuscriptStats
+  sections: ManuscriptSectionMeta[]
+}
+
+// Nội dung đầy đủ của một mục khi TB mở mục đó trong trình biên tập
+export type ManuscriptSectionContent = {
+  key: string
+  contentMd: string
+  status: ManuscriptSectionStatus
+  wordCount: number
+  langUsed: "vi" | "en" | null
+  updatedAt: string | null
+  chapter: { id: string; title: string; order: number } | null
+  article: {
+    id: string
+    slug: string
+    title: string
+    displayTitle: string // tiêu đề hiển thị trong sách (VI nếu có bản VI)
+    status: string
+    tier: string
+    publishedAt: string | null
+    createdAt: string
+    wordCountOriginal: number | null
+    hasVi: boolean
+    viEditedByTb: boolean
+    sources: ManuscriptSourceRef[]
+  } | null
+}
+
+export type ManuscriptSaveResponse = {
+  ok: true
+  key: string
+  wordCount: number
+  updatedAt: string
+}
+
 // WORDS_PER_PAGE — quy ước quy đổi trang sách: 1 trang sách kỹ thuật (~15×23cm)
 // chứa ~300 từ. Chỉ là ước lượng để lên kế hoạch, không phải bản dựng in thật.
 export const WORDS_PER_PAGE = 300
