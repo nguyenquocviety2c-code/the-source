@@ -252,7 +252,12 @@ export type BooksResponse = {
 // module Dự án mở trang full-page dựng cuốn sách TỪNG PHẦN. Cấu trúc mục:
 // preface | lead:<chapterId> | article:<articleId> | conclusion | references | appendix
 // (lưu trong bảng BookSection — bản đè của TB, KHÔNG đụng nội dung bài đăng blog).
-export type ManuscriptSectionKind = "front" | "chapter-lead" | "article" | "back"
+// 09/12/2026 · TB chỉ thị "chương hoàn chỉnh": thêm key body:<chapterId> — khi TB/agent
+// biên tập xong, nội dung TRỌN CHƯƠNG (ghép từ các bài, đã bỏ ảnh riêng bài, bỏ
+// References rời — trích dẫn gộp về References của sách) lưu ở đấy. Chương có body
+// hiển thị trong bản thảo thành MỘT mục duy nhất, không còn lead + từng bài rời;
+// bài gốc vẫn nằm nguyên trong module Dự án (chất liệu gốc của chương).
+export type ManuscriptSectionKind = "front" | "chapter-lead" | "article" | "chapter" | "back"
 export type ManuscriptSectionStatus = "empty" | "original" | "edited"
 
 export type ManuscriptSourceRef = {

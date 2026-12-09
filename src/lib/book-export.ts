@@ -225,6 +225,12 @@ async function inlineLocalImages(html: string): Promise<string> {
 function chapterPrintHtml(ch: CompiledChapter, pack: PrintPack): string {
   const parts: string[] = []
   parts.push(`<h1 class="chapter">${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</h1>`)
+  // chương đã biên tập TRỌN → in liền mạch một khối (không tách từng bài,
+  // không khối nguồn rời — trích dẫn nằm trong References của sách)
+  if (ch.body) {
+    parts.push(mdToHtml(stripLeadingTitle(ch.body, ch.title)))
+    return parts.join("\n")
+  }
   if (ch.lead) parts.push(mdToHtml(stripLeadingTitle(ch.lead, ch.title)))
   ch.articles.forEach((a, i) => {
     parts.push(`<h2 class="article">${ch.number}.${i + 1} · ${escapeHtml(a.displayTitle)}</h2>`)
@@ -257,9 +263,9 @@ async function buildPrintHtml(b: CompiledBook): Promise<string> {
   const tocEntries: string[] = []
   if (b.front) tocEntries.push(`<li>${escapeHtml(b.front.title)}</li>`)
   for (const ch of b.chapters) {
-    tocEntries.push(
-      `<li><strong>${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</strong> <em>(${ch.articles.length} ${pack.articles})</em></li>`,
-    )
+    // chương biên tập trọn → mục lục chỉ chương (chương rời mới liệt kê số bài)
+    const count = ch.body ? "" : ` <em>(${ch.articles.length} ${pack.articles})</em>`
+    tocEntries.push(`<li><strong>${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</strong>${count}</li>`)
   }
   for (const c of b.back) tocEntries.push(`<li>${escapeHtml(c.title)}</li>`)
 
@@ -445,15 +451,20 @@ function buildEpub(b: CompiledBook): Buffer {
     push(b.front.title, xhtmlify(raw), [])
   }
   for (const ch of b.chapters) {
+    // chương biên tập TRỌN → một mục lục không con (in liền mạch, không tách bài)
     const children: EpubSection["children"] = []
     const parts: string[] = [`<h1>${pack.chapterWord} ${ch.number} — ${escapeHtml(ch.title)}</h1>`]
-    if (ch.lead) parts.push(mdToHtml(stripLeadingTitle(ch.lead, ch.title)))
-    ch.articles.forEach((a, i) => {
-      children.push({ title: `${ch.number}.${i + 1} · ${a.displayTitle}`, href: "" }) // href điền sau khi biết file
-      parts.push(`<h2>${ch.number}.${i + 1} · ${escapeHtml(a.displayTitle)}</h2>`)
-      parts.push(mdToHtml(shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)))
-      parts.push(sourcesHtml(a.sources, pack))
-    })
+    if (ch.body) {
+      parts.push(mdToHtml(stripLeadingTitle(ch.body, ch.title)))
+    } else {
+      if (ch.lead) parts.push(mdToHtml(stripLeadingTitle(ch.lead, ch.title)))
+      ch.articles.forEach((a, i) => {
+        children.push({ title: `${ch.number}.${i + 1} · ${a.displayTitle}`, href: "" }) // href điền sau khi biết file
+        parts.push(`<h2>${ch.number}.${i + 1} · ${escapeHtml(a.displayTitle)}</h2>`)
+        parts.push(mdToHtml(shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)))
+        parts.push(sourcesHtml(a.sources, pack))
+      })
+    }
     const raw = parts.join("\n")
     collectImages(raw)
     push(`${pack.chapterWord} ${ch.number} — ${ch.title}`, xhtmlify(raw), children)
@@ -576,13 +587,18 @@ function buildLeanpub(b: CompiledBook): Buffer {
 
   if (b.front) addFile(`# ${b.front.title}\n\n${stripLeadingTitle(b.front.contentMd, b.front.title)}\n`, b.front.title)
   for (const ch of b.chapters) {
+    // chương biên tập TRỌN → một file Markua liền mạch (chương rời mới tách từng bài)
     const parts: string[] = [`# ${pack.chapterWord} ${ch.number} — ${ch.title}\n`]
-    if (ch.lead) parts.push(`${stripLeadingTitle(ch.lead, ch.title)}\n`)
-    ch.articles.forEach((a, i) => {
-      parts.push(`## ${ch.number}.${i + 1} · ${a.displayTitle}\n`)
-      parts.push(`${shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)}\n`)
-      parts.push(sourcesMd(a.sources, pack))
-    })
+    if (ch.body) {
+      parts.push(`${stripLeadingTitle(ch.body, ch.title)}\n`)
+    } else {
+      if (ch.lead) parts.push(`${stripLeadingTitle(ch.lead, ch.title)}\n`)
+      ch.articles.forEach((a, i) => {
+        parts.push(`## ${ch.number}.${i + 1} · ${a.displayTitle}\n`)
+        parts.push(`${shiftHeadings(stripLeadingTitle(a.contentMd, a.displayTitle), 1)}\n`)
+        parts.push(sourcesMd(a.sources, pack))
+      })
+    }
     addFile(parts.join("\n"), `${pack.chapterWord} ${ch.number} ${ch.title}`)
   }
   for (const c of b.back) addFile(`# ${c.title}\n\n${stripLeadingTitle(c.contentMd, c.title)}\n`, c.title)
@@ -624,7 +640,9 @@ export async function exportBook(
   const compiled = await compileManuscriptFull(bookId)
   if (!compiled) return { error: "Không tìm thấy cuốn sách" }
   const hasContent =
-    !!compiled.front || compiled.chapters.some((c) => c.articles.length > 0) || compiled.back.length > 0
+    !!compiled.front ||
+    compiled.chapters.some((c) => c.articles.length > 0 || c.body.length > 0) ||
+    compiled.back.length > 0
   if (!hasContent) {
     return { error: "Sách chưa có nội dung để xuất (chưa có bài nào được gán vào chương)" }
   }

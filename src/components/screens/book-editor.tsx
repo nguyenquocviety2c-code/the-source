@@ -198,7 +198,8 @@ function TocTree({
         continue
       }
       if (s.kind === "back") continue
-      if (s.kind === "chapter-lead") {
+      // "chapter" = chương đã biên tập TRỌN (một mục duy nhất — không còn lead + bài rời)
+      if (s.kind === "chapter-lead" || s.kind === "chapter") {
         cur = {
           id: s.key,
           title: s.chapterTitle ?? "",
@@ -551,7 +552,21 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
               {/* breadcrumb + tiêu đề mục */}
               <div className="space-y-1.5">
                 <p className="text-[11px] text-muted-foreground flex items-center gap-1 flex-wrap">
-                  <span>{meta.kind === "front" ? "Mở đầu" : meta.kind === "back" ? "Kết sách" : meta.kind === "chapter-lead" ? (st.bookLang === "en" ? "Chapter opening" : "Đoạn mở chương") : "Bài trong chương"}</span>
+                  <span>
+                    {meta.kind === "front"
+                      ? "Mở đầu"
+                      : meta.kind === "back"
+                        ? "Kết sách"
+                        : meta.kind === "chapter"
+                          ? st.bookLang === "en"
+                            ? "Full chapter"
+                            : "Trọn chương"
+                          : meta.kind === "chapter-lead"
+                            ? st.bookLang === "en"
+                              ? "Chapter opening"
+                              : "Đoạn mở chương"
+                            : "Bài trong chương"}
+                  </span>
                   {meta.chapterTitle && (
                     <>
                       <ChevronRight className="size-3" aria-hidden />
@@ -564,12 +579,30 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                 <h3 className="font-serif text-xl font-semibold leading-snug">
                   {sec.article
                     ? `${(meta.articleIndex ?? 0) + 1}. ${sec.article.displayTitle}`
-                    : meta.kind === "chapter-lead"
+                    : meta.kind === "chapter"
                       ? st.bookLang === "en"
-                        ? `Chapter ${(meta.chapterIndex ?? 0) + 1} opening`
-                        : `Đoạn mở chương ${(meta.chapterIndex ?? 0) + 1}`
-                      : meta.label}
+                        ? `Chapter ${(meta.chapterIndex ?? 0) + 1} — ${meta.chapterTitle ?? ""}`
+                        : `Chương ${(meta.chapterIndex ?? 0) + 1} · ${meta.chapterTitle ?? ""}`
+                      : meta.kind === "chapter-lead"
+                        ? st.bookLang === "en"
+                          ? `Chapter ${(meta.chapterIndex ?? 0) + 1} opening`
+                          : `Đoạn mở chương ${(meta.chapterIndex ?? 0) + 1}`
+                        : meta.label}
                 </h3>
+                {meta.kind === "chapter" && (
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {st.bookLang === "en" ? (
+                      <>Chapter edited into one continuous text from the original articles: per-article
+                      illustrations and per-article reference lists were removed — all citations now live in
+                      the book-level References section. The original articles remain untouched in the
+                      Projects module.</>
+                    ) : (
+                      <>Chương đã biên tập trọn từ các bài gốc: ảnh minh hoạ riêng từng bài và References
+                      rời từng bài đã bỏ — trích dẫn gộp về mục Tham khảo của sách. Bài gốc vẫn nằm nguyên
+                      trong module Dự án (chất liệu của chương).</>
+                    )}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <StatusDot status={sec.status} />
                   <span>{STATUS_HINT[sec.status]}</span>

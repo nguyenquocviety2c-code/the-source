@@ -22,6 +22,7 @@ import {
   Search,
   Trash2,
   X,
+  ZoomIn,
 } from "lucide-react"
 import { api, apiPatch, apiPost, apiDelete } from "@/lib/api-client"
 import { DomainBadge, ScoreBadge, StatusBadge } from "@/components/app/badges"
@@ -63,6 +64,9 @@ const nf = (n: number) => n.toLocaleString("vi-VN")
 // ── Thẻ sách trên giá ─────────────────────────────────────────────────────
 function BookTile({ b, onOpen, onEdit }: { b: BookCard; onOpen: () => void; onEdit: () => void }) {
   const pct = b.articleCount > 0 ? Math.round((b.publishedCount / b.articleCount) * 100) : 0
+  // 09/12 · TB chỉ thị: bấm ảnh bìa → mở ảnh bìa BẢN PHÓNG TO (dialog riêng,
+  // stopPropagation để không mở hộp thoại chi tiết sách)
+  const [coverZoom, setCoverZoom] = useState(false)
   return (
     <Card
       role="button"
@@ -79,13 +83,59 @@ function BookTile({ b, onOpen, onEdit }: { b: BookCard; onOpen: () => void; onEd
     >
       <div className="flex">
         {b.coverImage ? (
-          // ảnh bìa local tĩnh trong public/ — không cần next/image
-          <img
-            src={b.coverImage}
-            alt={`Bìa sách ${b.title}`}
-            className="w-24 sm:w-28 h-32 sm:h-40 object-cover shrink-0"
-            loading="lazy"
-          />
+          <>
+            {/* ảnh bìa local tĩnh trong public/ — không cần next/image; bấm để phóng to */}
+            <button
+              type="button"
+              className="relative shrink-0 cursor-zoom-in group/cover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(e) => {
+                e.stopPropagation()
+                setCoverZoom(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setCoverZoom(true)
+                }
+              }}
+              aria-label={`Phóng to ảnh bìa sách: ${b.title}`}
+            >
+              <img
+                src={b.coverImage}
+                alt={`Bìa sách ${b.title}`}
+                className="w-24 sm:w-28 h-32 sm:h-40 object-cover"
+                loading="lazy"
+              />
+              <span
+                className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 group-hover/cover:bg-black/25 transition-colors"
+                aria-hidden
+              >
+                <ZoomIn className="size-6 text-white opacity-0 drop-shadow-sm transition-opacity group-hover/cover:opacity-100" aria-hidden />
+              </span>
+            </button>
+            {/* dialog phóng to bìa */}
+            <Dialog open={coverZoom} onOpenChange={setCoverZoom}>
+              <DialogContent className="max-w-2xl w-[95vw] gap-0 p-3 sm:p-4">
+                <DialogHeader className="sr-only">
+                  <DialogTitle>Bìa sách {b.title}</DialogTitle>
+                  <DialogDescription>Ảnh bìa bản phóng to</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col items-center gap-3">
+                  <img
+                    src={b.coverImage}
+                    alt={`Bìa sách ${b.title} — bản phóng to`}
+                    className="mx-auto max-h-[72vh] w-auto object-contain rounded-md shadow-md"
+                  />
+                  <div className="text-center space-y-0.5">
+                    <p className="font-serif text-sm font-semibold leading-snug">{b.title}</p>
+                    {b.subtitle && <p className="text-xs text-muted-foreground leading-snug">{b.subtitle}</p>}
+                    <p className="text-[11px] text-muted-foreground pt-0.5">Bấm ngoài ảnh hoặc Esc để đóng</p>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </>
         ) : (
           <div className="w-24 sm:w-28 h-32 sm:h-40 shrink-0 bg-linear-to-b from-primary/15 to-primary/5 flex items-center justify-center" aria-hidden>
             <BookOpen className="size-8 text-primary/50" />

@@ -19,6 +19,15 @@
 //   saveManuscriptSection(bookId, key, md) — lưu bản biên tập của mục
 //   deleteManuscriptSection(bookId, key)   — bỏ bản đè → phục hồi nội dung gốc
 //   compileManuscriptFull(bookId)          — biên dịch trọn cuốn (cho xuất file)
+//
+// 09/12/2026 · TB chỉ thị "chương hoàn chỉnh": key body:<chapterId> = nội dung đã
+// biên tập TRỌN CHƯƠNG (ghép từ các bài của chương: bỏ ảnh minh hoạ riêng từng bài,
+// bỏ References rời từng bài — trích dẫn gộp về References của sách). Chương có body
+// trống thì giữ nguyên trình bày lead + từng bài. Chương có body:
+//   · outline   → MỘT mục duy nhất (kind "chapter"), không liệt kê lead + bài rời
+//   · compile  → articles = [] , lead = "" , body = nội dung đã biên tập
+//   · xuất file (PDF/EPUB/Leanpub) → chương in LIỀN MẠCH một khối, không tách bài.
+// Bỏ body (DELETE / "Phục hồi nguyên bản") → chương quay về dạng lead + bài rời.
 import { Prisma } from "@prisma/client"
 import { db } from "@/lib/db"
 import { doiUrl } from "@/lib/research/doi"
@@ -34,8 +43,8 @@ import {
 } from "@/lib/types"
 
 // ── Khóa mục bản thảo ──────────────────────────────────────────────────────
-// preface | conclusion | references | appendix | lead:<chapterId> | article:<articleId>
-const KEY_RE = /^(preface|conclusion|references|appendix|lead:[0-9a-f-]{36}|article:[0-9a-f-]{36})$/
+// preface | conclusion | references | appendix | lead:<chapterId> | body:<chapterId> | article:<articleId>
+const KEY_RE = /^(preface|conclusion|references|appendix|lead:[0-9a-f-]{36}|body:[0-9a-f-]{36}|article:[0-9a-f-]{36})$/
 
 export const CUSTOM_LABELS_VI: Record<string, string> = {
   preface: "Lời nói đầu",
@@ -80,6 +89,7 @@ export function cleanForManuscript(raw: string | null | undefined): string {
 type KeyInfo =
   | { kind: "custom"; key: string; label: string }
   | { kind: "lead"; key: string; chapter: { id: string; title: string; order: number } }
+  | { kind: "body"; key: string; chapter: { id: string; title: string; order: number } }
   | { kind: "article"; key: string; article: { id: string; chapterId: string | null } }
 
 async function resolveSectionKey(bookId: string, key: string): Promise<KeyInfo | null> {
@@ -87,9 +97,10 @@ async function resolveSectionKey(bookId: string, key: string): Promise<KeyInfo |
   const bookLang = (await db.book.findUnique({ where: { id: bookId }, select: { lang: true } }))?.lang ?? "vi"
   if (key in labelsFor(bookLang)) return { kind: "custom", key, label: labelsFor(bookLang)[key] }
   const [tag, id] = key.split(":")
-  if (tag === "lead") {
+  if (tag === "lead" || tag === "body") {
     const chapter = await db.chapter.findFirst({ where: { id, bookId }, select: { id: true, title: true, order: true } })
-    return chapter ? { kind: "lead", key, chapter } : null
+    if (!chapter) return null
+    return tag === "lead" ? { kind: "lead", key, chapter } : { kind: "body", key, chapter }
   }
   // article: bài phải đang được gán vào một chương CỦA SÁCH này
   const article = await db.article.findFirst({
@@ -235,6 +246,28 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
 
   pushCustom("preface")
   for (const [ci, ch] of chapters.entries()) {
+    // CHƯƠNG HOÀN CHỈNH (TB chỉ thị 09/12): chương đã có bản biên tập trọn
+    // (body:<chapterId>) hiển thị thành MỘT mục duy nhất — không còn lead + từng
+    // bài rời. Bài gốc vẫn nằm nguyên trong module Dự án làm chất liệu.
+    const bodyKey = `body:${ch.id}`
+    const bodyRow = overrides.get(bodyKey)
+    const bodyContent = bodyRow?.contentMd ?? ""
+    if (bodyContent.trim().length > 0) {
+      sections.push({
+        key: bodyKey,
+        kind: "chapter",
+        label: bookLang === "en" ? "Full chapter text" : "Toàn văn chương",
+        chapterIndex: ci,
+        chapterTitle: ch.title,
+        articleIndex: null,
+        wordCount: countWords(bodyContent),
+        status: "edited",
+        langUsed: null,
+        hasVi: false,
+        updatedAt: bodyRow?.updatedAt.toISOString() ?? null,
+      })
+      continue
+    }
     // đoạn mở chương — mục biên tập riêng của TB/agent (ban đầu để trống)
     const leadKey = `lead:${ch.id}`
     const leadRow = overrides.get(leadKey)
@@ -277,11 +310,14 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
   pushCustom("references")
   pushCustom("appendix")
 
+  // thống kê: articleCount/publishedCount đếm theo CHẤT LIỆU GỐC của sách (các bài
+  // gán trong chương — kể cả chương đã biên tập trọn) — phản ánh tiến độ sản xuất
+  // nội dung; editedSections đếm mục đã có bản biên tập (preface/lead/body/custom).
   const articleSections = sections.filter((s) => s.kind === "article")
   const totalWords = sections.reduce((s, x) => s + x.wordCount, 0)
   const stats: ManuscriptStats = {
     chapterCount: chapters.length,
-    articleCount: articleSections.length,
+    articleCount: chapters.reduce((s, c) => s + c.articles.length, 0),
     publishedCount: chapters.reduce(
       (s, c) => s + c.articles.filter((a) => ["published", "scheduled"].includes(a.status)).length,
       0,
@@ -339,7 +375,7 @@ export async function manuscriptSectionContent(
   if (!book) return null
   const overrides = new Map(book.sections.map((s) => [s.key, s]))
 
-  if (info.kind === "custom" || info.kind === "lead") {
+  if (info.kind === "custom" || info.kind === "lead" || info.kind === "body") {
     const row = overrides.get(key)
     const content = cleanForManuscript(row?.contentMd)
     const nonEmpty = content.length > 0
@@ -350,7 +386,7 @@ export async function manuscriptSectionContent(
       wordCount: nonEmpty ? countWords(content) : 0,
       langUsed: null,
       updatedAt: row?.updatedAt.toISOString() ?? null,
-      chapter: info.kind === "lead" ? info.chapter : null,
+      chapter: info.kind === "lead" || info.kind === "body" ? info.chapter : null,
       article: null,
     }
   }
@@ -457,7 +493,8 @@ export type CompiledChapter = {
   id: string
   title: string
   number: number
-  lead: string // đã clean (rỗng nếu chưa viết)
+  lead: string // đã clean (rỗng nếu chưa viết) — chỉ dùng khi chương CHƯA có body
+  body: string // đã clean — chương biên tập TRỌN (có body → articles rỗng, in liền mạch)
   articles: CompiledArticle[]
 }
 export type CompiledBook = {
@@ -483,29 +520,37 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
 
   let totalWords = 0
   const compiledChapters: CompiledChapter[] = chapters.map((ch, ci) => {
-    const lead = cleanForManuscript(overrides.get(`lead:${ch.id}`)?.contentMd)
-    const articles: CompiledArticle[] = ch.articles.map((a) => {
-      const row = overrides.get(`article:${a.id}`)
-      const edited = !!(row && row.contentMd.trim().length > 0)
-      const picked = pickOriginal(bookLang, a)
-      const langUsed = picked.langUsed
-      const contentMd = cleanForManuscript(edited ? row!.contentMd : picked.content)
-      const wordCount = countWords(contentMd)
-      totalWords += wordCount
-      return {
-        id: a.id,
-        slug: a.slug,
-        displayTitle: bookLang === "en" ? a.title : langUsed === "vi" ? (a.titleVi ?? a.title) : a.title,
-        status: a.status,
-        tier: a.tier,
-        langUsed,
-        wordCount,
-        contentMd,
-        sources: mapSources(a.sources),
-      }
-    })
-    totalWords += countWords(lead)
-    return { id: ch.id, title: ch.title, number: ci + 1, lead, articles }
+    // CHƯƠNG HOÀN CHỈNH (TB chỉ thị 09/12): chương có body đã biên tập trọn →
+    // xuất MỘT khối liền mạch: body thay cho lead + từng bài rời (ảnh minh hoạ
+    // riêng từng bài + References rời đã bỏ khi biên tập; trích dẫn nằm trong
+    // References của sách).
+    const body = cleanForManuscript(overrides.get(`body:${ch.id}`)?.contentMd)
+    const hasBody = body.length > 0
+    const lead = hasBody ? "" : cleanForManuscript(overrides.get(`lead:${ch.id}`)?.contentMd)
+    const articles: CompiledArticle[] = hasBody
+      ? []
+      : ch.articles.map((a) => {
+          const row = overrides.get(`article:${a.id}`)
+          const edited = !!(row && row.contentMd.trim().length > 0)
+          const picked = pickOriginal(bookLang, a)
+          const langUsed = picked.langUsed
+          const contentMd = cleanForManuscript(edited ? row!.contentMd : picked.content)
+          const wordCount = countWords(contentMd)
+          totalWords += wordCount
+          return {
+            id: a.id,
+            slug: a.slug,
+            displayTitle: bookLang === "en" ? a.title : langUsed === "vi" ? (a.titleVi ?? a.title) : a.title,
+            status: a.status,
+            tier: a.tier,
+            langUsed,
+            wordCount,
+            contentMd,
+            sources: mapSources(a.sources),
+          }
+        })
+    totalWords += countWords(hasBody ? body : lead)
+    return { id: ch.id, title: ch.title, number: ci + 1, lead, body, articles }
   })
 
   const front = customOf("preface")
@@ -517,11 +562,16 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
   const allArticles = compiledChapters.flatMap((c) => c.articles)
   const stats: ManuscriptStats = {
     chapterCount: compiledChapters.length,
-    articleCount: allArticles.length,
-    publishedCount: allArticles.filter((a) => ["published", "scheduled"].includes(a.status)).length,
+    // CHẤT LIỆU GỐC của sách (kể cả chương đã biên tập trọn) — tiến độ sản xuất nội dung
+    articleCount: chapters.reduce((s, c) => s + c.articles.length, 0),
+    publishedCount: chapters.reduce(
+      (s, c) => s + c.articles.filter((a) => ["published", "scheduled"].includes(a.status)).length,
+      0,
+    ),
     totalWords,
     estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
-    editedSections: compiledChapters.filter((c) => c.lead.length > 0).length + overrides.size,
+    editedSections:
+      compiledChapters.filter((c) => c.lead.length > 0 || c.body.length > 0).length + overrides.size,
     missingVi: bookLang === "en" ? 0 : allArticles.filter((a) => a.langUsed === "en").length,
     bookLang,
     generatedAt: new Date().toISOString(),
