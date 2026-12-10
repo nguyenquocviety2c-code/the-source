@@ -292,8 +292,21 @@ export type ManuscriptStats = {
   chapterCount: number
   articleCount: number
   publishedCount: number
-  totalWords: number
-  estimatedPages: number
+  totalWords: number // tổng từ hiển thị của toàn bộ mục (đã biên tập + bài gốc chưa biên tập)
+  estimatedPages: number // quy đổi trang sách @300 từ/trang — trên totalWords
+  // FIX CHIA TRANG (TB chỉ thị 10/12 — "cách chia trang hơi không ổn"): tách bạch
+  // con số cũ trộn lẫn 2 loại từ khiến "≈ N trang" gây hiểu lầm (đếm cả chất liệu
+  // thô gồm refs/appendix rời sẽ bị lược khi biên tập):
+  //   · editedWords  — từ các MỤC ĐÃ BIÊN TẬP (body chương, lead, bài override,
+  //     preface/conclusion/references/appendix) = bản thảo in thật sự tồn tại
+  //   · editedPages  — trang in của riêng editedWords (quy ước 300 từ/trang)
+  //   · materialWords — từ BÀI GỐC của chương CHƯA biên tập (chất liệu thô, gồm
+  //     refs/appendix rời từng bài — sẽ lược khi gộp thành chương)
+  //   · pendingChapters — số chương chưa có body biên tập trọn
+  editedWords: number
+  editedPages: number
+  materialWords: number
+  pendingChapters: number
   editedSections: number // số mục đã có bản biên tập
   missingVi: number // sách VI: bài chưa có bản dịch VI · sách EN: luôn = 0 (chuẩn là EN)
   bookLang: "vi" | "en" // ngôn ngữ bản thảo (chỉ thị TB 09/12: sách RAG = EN)

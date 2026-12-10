@@ -315,6 +315,12 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
   // nội dung; editedSections đếm mục đã có bản biên tập (preface/lead/body/custom).
   const articleSections = sections.filter((s) => s.kind === "article")
   const totalWords = sections.reduce((s, x) => s + x.wordCount, 0)
+  // FIX CHIA TRANG (TB 10/12): tách bạch từ ĐÃ BIÊN TẬP vs CHẤT LIỆU THÔ — chip
+  // thống kê trước đây gộp chung thành "Tổng từ ≈ N trang" gây hiểu lầm.
+  const editedWords = sections.filter((s) => s.status === "edited").reduce((s, x) => s + x.wordCount, 0)
+  const materialWords = sections
+    .filter((s) => s.kind === "article" && s.status === "original")
+    .reduce((s, x) => s + x.wordCount, 0)
   const stats: ManuscriptStats = {
     chapterCount: chapters.length,
     articleCount: chapters.reduce((s, c) => s + c.articles.length, 0),
@@ -324,6 +330,10 @@ export async function manuscriptOutline(bookId: string): Promise<ManuscriptRespo
     ),
     totalWords,
     estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
+    editedWords,
+    editedPages: Math.round(editedWords / WORDS_PER_PAGE),
+    materialWords,
+    pendingChapters: chapters.filter((ch) => !(overrides.get(`body:${ch.id}`)?.contentMd ?? "").trim()).length,
     editedSections: sections.filter((s) => s.status === "edited").length,
     // sách VI: bài chưa có dịch → bản thảo tạm dùng EN · sách EN: luôn = 0 (chuẩn là EN)
     missingVi: bookLang === "en" ? 0 : articleSections.filter((s) => s.hasVi === false).length,
@@ -519,6 +529,9 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
   }
 
   let totalWords = 0
+  let editedWords = 0
+  let materialWords = 0
+  let editedSections = 0
   const compiledChapters: CompiledChapter[] = chapters.map((ch, ci) => {
     // CHƯƠNG HOÀN CHỈNH (TB chỉ thị 09/12): chương có body đã biên tập trọn →
     // xuất MỘT khối liền mạch: body thay cho lead + từng bài rời (ảnh minh hoạ
@@ -527,6 +540,9 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
     const body = cleanForManuscript(overrides.get(`body:${ch.id}`)?.contentMd)
     const hasBody = body.length > 0
     const lead = hasBody ? "" : cleanForManuscript(overrides.get(`lead:${ch.id}`)?.contentMd)
+    if (hasBody) editedSections += 1
+    else if (lead.length > 0) editedSections += 1
+    editedWords += countWords(hasBody ? body : lead)
     const articles: CompiledArticle[] = hasBody
       ? []
       : ch.articles.map((a) => {
@@ -537,6 +553,12 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
           const contentMd = cleanForManuscript(edited ? row!.contentMd : picked.content)
           const wordCount = countWords(contentMd)
           totalWords += wordCount
+          if (edited) {
+            editedWords += wordCount
+            editedSections += 1
+          } else {
+            materialWords += wordCount
+          }
           return {
             id: a.id,
             slug: a.slug,
@@ -557,7 +579,12 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
   const back = [customOf("conclusion"), customOf("references"), customOf("appendix")].filter(
     (x): x is CompiledCustom => x !== null,
   )
-  for (const c of [front, ...back]) if (c) totalWords += countWords(c.contentMd)
+  for (const c of [front, ...back]) {
+    const w = countWords(c.contentMd)
+    totalWords += w
+    editedWords += w
+    editedSections += 1
+  }
 
   const allArticles = compiledChapters.flatMap((c) => c.articles)
   const stats: ManuscriptStats = {
@@ -570,8 +597,11 @@ export async function compileManuscriptFull(bookId: string): Promise<CompiledBoo
     ),
     totalWords,
     estimatedPages: Math.round(totalWords / WORDS_PER_PAGE),
-    editedSections:
-      compiledChapters.filter((c) => c.lead.length > 0 || c.body.length > 0).length + overrides.size,
+    editedWords,
+    editedPages: Math.round(editedWords / WORDS_PER_PAGE),
+    materialWords,
+    pendingChapters: compiledChapters.filter((c) => c.body.length === 0).length,
+    editedSections,
     missingVi: bookLang === "en" ? 0 : allArticles.filter((a) => a.langUsed === "en").length,
     bookLang,
     generatedAt: new Date().toISOString(),

@@ -34,6 +34,7 @@ import {
 import { api, apiDelete, apiPut } from "@/lib/api-client"
 import { StatusBadge, TierBadge } from "@/components/app/badges"
 import { fmtDateTimeVN, relTime } from "@/components/app/format"
+import { ChapterPager } from "@/components/app/chapter-pager"
 import { Reader } from "@/components/app/reader"
 import {
   type ManuscriptResponse,
@@ -42,6 +43,7 @@ import {
   type ManuscriptSectionMeta,
   type ManuscriptSectionStatus,
   type ManuscriptSourceRef,
+  WORDS_PER_PAGE,
 } from "@/lib/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -486,19 +488,23 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
       </div>
 
       {/* ── Thống kê bản thảo ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* FIX CHIA TRANG (TB 10/12): chip "Tổng từ ≈ N trang" trước đây trộn 2 loại
+          từ (đã biên tập + chất liệu thô gồm refs/appendix rời sẽ lược khi gộp)
+          thành 1 con số trang gây hiểu lầm. Nay tách bạch 4 con số riêng. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
         {[
           { v: String(st.chapterCount), l: "Chương chủ đề" },
           { v: String(st.articleCount), l: `Bài (${st.publishedCount} đã đăng)` },
-          { v: nf(st.totalWords), l: "Tổng từ ≈ " + nf(st.estimatedPages) + " trang" },
-          { v: String(st.editedSections), l: "Mục đã biên tập" },
+          { v: nf(st.editedWords), l: "Từ đã biên tập (" + st.editedSections + " mục)" },
+          { v: "≈ " + nf(st.editedPages), l: "Trang in phần đã biên tập · 300 từ/trang" },
+          { v: nf(st.materialWords), l: "Chất liệu gốc chờ biên tập (" + st.pendingChapters + " chương)" },
           st.bookLang === "en"
             ? { v: "EN", l: "Sách tiếng Anh — bài bản gốc EN" }
             : { v: String(st.missingVi), l: st.missingVi > 0 ? "Bài chưa có bản VI" : "Đủ bản VI" },
           { v: relTime(st.generatedAt), l: "Cập nhật" },
         ].map((c, i) => (
           <div key={i} className="rounded-lg border p-2.5 space-y-0.5">
-            <div className={cn("text-base font-bold tabular-nums leading-none", i === 4 && st.bookLang === "vi" && st.missingVi > 0 && "text-chart-4")}>
+            <div className={cn("text-base font-bold tabular-nums leading-none", i === 5 && st.bookLang === "vi" && st.missingVi > 0 && "text-chart-4")}>
               {c.v}
             </div>
             <div className="text-[11px] text-muted-foreground leading-snug">{c.l}</div>
@@ -606,7 +612,12 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <StatusDot status={sec.status} />
                   <span>{STATUS_HINT[sec.status]}</span>
-                  <span>· {nf(sec.wordCount)} từ</span>
+                  <span>
+                    · {nf(sec.wordCount)} từ
+                    {sec.wordCount >= WORDS_PER_PAGE
+                      ? ` · ≈ ${Math.max(1, Math.round(sec.wordCount / WORDS_PER_PAGE))} trang in`
+                      : ""}
+                  </span>
                   {sec.updatedAt && <span>· lưu {fmtDateTimeVN(sec.updatedAt)}</span>}
                   {sec.langUsed && (
                     <Badge variant="outline" className={cn("h-4.5 px-1.5 text-[10px] gap-1", sec.langUsed === "en" && "text-chart-4 border-chart-4/40")}>
@@ -628,12 +639,18 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                 )}
               </div>
 
-              {/* thân mục: đọc hoặc sửa */}
+              {/* thân mục: đọc hoặc sửa — mục DÀI (>2 trang ước tính) đọc theo
+                  trang ≈300 từ kèm mục lục con theo heading (TB 10/12 — fix 1
+                  chương = 1 khối cuộn vô tận); mục ngắn đọc trọn như cũ */}
               {!editing ? (
                 <div className="space-y-3">
                   {sec.contentMd ? (
                     <Card className="p-4 md:p-6">
-                      <Reader contentMd={sec.contentMd} />
+                      {sec.wordCount > WORDS_PER_PAGE * 2 ? (
+                        <ChapterPager key={sec.key} contentMd={sec.contentMd} />
+                      ) : (
+                        <Reader contentMd={sec.contentMd} />
+                      )}
                     </Card>
                   ) : (
                     <div className="rounded-xl border border-dashed p-6 text-center space-y-2">
@@ -678,7 +695,7 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                         <ChevronLeft className="size-4" aria-hidden />
                       </Button>
                       <span className="text-[11px] text-muted-foreground tabular-nums">
-                        {idx + 1}/{data.sections.length}
+                        Mục {idx + 1}/{data.sections.length}
                       </span>
                       <Button
                         variant="outline"
@@ -695,7 +712,7 @@ export function BookEditor({ bookId, onBack }: { bookId: string; onBack: () => v
                     <Button variant="outline" size="sm" onClick={() => go(idx - 1)} disabled={idx <= 0}>
                       <ChevronLeft className="size-4" aria-hidden /> Trước
                     </Button>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{idx + 1}/{data.sections.length}</span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">Mục {idx + 1}/{data.sections.length}</span>
                     <Button variant="outline" size="sm" onClick={() => go(idx + 1)} disabled={idx >= data.sections.length - 1}>
                       Sau <ChevronRight className="size-4" aria-hidden />
                     </Button>
