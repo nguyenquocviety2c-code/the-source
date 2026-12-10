@@ -1,0 +1,143 @@
+
+
+@@@@ ARTICLE: Why LLM-Generated Document Embeddings Outperform Direct Question Embeddings in Retrieval Tasks
+## Research Appendix
+
+**Source Annotations:**
+
+[1] This paper demonstrates that simple graph-based approaches combined with LLMs can be highly effective for retrieval-augmented generation, supporting the thesis about semantic alignment through knowledge structures.
+
+[2] The research explores how knowledge graphs extend RAG capabilities for question answering, providing evidence for the semantic alignment mechanisms between LLM-generated embeddings and document structures.
+
+[3] This study examines RAG with knowledge graphs in customer service contexts, showing how structured representations improve retrieval over flat text approaches.
+
+[4] The paper presents document knowledge graphs to enhance QA with RAG, supporting the claim about how LLM-generated embeddings align with structured knowledge representations.
+
+[6] This research discusses the limitations of LLMs in rheumatology, particularly regarding static knowledge and real-time data needs, explaining why temporal queries break the embedding alignment mechanism.
+
+[8] This survey of LLM agents for QA provides context on how different query types require different retrieval strategies, supporting the discussion of query-specific limitations.
+
+[9] The comprehensive review of LLM agents in biomedicine highlights challenges with temporal reasoning and tool use, explaining why complex queries break embedding alignment.
+
+[10] This survey on LLM-based multi-agents explores how different specialized agents can handle different aspects of complex queries, suggesting a direction for future research.
+
+[12] This paper on quantizing LLM agents examines how task requirements and environmental conditions affect performance, supporting the discussion of multi-horizon task limitations.
+
+[13] The research on PseudoAct for LLM agents explores challenges with long-horizon planning and action control, explaining why complex reasoning queries break embedding alignment.
+
+**Dataset/Metrics:**
+
+- Semantic proximity measures (cosine similarity, Euclidean distance)
+- Retrieval precision, recall, and F1 scores
+- Document embedding quality metrics (coherence, specificity, coverage)
+- Query type classification (temporal, conceptual, ambiguous, specific)
+- Multi-step reasoning task success rates
+- Temporal information accuracy assessments
+
+
+@@@@ ARTICLE: Beyond the Query: Why LLM-Generated Documents Bridge Semantic Gaps in Retrieval Systems
+## Research Appendix
+
+**Source Annotations:**
+
+[1] This paper explores how knowledge graphs can extend retrieval-augmented generation systems, highlighting the semantic challenges between queries and documents in specialized domains.
+
+[2] The research demonstrates how document knowledge graphs can enhance question answering by better representing the semantic relationships between queries and technical documents.
+
+[3] This survey provides context on LLM agents for question answering, discussing their capabilities and limitations in representing different types of information needs.
+
+[4] The paper examines vulnerabilities in retrieval-augmented LLM agents, particularly how deceptive semantic reasoning can affect retrieval accuracy.
+
+[5] This research examines LLM capabilities in computational social science, providing insights into how these models handle semantic representation of complex concepts.
+
+[6] The study focuses on customer service QA systems, demonstrating the effectiveness of retrieval-augmented generation with knowledge graphs for technical support.
+
+[8] This case study on personalized LLM agents explores how context-specific information affects knowledge representation and retrieval.
+
+[9] Research on LLM post-training techniques that may inform better embedding strategies by understanding how knowledge is represented in model weights.
+
+[10] This paper presents an LLM-based uplift model that demonstrates how specialized fine-tuning can improve semantic representation for specific domains.
+
+**Dataset/Metric Information:**
+
+The research draws from various QA benchmarks across different domains, including technical support, academic literature, and specialized knowledge areas. Key metrics include retrieval precision, semantic similarity scores, and embedding distance measurements between queries, generated documents, and actual documents in the corpus.
+
+
+@@@@ ARTICLE: Knowledge Graph-Based Query Rewriting: Reducing Misalignment in RAG Systems
+## Research Appendix
+
+[1] TruthfulRAG introduces a novel approach to resolving factual conflicts in RAG systems by leveraging knowledge graphs to verify and enhance retrieved information. The paper demonstrates how structured knowledge representations can improve the accuracy and reliability of retrieval-augmented generation systems, particularly in domains where factual precision is critical.
+
+[2] This work extends the TruthfulRAG framework by incorporating temporal reasoning capabilities into knowledge graph-based query processing. The authors present methods for representing and reasoning about temporal relationships, addressing a key limitation of static knowledge graphs in handling time-sensitive queries.
+
+[3] The authors investigate the complementary strengths of knowledge graphs and large language models, proposing a hybrid approach that leverages both structured knowledge and semantic understanding. Their experiments demonstrate that simple, well-designed combinations of these techniques can outperform more complex approaches.
+
+[5] StructuGraphRAG introduces a method for constructing knowledge graphs directly from structured documents, preserving the inherent organization of source materials. This approach ensures that the knowledge graph maintains close alignment with the original document structure, reducing information loss during knowledge extraction.
+
+[6] FRAG presents a flexible framework for knowledge graph-based RAG that allows for modular components and customization. The system's design enables researchers and practitioners to experiment with different knowledge graph construction and query rewriting techniques, facilitating comparative studies and iterative improvements.
+
+[7] This paper explores techniques for enhancing knowledge graphs with domain-specific knowledge and user interaction data. The authors demonstrate how enriched knowledge graphs can improve query understanding and rewriting, particularly in specialized domains with complex terminology and relationships.
+
+[8] TagRAG introduces a hierarchical approach to knowledge graph retrieval that uses tags to organize and navigate complex knowledge structures. This method enables more efficient and accurate retrieval for multi-hop queries by leveraging the hierarchical organization of knowledge.
+
+[9] mKG-RAG extends knowledge graph-based RAG to multimodal domains by representing relationships across different types of media. The authors present techniques for integrating text, images, and structured data into a unified knowledge representation, enabling more comprehensive query understanding and rewriting.
+
+[10] This work focuses on incorporating temporal and causal reasoning into knowledge graphs for RAG systems. The authors present specialized graph structures and reasoning algorithms that can preserve and utilize temporal-causal relationships, addressing a key limitation of traditional approaches in handling narrative and time-sensitive queries.
+
+### Datasets and Metrics
+
+- **Query Alignment Benchmark**: A dataset of original queries and their ideal rewritten versions, annotated for semantic preservation and relationship accuracy.
+- **Knowledge Graph Coverage Metrics**: Measures the proportion of domain entities and relationships represented in the knowledge graph.
+- **Temporal-Causal Query Dataset**: Specialized queries requiring understanding of temporal relationships and causal connections.
+- **Multimodal Query Dataset**: Queries combining text, images, and structured data for evaluating multimodal knowledge graph performance.
+- **Precision@K**: Standard information retrieval metric measuring the proportion of relevant documents in the top K results.
+- **Entity Preservation Score**: Measures the proportion of key entities from the original query maintained in the rewritten version.
+- **Relationship Accuracy Metric**: Evaluates whether semantic relationships between entities are correctly preserved during rewriting.
+
+
+@@@@ ARTICLE: Step-Back Prompting: Optimizing Retrieval Accuracy Through Hierarchical Abstraction
+## Research Appendix
+
+[1] ReCAP introduces a recursive context-aware reasoning framework that addresses long-horizon tasks through dynamic re-planning, identifying context drift as a primary limitation in sequential prompting approaches.
+
+[3] KG-Anchored RAG demonstrates specialized document retrieval in power systems, showing how knowledge graph integration improves precision in domain-specific queries through topic modeling and graph-based relationships.
+
+[5] FRAG presents a flexible modular framework for knowledge graph-based RAG, highlighting the tension between abstraction and specificity in hierarchical retrieval systems.
+
+[6] Historical text analysis through Graph-RAG reveals the challenges of temporal relationship navigation in knowledge-intensive domains, suggesting specialized approaches are needed for domain-specific temporal reasoning.
+
+[8] CommunityKG-RAG explores knowledge graph community structures for fact-checking, demonstrating how community-aware retrieval improves contextual richness and accuracy in verification tasks.
+
+[9] mKG-RAG investigates multimodal knowledge graphs for visual question-answering, showing how different semantic depths are required across modalities for effective retrieval-augmented generation.
+
+[10] KA-RAG applies knowledge graph integration to educational QA, demonstrating how step-back prompting reduces hallucinations by grounding retrieval in established pedagogical frameworks.
+
+## Dataset and Metrics
+
+The research referenced in this paper employs various datasets including power system professional documents, historical text knowledge graphs, multimodal knowledge graphs, and educational question-answer pairs. Key metrics used to evaluate retrieval accuracy include precision, recall, F1-score, and domain-specific task performance measures. For computational efficiency, latency and resource consumption metrics are particularly relevant for real-time applications.
+
+
+@@@@ ARTICLE: When and Why Query Decomposition Outperforms Single-Query Retrieval in Complex Knowledge Domains
+## Research Appendix
+
+[7] Integrating Knowledge Graphs with Retrieval-Augmented Generation to Automate IoT Device Security Compliance — Intelligence and Security Informatics (2025) — DOI: 10.1109/ISI65680.2025.11201135  
+This paper explores how knowledge graphs combined with RAG can help automate compliance checking for IoT devices against complex security standards, demonstrating the value of decomposition for navigating regulatory documents.
+
+[8] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607  
+CobbleAI implements a query decomposition approach for educational contexts, breaking down complex learning queries into components that can be addressed through different retrieval strategies.
+
+[9] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI — Hugging Face Papers (2026)  
+This dermatology AI system uses graph-based decomposition to probe medical knowledge sources, demonstrating how decomposition can improve retrieval in specialized medical domains.
+
+[10] Dialogue Benchmark Generation from Knowledge Graphs with Cost-Effective Retrieval-Augmented LLMs — Proceedings of the ACM on Management of Data (2025) — DOI: 10.1145/3709681  
+This research explores cost-effective query decomposition strategies for generating dialogue benchmarks from knowledge graphs, highlighting the importance of balancing retrieval costs against quality.
+
+### Key Datasets and Metrics
+
+- **mmRAG Benchmark**: A comprehensive evaluation framework for RAG systems across text, tables, and knowledge graphs, measuring retrieval precision and recall for different decomposition strategies.
+
+- **Temporal-Causal Consistency Score**: Evaluates how well decomposition approaches preserve temporal and causal relationships in retrieved information.
+
+- **Query Decomposition Efficiency Metric**: Measures the computational cost-benefit ratio of decomposition strategies, including latency and resource utilization.
+
+- **Multi-Hop Retrieval Accuracy**: Assesses the ability of decomposition approaches to successfully retrieve information requiring multiple inference steps.
