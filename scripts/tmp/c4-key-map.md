@@ -100,3 +100,34 @@ Xuất qua app route /api/books/:id/export: PDF 5,5 MB (11,6s) — mục lục +
 liền mạch, đủ 9 mục 4.1-4.9, trích dẫn [81]/[95] có mặt, khối References ch4 + chú giải
 appendix ([86] RAPTOR) đúng vị trí; EPUB 10,4 MB (2,8s) HTTP 200. App stats sau đợt:
 28.907 từ đã biên tập / 7 mục đã biên tập / 5 chương chờ (ch5-ch9).
+
+## ĐỢT 5 CH3 — BỊ DỒN SỐ DO ĐỢT 5 CHƯƠNG 3 (11/12/2026, script c3-r5-finalize.ts)
+
+Ch3 rà mở rộng thêm 2 nguồn vào khối ch3 (bandit-rag [81] + gov-scheme [82] — gov chuyển
+MỤC THAM CHIẾU + chú giải về khối ch3 vì ch3 là nơi xuất hiện đầu) → toàn sách còn **96 mục
+liên tục [1]-[96]**, khối ch4 dồn còn 14 mục **[83]-[96]**. Bảng số MỚI của khối ch4 trong DB:
+
+| nguồn | số cũ | số MỚI |
+|---|---|---|
+| topology-hub | [81] | **[83]** |
+| megarag | [82] | **[84]** |
+| tcm-qa | [83] | **[85]** |
+| decision-columns | [84] | **[86]** |
+| from-rag-to-memory | [85] | **[87]** |
+| raptor | [86] | **[88]** |
+| gov-scheme | [87] | **[82]** (tái dùng — mốc đã ở khối ch3) |
+| medrag | [88] | **[89]** |
+| kg-guided | [89] | **[90]** |
+| sumedang | [90] | **[91]** |
+| decision-support | [91] | **[92]** |
+| long-context-scaling | [92] | **[93]** |
+| mirix2 | [93] | **[94]** |
+| embodied-harness | [94] | **[95]** |
+| dycraft | [95] | **[96]** |
+
+Đồng bộ đã ghi DB: body:cfbc638f dồn mọi trích theo map trên (map MỘT lần qua, giữ thứ tự
+nhóm gộp — vd [74, 83]→[74, 85], [92, 24]→[93, 24], [24, 95]→[24, 96], [82, 3]→[84, 3]);
+References khối ch4 dồn + xóa dòng gov-scheme; Appendix khối ch4 dồn 14 chú giải, chú giải
+gov-scheme chuyển về khối ch3. Kiểm chứng c3-r5-verify.mjs: body ch4 87 trích không treo,
+[82] gov tái dùng đúng, mọi chú giải khớp mục. Chi tiết đầy đủ: c3-key-map.md mục ĐỢT 5.
+27 số tái dùng [1]-[80] của ch4 KHÔNG đổi.

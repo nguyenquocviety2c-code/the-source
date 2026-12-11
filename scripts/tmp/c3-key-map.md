@@ -83,3 +83,76 @@ Xuất bản thử qua app (route /api/books/:id/export):
   (3 heading "Annotated sources" ch1/ch2/ch3) đúng vị trí.
 - EPUB 12,4 MB (2,9s): HTTP 200.
 Commit tư liệu + push 2 repo public + backup private (xem git log commit "đợt 1-3").
+
+## ĐỢT 4 — RÀ SOÁT BIÊN TẬP VIÊN TOÀN VĂN (11/12/2026, sau khi TB yêu cầu hoàn đủ 6 đợt)
+
+- Tỷ lệ giữ nguyên liệu (c3-r4-retention.mjs, 2 thước đo): ch1 54,2% (toàn bộ)/77,5% (core),
+  ch2 46,7%/62,6%, ch3 21,7%/27,9% → đợt 5 mục tiêu ~46% thước toàn bộ ≈ 8.530 từ body
+  (hiện 4.023 → cần +~4.500). Lưu ý: ch1 thực đo 54,2%, ch2 46,7% — "≈46%" là mốc ch2.
+- Worklist khôi phục: **c3-r4-restore-candidates.md** — 27 mục theo 7 bài gốc, ưu tiên
+  C/V/T, đích danh ~+3.200 từ, phần bù còn lại giãn chiều sâu các đoạn nén.
+- Rà 48 con số (c3-r4-numcheck.mjs): **2 lỗi số học kế thừa từ nguồn + 1 diễn đạt — đã vá DB**
+  (c3-r4-patch.mjs, body 4.019 → 4.023 từ, 84 trích dẫn không đổi, verify đạt):
+  1. §3.2 1/3+1/5+1/8≈0.608 (sai; =0,658, lập luận chỉ đúng khung k=60) → viết lại khung k:
+     1/63+1/65+1/68 ≈ 0,046 > 1/61 ≈ 0,016.
+  2. §3.6 "9.5% accuracy drop" mâu thuẫn nội bộ nguồn (0.385→0.352 = 8,6%) → "8.6% MRR drop".
+  3. §3.6 O(n×m) "in query and document count" → "in query length and document count".
+- Chuyển tiếp ch2↔ch3 ↔ ch3→ch4 khớp tiêu đề ch4 thực tế; hành văn sạch.
+- **Đánh dấu cho đợt 5**: bandit-rag + gov-scheme = 2 nguồn mới ch3, TB duyệt biểu [81]+[82].
+  Lưu ý gov-scheme HIỆN LÀ [87] TRONG KHỐI CH4 (ch4 hoàn tất đợt trước đã trích) → đợt 5
+  chuyển mục về khối ch3, dồn khối ch4: [81]-[95] → [83]-[97], đồng bộ body/appendix ch4.
+  STAR-RAG = [6], KG-Anchored RAG = [41] đã có trong sách → mục 1.3 khôi phục tái dùng số cũ.
+
+## ĐỢT 5 — RÀ SOÁT MỞ RỘNG, ĐÃ GHI DB (11/12/2026, script c3-r5-finalize.ts)
+
+Body giãn nở **4.023 → 8.133 từ** (worklist 27 mục c3-r4-restore-candidates.md khôi phục hết +
+giãn chiều sâu 5 khu A1/A2/A4/A5/A7; nguyên liệu đáng giữ đã hết — TB chỉ thị: chiều sâu là
+trọng tâm, không chẩn độ dài). Tỷ lệ giữ nguyên liệu (c3-r5-retention.mjs): **43,9%** thước
+toàn bộ (ch1 54,2% · ch2 46,7%) · **56,5%** thước core (ch2 62,6%) — sai số 2 điểm so mốc
+46% trong phạm vi chấp nhận của đợt 4. Trích dẫn: 192 lượt (34 nhóm gộp), 44 nguồn duy nhất.
+
+**Bảng số đã chốt đợt 5 (toàn sách [1]-[96] liên tục, 96 mục):**
+- KHỐI CH3 = [55]-[82]: 26 mục cũ [55]-[80] giữ nguyên + **bandit-rag=81** (AAAI 2025, DOI
+  10.1609/aaai.v39i12.33380) + **gov-scheme=82** (arXiv 2026 — mốc CHUYỂN từ khối ch4 [87]).
+  Trích mới: [81] §3.2 (giới hạn tĩnh/non-stationary) + §3.3 (hướng nghiên cứu bandit);
+  [82] §3.2 (biến thể: lexical exact-match / semantic conceptual) + §3.5 (multilingual frontier).
+  STAR-RAG [6] + KG-Anchored RAG [41] tái dùng ở §3.2 cuối.
+- KHỐI CH4 dồn: [81]-[86] +2 → [83]-[88]; gov-scheme [87]→[82] (mục + chú giải về khối ch3);
+  [88]-[95] +1 → [89]-[96]. Áp map MỘT lần qua mọi nhóm [n, m] giữ thứ tự xuất hiện
+  (ví dụ [92, 24]→[94, 24]; [82, 3]→[84, 3]; [87] trong body ch4 → [82] tái dùng).
+  Lưu ý: ước tính đợt 4 "→[83]-[97], tổng 97 mục" sai — gov rời khối nên tổng đúng = **96**,
+  khối ch4 = [83]-[96] (14 mục, [89] không trống). Đã rollback lần chạy sai (c3-r5-rollback.ts)
+  rồi ghi lại đúng.
+- Appendix: khối ch3 28 chú giải (+2 mới theo c3-r5-annotations.md); khối ch4 14 chú giải dồn số,
+  chú giải gov-scheme chuyển khối ch3.
+
+**ĐÃ GHI DB (4 section):** body:da3926a2 8.133 từ · references 96 mục liên tục [1]-[96]
+(khối ch3 28 mục [55]-[82] · khối ch4 14 mục [83]-[96]) · body:cfbc638f dồn số toàn bộ
+(87 trích, [82] gov tái dùng, không còn [81]-[95] cũ) · appendix 28+14 chú giải khớp mục.
+**Kiểm chứng c3-r5-verify.mjs ĐẠT HẾT:** đánh số liên tục 1-96 không trùng thiếu, gov-scheme
+1 mục duy nhất, không trích treo 2 chương, mọi chú giải khớp mục References, render marked sạch,
+không dấu Việt/CJK (Σ× ký tự toán hợp lệ giữ từ đợt 1-3).
+
+Tư liệu đợt 5: c3-r5-draft.md (bản thảo giãn nở) · c3-r5-part1/2/3.md (viết theo phần) ·
+c3-r5-annotations.md (2 chú giải mới) · c3-r5-finalize.ts (script chốt + map dồn + guard
+idempotent) · c3-r5-rollback.ts (đã dùng 1 lần khi phát hiện map +2 sai) · c3-r5-verify.mjs
+(kiểm chứng tổng thể 8 bước) · c3-r5-retention.mjs/.txt (đo tỷ lệ) · c3-r5-dump.ts + dump
+c3-r5-ch3-body/ch4-body/refs/appendix (trạng thái trước ghi).
+
+## ĐỢT 6 — CHỐT CHƯƠNG (11/12/2026, TB chỉ thị bỏ xuất bản thử PDF/EPUB đợt này)
+
+Kiểm chứng tổng thể cuối:
+- c3-r5-verify.mjs (8 bước) ĐẠT HẾT: References 96 mục liên tục [1]-[96] (khối ch1 31 [1-31]
+  · ch2 23 [32-54] · ch3 28 [55-82] · ch4 14 [83]-[96], không trùng); gov-scheme 1 mục duy nhất
+  [82] + bandit-rag [81] ở khối ch3; body ch3 192 trích + body ch4 87 trích không treo, không
+  vượt khối; 28+14 chú giải khớp mục; render marked sạch; không ký tự Việt/CJK.
+- c3-r6-heading-check.mjs (thay soi bản in): 9 mục 3.1-3.9 liền mạch đúng thứ tự, 8.133 từ,
+  0 placeholder {{}} sót, 34 nhóm gộp [n, n] — khớp đợt 5.
+- App stats (route /manuscript, pm2 online): **33.190 từ đã biên tập / 7 mục / 5 chương chờ**
+  (totalWords 154.180 · editedPages 111).
+- Theo chỉ thị TB: KHÔNG xuất bản thử PDF/EPUB đợt này — kiểm cấu trúc qua DB thay route export.
+- Commit "rà soát chương 3" (gộp tư liệu đợt 4-6: c3-r4-* 9 tệp + c3-r5-* 18 tệp +
+  c3-r6-heading-check.mjs + key-map c3/c4 cập nhật dồn số) → push public + mirror + backup private.
+
+**CHƯƠNG 3 HOÀN TẤT 6/6 ĐỢT** (đợt 1 biên tập · đợt 2 chốt số · đợt 3 kiểm xuất + lưu kho ·
+đợt 4 rà biên tập viên toàn văn · đợt 5 rà soát mở rộng · đợt 6 chốt chương).

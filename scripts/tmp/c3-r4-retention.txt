@@ -1,0 +1,4 @@
+ch1: body 6491 | core 8377 = 77.5% | toàn bộ 11975 = 54.2%
+ch2: body 5535 | core 8845 = 62.6% | toàn bộ 11853 = 46.7%
+ch3: body 4019 | core 14393 = 27.9% | toàn bộ 18544 = 21.7%
+CH3 cần khôi phục ~4511 từ để đạt 46% (thước toàn bộ)

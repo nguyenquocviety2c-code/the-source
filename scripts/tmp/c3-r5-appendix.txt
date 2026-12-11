@@ -1,0 +1,268 @@
+## Chapter 1 — The RAG Evolution Map
+
+This chapter synthesised five research threads into one continuous narrative of how retrieval-augmented generation outgrew its earliest pipeline form. This appendix preserves the research foundation beneath that narrative: an annotated guide to the chapter's sources, keyed to the numbered entries in the References section of this book, followed by the datasets, metrics, and implementation parameters that the underlying studies used.
+
+### Annotated sources
+
+**[1] A Survey of Knowledge Graph Enhanced Retrieval-Augmented Generation.** The survey that anchors the chapter's opening. It establishes the foundational problem of RAG — the static nature of LLM knowledge and hallucination in high-stakes applications — and provides a thorough analysis of the evolution from basic text retrieval to sophisticated knowledge-graph integration, identifying the field's key challenges and opportunities.
+
+**[2] Graph RAG: Enhancing Retrieval-Augmented Generation with Knowledge Graphs.** A journal-length examination of how knowledge graphs enhance retrieval-augmented generation, with practical implementations and performance metrics across application domains — evidence that graph structure was a measurable improvement rather than a niche refinement.
+
+**[3] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation.** The chapter's counterpoint on complexity: it demonstrates the complementary roles of graphs and large language models in knowledge-graph-based RAG, showing that even simple graph structures can significantly improve retrieval effectiveness when properly integrated with LLM capabilities.
+
+**[4] StructuGraphRAG: Structured Document-Informed Knowledge Graphs for Retrieval-Augmented Generation.** Constructs structured document-informed knowledge graphs for more effective retrieval-augmented generation, aimed at complex reasoning tasks that require both structured and unstructured knowledge.
+
+**[5] CommunityKG-RAG: Leveraging Community Structures in Knowledge Graphs for Advanced Retrieval-Augmented Generation in Fact-Checking.** A zero-shot framework that overcomes early RAG's habit of ignoring entity relationships by integrating community structures from knowledge graphs — producing context-rich fact-checking that identifies and verifies claims across multiple sources.
+
+**[6] STAR-RAG: Structure-Aware Graph Retrieval for Retrieval-Augmented Generation on Knowledge Graphs.** Addresses the noisy multi-hop retrieval of early KG-RAG systems with a structure-aware framework that coordinates semantic and topological information for candidate scoring. It identifies weakly relevant relations in multi-hop graph expansions; the reported evaluation measures a 28% improvement in answer accuracy while reducing computational overhead by 22%.
+
+**[7] From vectors to knowledge graphs: A comprehensive analysis of modern retrieval-augmented generation architectures.** The comprehensive review of the field's architectural evolution from vector-based systems to knowledge-graph implementations, with detailed analysis of how structural choices affect system performance across domains — the map on which this book's early chapters are drawn.
+
+**[8] Knowledge graph-based retrieval-augmented generation on enterprise knowledge graphs.** The reality check on transfer: early KG-RAG methods evaluated on open-domain knowledge graphs fail in dense enterprise settings because search expansion goes uncontrolled, and the study argues for industrial-specific adaptations.
+
+**[9] SimGRAG: Leveraging Similar Subgraphs for Knowledge Graphs Driven Retrieval-Augmented Generation.** Improves retrieval precision by considering structural similarity — matching similar subgraphs rather than individual entities.
+
+**[10] TagRAG: Tag-guided Hierarchical Knowledge Graph Retrieval-Augmented Generation.** A tag-guided hierarchical system that addresses the fragment-level retrieval limits of traditional approaches through hierarchical knowledge organisation.
+
+**[11] Stepwise Contrastive Reasoning for Retrieval-Augmented Generation over Knowledge Graphs.** Presents a multi-stage reasoning process that iteratively refines understanding through contrastive analysis, improving the depth and completeness of retrieved information — while critiquing early KG-RAG's reliance on costly fine-tuning and offering a lightweight stepwise framework for navigating deep graph structures in multi-hop reasoning.
+
+**[12] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation.** Ensures both depth and faithfulness in LLM reasoning through structured guidance along knowledge-graph relationships, addressing limitations in the depth and completeness of retrieved information for complex reasoning tasks.
+
+**[13] TruthfulRAG: Resolving Factual-level Conflicts in Retrieval-Augmented Generation with Knowledge Graphs.** Identifies a critical limitation of early RAG — the inability to resolve conflicts between retrieved external knowledge and an LLM's internal parametric knowledge — and resolves them with knowledge-graph-based verification. The reported evaluation measures a 34% reduction in hallucinations while maintaining response relevance.
+
+**[14] TRIO: Task Refinement with Individual Optimization for Retrieval-Augmented Generation.** Addresses inadequate retrieval performance across diverse tasks through task refinement with individual optimization — task-specific strategy selection rather than one pipeline for every query.
+
+**[15] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA.** Extends the chapter's argument to multimodal territory: it overcomes the reliance of early RAG-VQA on unstructured documents by integrating multimodal knowledge graphs that preserve structural relations, demonstrating significant improvements in answer accuracy on knowledge-intensive visual question answering.
+
+**[16] Agentic Artificial Intelligence (AI): Architectures, Taxonomies, and Evaluation of Large Language Model Agents.** The taxonomy of agentic AI systems behind the chapter's closing thread, with detailed analysis of how control mechanisms interact with the intervention points of complex RAG architectures.
+
+**[17] Domain-Specific Retrieval-Augmented Generation Using Vector Stores, Knowledge Graphs, and Tensor Factorization.** Tackles domain-specific hallucination by combining an ontology, vector stores, and tensor factorization. The comparative study provides empirical evidence that intervention-point selection correlates strongly with domain requirements, with the reported evaluation measuring a 25% retrieval-accuracy improvement in specialised domains over single-modality approaches.
+
+**[18] mmRAG: A Modular Benchmark for Retrieval-Augmented Generation over Text, Tables, and Knowledge Graphs.** The benchmark that evaluates RAG systems across knowledge modalities and intervention points, providing standardised metrics for comparing architectural approaches.
+
+**[19] Exploring Large Language Model-Based Intelligent Agents: Definitions, Methods, and Prospects.** A systematic review of intelligent-agent architectures, with particular attention to how intervention points in the pipeline affect system behaviour and performance.
+
+**[20] Incentivizing Self-Learning in Large Language Models via Reinforcement Learning.** Explores problem-solving in unfamiliar domains that requires tightly coupled knowledge acquisition and reasoning — beyond simple factual retrieval.
+
+**[21] Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents.** Introduces SparseRead, which reduces token consumption by reading only the necessary evidence — making retrieval more cost-effective for certain applications.
+
+**[22] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs.** A system built around budget constraints and data-residency requirements: local LLM inference with retrieval-augmented generation and automatically constructed knowledge graphs.
+
+**[23] MemOnce: A Scalable Memory Architecture for Large Language Models.** Presents a memory architecture that maintains reusable memory states for future inference in long-horizon interactions.
+
+**[24] A Survey of Agentic Reasoning for Large Language Models: Towards Recursively Self-Improving and Collective Agents.** Charts the paradigm shift toward treating LLMs as reasoning agents capable of recursively self-improving in open-ended environments.
+
+**[25] PilotRL: Training Language Model Agents via Global Planning-Guided Progressive Reinforcement Learning.** Trains LLM agents via global planning-guided progressive reinforcement learning. Its trajectory argument — that optimal architectures may evolve over time, starting simple and incorporating more complex strategies — mirrors the chapter's own evolutionary arc.
+
+**[26] Perceptual Generalization and Context in a Network Memory Inspired Long-Term Memory for Artificial Cognition.** The foundational long-term-memory work behind the chapter's discussion of context handling: memory structures that accommodate progressive acquisition of experience-based decision capabilities.
+
+**[27] Modular RAG: Transforming RAG Systems into LEGO-like Reconfigurable Frameworks.** The compositional framing the chapter leans on when it describes reconfigurable pipelines: RAG systems as LEGO-like frameworks whose components can be recombined.
+
+**[28] Respecting Temporal-Causal Consistency: Entity-Event Knowledge Graphs for Retrieval-Augmented Generation.** Maintains temporal consistency in RAG through entity-event knowledge graphs; the reported evaluation measures a 31% improvement on narrative documents with temporal structures.
+
+**[29] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures in Large Language Model Agents.** The failure-mode synthesis behind the newsroom thread: common failure patterns in multi-step planning and tool use, directly relevant to designing complex RAG pipelines for news applications.
+
+**[30] Knowledge graph-extended retrieval augmented generation for question answering.** A training-free RAG-KG integration that pairs the LLM's natural-language interaction with the knowledge graph's coverage, overcoming both the LLM's knowledge gaps and the KG's interaction limits while remaining adaptable across different knowledge graphs.
+
+**[31] Large Language Model Agents in Dynamic Mine Planning: Challenges, Opportunities, and Future Directions.** Outside the news domain but directly relevant to it: the challenges of implementing LLM agents in complex, dynamic environments, and of maintaining consistency across heterogeneous data sources — the same challenge news RAG pipelines face.
+
+### Datasets and evaluation metrics
+
+**Open-domain QA benchmarks.** The foundational generation was evaluated on the open-domain question-answering benchmarks of its era — the datasets behind Lewis's RAG, REALM, and FiD — and on knowledge-intensive tasks. Later studies added the still-standard trio of Natural Questions, TriviaQA, and HotpotQA, with performance measured by retrieval precision, recall, F1-score, and factuality accuracy (through human evaluation and automated verification systems).
+
+**KG-RAG evaluation.** KG-RAG variants were additionally measured on multi-hop reasoning success, entity-linking accuracy, and the structural relevance of retrieved information, evaluated across both general and domain-specific QA to assess factual accuracy.
+
+**Modality-spanning benchmarks.** The mmRAG benchmark covers text, tables, and knowledge graphs with standardised metrics for retrieval accuracy, generation quality, and latency. TruthfulRAG contributes factual-consistency benchmarks for KG-based interventions at different pipeline stages, while enterprise knowledge-graph repositories and multimodal VQA datasets complete the set for domain-specific and multimodal evaluation.
+
+**Editorial metrics (newsroom thread).** The news production analysis used a journalistic factuality dataset of 10,000 verified claims, plus purpose-built measures: temporal consistency across story updates, source-attribution accuracy, retrieval relevance on a 1–10 scale, and an operational cost index comparing five-year total cost of ownership between custom and framework-based approaches.
+
+**Spectrum decision metrics.** The retrieval-spectrum thread compared RAG, fine-tuning, long-context, and agentic retrieval on query complexity, token efficiency, knowledge-freshness requirements, source-tracing capability, and computational cost, to locate the transition thresholds between architectures.
+
+**Implementation parameters.** Across the studies, the decisive parameters were the retriever (dense vector retrieval for kNN-LM; sparse or dense for open-domain QA), the external memory (parametric vs non-parametric; static document stores vs dynamic knowledge graphs), and the generator architecture (standard LLMs vs specialised multi-document fusion architectures such as FiD).
+
+## Chapter 2 — Query Transformation — Fixing the Input
+
+This chapter followed the first intervention point in the pipeline — the query itself — through four moves: hypothetical-document generation, knowledge-graph rewriting, step-back abstraction, and decomposition. This appendix preserves the research foundation beneath that narrative: an annotated guide to the sources this chapter introduced into the book's bibliography, keyed to the numbered entries in the References section, followed by the datasets, metrics, and implementation parameters the underlying studies used. Sources this chapter shares with Chapter 1 are annotated there.
+
+### Annotated sources
+
+**[32] Retrieval-Augmented Generation with Knowledge Graphs for Customer Service Question Answering.** The customer-service study that anchors the chapter's semantic-gap argument. It shows how structured representations improve retrieval over flat text in technical-support corpora — the canonical case of users who do not speak the document collection's terminology — and provides the evidence that generated documents act as translators between the user's register and the corpus's.
+
+**[33] Document Knowledge Graph to Enhance Question Answering with Retrieval Augmented Generation.** The document-side complement to the query-side argument: organising the corpus itself into document knowledge graphs improves question answering by representing the semantic relationships between queries and technical documents more faithfully than flat stores — and its expansion behaviour is also the evidence for the specificity-dilution breaking point, where generation widens a narrow question past the documents that would have matched it.
+
+**[34] From chat to act: large language model agents and agentic AI as the next frontier of AI in rheumatology.** The temporal-failure citation of the chapter: a domain where clinical guidance shifts on schedule, static model knowledge demonstrably cannot serve questions whose answers change, and the literature says so plainly. It is the standing warning that generated documents describe the world as it was at the training cutoff.
+
+**[35] Large Language Model Agents for Biomedicine: A Comprehensive Review of Methods, Evaluations, Challenges, and Future Directions.** The biomedical agents review behind two breaking points: multi-step temporal reasoning (where embeddings lose the chronological structure that time-organised documents carry) and tool/external-data boundaries (where the model's internal representation does not contain the answer at all).
+
+**[36] A Survey of Large Language Model Agents for Question Answering.** The survey that frames the agent-side context: capabilities and limitations of LLM agents in question answering, the meta-knowledge boundary (content yes, corpus statistics no), and the conversational-context failures that one-shot expansion cannot serve. It also supplies the ambiguity argument — generated documents commit to one interpretation of an ambiguous question.
+
+**[37] FRAG: A Flexible Modular Framework for Retrieval-Augmented Generation based on Knowledge Graphs.** The framework cited across three of the chapter's moves — graph traversal in rewriting, precision gains with coverage caveats, and the diminishing-returns curve for step-back depth — FRAG's modular design is the working evidence that graph-based query transformation is a composable, tunable component rather than a monolithic commitment.
+
+**[38] Enhancing Retrieval Augmented Generation Systems with Knowledge Graphs.** The knowledge-graph-quality citation: enrichment techniques for domain-specific graphs improve rewriting in well-curated fields, while sparsely formalised domains fail — including the quieter risk that a biased graph rewrites with the bias intact, the standing caveat on structure-dependent transformation.
+
+**[39] ReCAP: Recursive Context-Aware Reasoning and Planning for Large Language Model Agents.** The context-drift citation: sequential retrieval dilutes the original goal through successive attempts, the drift persists regardless of model size (marking it structural, not a capacity problem), and recursive re-planning is the repair. The chapter's step-back section is built on this finding.
+
+**[40] KA-RAG: Integrating Knowledge Graphs and Agentic Retrieval-Augmented Generation for an Intelligent Educational Question-Answering Model.** The educational deployment behind the hallucination-suppression claim: grounding retrieval in conceptual relationships and established pedagogical frameworks — with conceptual consistency checked before integration — measurably raises answer accuracy. Step-back as quality control, not just context widening.
+
+**[41] KG-Anchored RAG: Retrieval-Augmented Generation for Power System Professional Documents Integrating Topic Modeling and Knowledge Graphs.** The power-systems study that calibrates step-back depth by domain specificity: documents mixing tight technical specification with broad operational principle profit from intermediate abstraction — terminology preserved, wider principles connected — rather than maximal generality.
+
+**[42] Research on Graph-Retrieval Augmented Generation Based on Historical Text Knowledge Graphs.** The historical-text study making the same demand in the temporal dimension: navigating time-structured knowledge requires retrieval depth that respects the chronology the question implies — the chapter's evidence that abstraction level is not one parameter but several, one per structure of the material.
+
+**[43] HybridRAG: Integrating Knowledge Graphs and Vector Retrieval Augmented Generation for Efficient Information Extraction.** The cost-discipline citation of the decomposition section: combining knowledge-graph and vector retrieval so each sub-query runs against the store it suits, executing only the sub-queries that promise value — the working template for the routing that keeps multi-query pipelines affordable.
+
+**[44] Integrating Knowledge Graphs with Retrieval-Augmented Generation to Automate IoT Device Security Compliance.** The production pattern for decomposition outside the benchmark world: regulatory compliance decomposes long standards documents into checkable obligations and walks each against device evidence — monolithic retrieval fails not on accuracy but on tractability.
+
+**[45] Dialogue Benchmark Generation from Knowledge Graphs with Cost-Effective Retrieval-Augmented LLMs.** The budget-decision citation: decomposition treated as an allocation problem, balancing retrieval spend against benchmark quality, with the cost-effectiveness frontier measured rather than assumed — the discipline the chapter argues every transformation pipeline needs.
+
+**[46] Memory poisoning attacks on retrieval-augmented Large Language Model agents via deceptive semantic reasoning.** The security citation behind the chapter's plausibility warning: retrieval-augmented agents are vulnerable to deceptive semantic reasoning that poisons the very store they trust — the reason a generated document must be treated as a probe, never as evidence.
+
+**[47] Large Language Model Based Multi-agents: A Survey of Progress and Challenges.** The multi-agent survey behind the frontier's representation proposal: specialised agents handling different aspects of a complex query — temporal reasoning, conceptual relationships, domain-specific knowledge — with their contributions combined into a composite representation no single expansion could produce.
+
+**[48] SteerDistill: Quantizing LLM Agents via Closed-Loop Teacher Steering.** Cited for the long-horizon boundary: task requirements and environmental conditions evolve, and static document embeddings cannot represent information needs that change through interaction.
+
+**[49] PseudoAct: Leveraging Pseudocode Synthesis for Flexible Planning and Action Control in Large Language Model Agents.** The long-horizon planning and action-control citation behind the multi-step reasoning breaking point — why complex reasoning queries oversimplify in generation and lose the nuance specialist documents match on.
+
+**[50] Can Large Language Models Transform Computational Social Science?** Cited for how large models handle semantic representation of complex concepts — context for embedding techniques that could preserve query-specific nuances without full document expansion.
+
+**[51] Personal Large Language Model Agents: A Case Study on Tailored Travel Planning.** The case study behind the personalisation breaking point: context-specific, user-dependent information that generic document generation cannot represent — the generated text describes the topic, not the person asking.
+
+**[52] The Surprising Effectiveness of Deleting Weights in LLM Post-Training.** Post-training research cited alongside [50]: understanding how knowledge is represented in model weights may inform embedding strategies that better preserve the semantic essence of compressed queries.
+
+**[53] LCM-Promo: An LLM-Based Uplift Model for Promotion Allocation.** The domain-specific fine-tuning citation for user-targeted retrieval: specialised models improving semantic representation for particular domains — the promotion-targeting case for queries that depend on who is asking.
+
+**[54] Explicit Style Extraction for Personalized Long-Form Text Generation.** The style-preservation citation for step-back: extracting and holding the user's stylistic voice so abstraction does not buy accuracy at the price of tone.
+
+
+### Datasets and evaluation metrics
+
+**Alignment measures (query rewriting).** The instrument panel for any transformation this book covers: semantic-similarity scores between original and rewritten queries, entity-preservation rates (which key concepts survived the rewrite), and relationship-accuracy metrics (whether the connections between entities were kept) — alongside precision@k over the retrieved results and multi-hop retrieval accuracy for compound questions.
+
+**Query-type taxonomies.** The embedding-alignment studies classified queries by type — temporal, conceptual, ambiguous, highly specific — and measured per type: retrieval precision, recall, and F1; embedding-distance measures between query, generated document, and corpus documents; and multi-step reasoning task success rates. The classification is the design tool: it is how a routing layer decides which transformation a query deserves.
+
+**Domain-specific corpora.** The step-back line evaluated on power-system professional documents, historical-text knowledge graphs, multimodal knowledge graphs, and educational question–answer pairs — with latency and resource-consumption metrics counted alongside accuracy, because abstraction that cannot meet its latency budget is not deployed.
+
+**Decomposition cost accounting.** The decomposition studies measured the cost-benefit ratio directly: sub-query count against corpus size, latency and resource utilisation per strategy, temporal-causal consistency of retrieved material, and post-retrieval processing load — the ledger that shows total cost falling on complex questions even as the retrieval line rises.
+
+**Implementation parameters.** Across the studies the decisive parameters were the abstraction depth chosen per query (non-linear in complexity, diminishing past roughly two levels), the graph-coverage of the domain (which bounds rewriting quality), the routing threshold between direct, transformed, and decomposed retrieval, and the representation strategy hybrid — direct query embeddings for temporal and meta queries, generated documents for conceptual and terminology-gap queries, both fused where the query type is mixed.
+
+**Proximity and behavioural measures (embedding-alignment studies).** The embedding-alignment line measured semantic proximity directly — cosine similarity and Euclidean distance between query, generated document, and corpus documents — alongside document-embedding quality metrics (coherence, specificity, coverage), retrieval precision, recall, and F1, and multi-step reasoning success rates, with queries classified by type (temporal, conceptual, ambiguous, specific) so per-type results could be compared. The rewriting line added behavioural evidence: A/B tests across thousands of real queries, measured on click-through rate and answer relevance, plus knowledge-graph coverage metrics (the proportion of domain entities and relationships the graph actually represents), entity-preservation scores, relationship-accuracy metrics, and precision@K — with purpose-built query-alignment benchmarks pairing original queries with their ideal rewrites, and temporal-causal and multimodal query datasets for the structures this chapter keeps insisting on.
+
+## Chapter 3 — Fusion & Rerank — Merging Retrieval Streams
+
+This chapter followed the second intervention point of the pipeline — the merge. Fusion took the streams that refuse to share a scale and combined them by rank; reranking took the survivors and looked again, from the paradox of refinement that hurts, through multi-vector matching, to listwise judgement and its crossover point. This appendix preserves the research foundation beneath that narrative: an annotated guide to the sources this chapter introduced into the book's bibliography, keyed to the numbered entries in the References section, followed by the datasets, metrics, and implementation parameters the underlying studies used. Sources this chapter shares with earlier chapters are annotated there.
+
+### Annotated sources
+
+**[55] МОДИФІКАЦІЯ МЕТОДУ RECIPROCAL RANK FUSION ДЛЯ ПОЛІПШЕННЯ РЕЗУЛЬТАТІВ ГІБРИДНОГО ПОШУКУ У ІНФОРМАЦІЙНИХ СИСТЕМАХ З ВЕКТОРНИМИ БАЗАМИ ДАНИХ.** The chapter's opening anchor for both the problem and the operator: this study of hybrid search systems that combine vector databases with traditional lexical retrieval shows why standard fusion underperforms — score distributions and relevance relationships that refuse to line up — and modifies the standard RRF algorithm accordingly, with measured precision and recall gains. It supplies the fusion-problem section's core claims and the mathematical-foundation section's discussion of the smoothing constant and the non-linear treatment of rank differences.
+
+**[56] A rank fusion approach based on score distributions for prioritizing relevance assessments in information retrieval evaluation.** The foundational fusion paper behind the chapter's normalisation critique: it introduces rank-fusion methods grounded in score distributions and demonstrates, on TREC evaluations, their advantages over linear combination. It is the source for the argument that normalisation is a per-distribution repair that silently presumes the distributions mean the same thing — and that even compatible-looking scales can rank-reversely disagree, so any fusion keyed to raw numbers inherits the disagreement instead of resolving it.
+
+**[57] Sparse-Dense Fusion with Reciprocal Rank Fusion for Hallucination-Mitigated Clinical Knowledge Retrieval.** The clinical anchor of the chapter: a hybrid RAG framework fusing sparse lexical matching with dense semantic retrieval through RRF, measurably reducing hallucination in medical question answering by grounding responses in retrieved evidence. It supplies the stakes of the fusion problem — correlated single-method failures that a system which must not hallucinate cannot fall back on — the consensus-weighting and depth-robustness properties in the mathematics section, and the evidence that the union of sparse and dense top ranks is harder for a model to bluff past.
+
+**[58] Abstract A022: Agentic AI–Driven Knowledge Graph Centrality with Reciprocal Rank Fusion for Interactive Discovery of Cancer Driver Genes and Pathways.** The genomics exhibit in the chapter's survey of RRF's empirical range: agentic AI combining knowledge-graph centrality measures with reciprocal rank fusion to integrate heterogeneous biological evidence for identifying cancer driver genes and actionable pathways — a fusion of ranked evidence lists that no shared score scale could have joined.
+
+**[59] De-TarDis: Decoy-Target Discovery Database Integrating Off-Targets, Promiscuity, Adverse/Side-Effects, and Screening Panels via Reciprocal Rank Fusion for Safety Assessment.** The drug-safety exhibit: a discovery database fusing off-target, promiscuity, adverse-effect and screening panels through reciprocal fusion to prioritise safety assessments — evidence for the chapter's claim that RRF behaves as a general voting rule for ranked evidence wherever heterogeneous judges must be combined.
+
+**[60] Rank Fusion-Based Crime Scene Shoeprint Image Retrieval.** The farthest-flung citation in the chapter: rank-based fusion of multiple visual feature matchers for forensic shoeprint retrieval, improving matching accuracy over any individual method — a domain about as far from text search as retrieval gets, and the closing evidence that reciprocal fusion is a combination rule for ranked evidence generally.
+
+**[61] Talk2Doc: A Patient Q&A system using Retrieval-Augmented Generation with Weighted Knowledge Graphs and LLMs.** The weighted-fusion anchor: a patient question-answering system built on weighted knowledge graphs, in which retrieval through the structured clinical source achieved 34% higher accuracy than general text retrieval on symptom-related queries. It supplies the chapter's core weighted-RRF argument — uniform fusion under-serves exactly the queries where one source is demonstrably more reliable — and the routing behaviour of per-query weight adjustment.
+
+**[62] Retrieval-Augmented Generation and Knowledge Graphs for Intelligent Ayurvedic Chatbots.** A domain exhibit for weighting: chatbots in a field where the reliable source is structured and the knowledge traditionally fragmented across texts, where knowledge-graph grounding lets domain-specific structure out-prioritise flat general documents inside the fused sum.
+
+**[63] Extending TriRAG for Advancing Retrieval-Augmented Generation Method with Triple-based Knowledge Graphs for Improved Question Answering.** The triple-based complement: this extension of TriRAG shows that triple-based knowledge graphs significantly improve domain-specific question answering where structured relationships between concepts carry the answer — one of the chapter's cases for trusting the structured stream more than the noisy flat one.
+
+**[64] Knowledge graph enhanced retrieval-augmented generation for failure mode and effects analysis.** The industrial exhibit: KG-enhanced RAG for failure mode and effects analysis, where the complex relationships between failure modes, causes and effects are precisely what flat retrieval loses and structured weighting preserves.
+
+**[65] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI.** The routing exhibit: an agentic dermatology system that probes a knowledge graph with human-inspired methods and weighs visual against textual evidence per query — the chapter's working example of dynamic reweighting driven by query features, where the atlas stream rises for lesion questions and the clinical-text stream for symptom questions.
+
+**[66] A Study of the Impact of the Weighted Reciprocal Rank Fusion Method on the Quality of Recommender Systems.** The honest ledger of the weighting line: weighted RRF variants in recommender systems measurably improve recommendation quality when sources demonstrably differ in reliability — while fitted weights inherit the bias risk of any learned model, the feedback loop in which a historically trusted source collects more weight, more apparent success, and crowds out its rivals. The chapter's closing summary of when weighting pays is this study's.
+
+**[67] Research on an intelligent tutoring system based on automatic construction of multimodal knowledge graphs and retrieval-augmented generation.** The multimodal-structure exhibit: a tutoring platform that automatically constructs its multimodal knowledge graph and retrieves coherently across textbook prose and diagrams — the chapter's example of the graph supplying the identity that raw scores cannot when streams disagree about a referent.
+
+**[68] Integrating graphs, large language models, and agents: Reasoning and retrieval.** The architecture-side citation for cross-modal fusion: how graph structures, language models and agents integrate for reasoning and retrieval. It grounds the chapter's discussion of gating and cross-attention mechanisms that weigh each modality's contribution per query, and of the early-versus-late-fusion controversy — deep interactions against modular robustness.
+
+**[69] Probing the "Conscious" Mind: Selective Access and Global Workspace in Vision-Language Models.** The cognitive-science borrowing: this study applies global-workspace theory to vision-language models — parallel modality streams with selective access to a shared representation space. The chapter cites it as the field's most ambitious architectural justification for cross-modal harmony: an explicit imitation of how human perception integrates parallel senses into one experience of one world.
+
+**[70] Evaluasi Hybrid Retrieval Berbasis Reciprocal Rank Fusion untuk Pencarian Informasi pada Dokumen Peraturan Daerah.** The chapter's core empirical study: hybrid RRF against dense and BM25 retrieval on a corpus of regional regulation documents. It supplies the determinants gradient — 12–28% improvement over the best single method across query types, up to 35% on multi-faceted queries — the corpus-characteristic crossovers between sparse-flattering and dense-flattering documents, the implementation-tuning plateau beyond which effort is better spent on the retrievers themselves, and the honest conditions under which hybrid does not win.
+
+**[71] Comparing BM25, Multilingual-E5, and Reciprocal Rank Fusion for Retrieval-Augmented Generation.** The comparison benchmark behind two sections. On the fusion side: the RRF fusion recovering the union of what either method caught alone, with hybrid advantage largest on terminologically dense corpora. On the reranking side: the paradox numbers — a medical reranker lifting relevant-document share from 30% to 85% on a rare-condition query while dropping 70% to 55% on a general wellness query — the roughly-30% first-stage error threshold beyond which reranking typically fails to improve the result at all, and the latency-relevance trades: 0.385 MRR at ~450 ms for cross-encoders against 0.352 at ~85 ms for late interaction on MSMARCO, and 0.682-to-0.742 NDCG@10 at 120-to-380 ms on Natural Questions.
+
+**[72] Bias and Unfairness in Machine Learning Models: A Systematic Review on Datasets, Tools, Fairness Metrics, and Identification and Mitigation Methods.** The fairness determinant: this systematic review of bias and unfairness in machine-learning models — datasets, tools, fairness metrics, identification and mitigation — is the chapter's evidence that hybrid systems inherit and can amplify the biases of both streams, and that high-stakes deployment demands the audit instruments this review catalogues.
+
+**[73] AI governance: a systematic literature review.** The governance determinant: this systematic review of AI governance frameworks and their ethical and regulatory requirements supplies the chapter's closing condition — deploying fused high-stakes retrieval without bias audit converts a retrieval gain into an equity liability.
+
+**[74] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain.** The domain-specific reranking exhibit: knowledge-graph-enhanced reranking in manufacturing question answering outperforming generic rerankers, because the domain's conceptual relationships follow field logic rather than general language logic. The chapter's evidence that reranker quality is a property of the domain structure the reranker can see.
+
+**[75] ToR-RAG: A Tree-of-Retrieval-based Retrieval-Augmented Generation for Complex Question Processing.** The structure-guided exhibit: a tree-of-retrieval architecture addressing the limitations of linear RAG pipelines on complex multi-hop questions — the chapter's example of tag- and tree-structured hierarchies guiding rerankers through dependencies flat scorers misorder, and of the adaptive synthesis on which the section closes: rerank deeply where complexity, structure and latency budget agree.
+
+**[76] HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents.** The memory-scaling citation of the multi-vector section: interleaving horizontal memory expansion with vertical evidence composition for multimodal agents — the long-horizon designs whose most ambitious configurations still face the linear-GPU-growth wall that no clever indexing fully removes.
+
+**[77] MemFolder: Structure-Guided Memory Folding for Efficient Agent Memory Management.** The memory-cost citation: structure-guided memory folding that reduces computational overhead while maintaining retrieval quality — the engineering counterweight to multi-vector storage multiplying index size by token count in the ColBERT section.
+
+**[78] MiniMax-01: Scaling Foundation Models with Lightning Attention.** The architecture citation of the listwise section: the MiniMax-01 series scaling foundation models with lightning attention — MiniMax-Text-01 reaching 128K-token contexts — behind the chapter's claim that all three crossover thresholds (context length, multi-hop structure, batch scale) are moving at once, making "too long to rerank" an increasingly empty phrase.
+
+**[79] Knowledge Graph-based Retrieval-Augmented Generation for Schema Matching.** The KG-grounding citation: knowledge graph-based RAG for schema matching, resolving the semantic ambiguities that similarity-based methods cannot — the chapter's example of anchoring listwise LLM judgement in checkable structure, so that a reranker which invents relevance is wrong in a discoverable place.
+
+**[80] InfraRSI: Harnessing Recursive Self-Improvement for Training Infrastructure.** The frontier citation: recursive self-improvement applied to training infrastructure — the chapter's closing image of the rerank ladder's top rung, where the improvement process itself is recruited to squeeze specialist cost down toward generalist capability.
+
+### Datasets and evaluation metrics
+
+**Rank-fusion instruments.** The fusion studies share the standard retrieval panel — mean reciprocal rank (MRR), normalised discounted cumulative gain (nDCG), precision@k, mean average precision (MAP), and recall@k — with the foundational score-distribution work evaluated on TREC runs, where rank fusion's advantages over linear combination were first measured.
+
+**Domain corpora.** The empirical breadth of the fusion record runs on deliberately varied ground: clinical question-answering benchmarks for the sparse-dense hallucination study, cancer driver-gene datasets and drug-target screening panels for the two bioinformatics exhibits, a forensic shoeprint image database, recommender-system interaction data for the weighting study, and the regional-regulation corpus behind the hybrid-determinants study — with query types stratified from simple keyword to multi-faceted domain-specific questions.
+
+**Reranking benchmarks.** The reranking studies ran on MSMARCO and Natural Questions — the source of the latency-relevance frontier quoted in the text — alongside TechQA and manufacturing-domain question answering for the domain-specific exhibits. Metrics were recall@k, nDCG, MRR and F1, with latency in milliseconds per query and computational cost (FLOPs) counted where scaling claims were made.
+
+**Multimodal instruments.** The cross-modal section's specialised instruments: cross-modal retrieval accuracy (CMRA), measuring retrieval of relevant content across modalities, and the modality harmony index (MHI), quantifying how well modalities complement each other in fusion — the concrete form of the chapter's argument that the evaluation gap for fused multimodal retrieval is real and unresolved.
+
+**Deployment accounting.** The determinants studies counted what production counts: the latency and compute of parallel retrieval plus fusion as a standing tax, the interpretability of fused rankings as a compliance feature in legal and medical settings, and — from the two systematic reviews — the bias audits and fairness metrics that precondition deploying hybrid retrieval in high-stakes domains.
+
+## Chapter 4 — Retrieval Units & Contextual Embeddings
+
+This chapter followed the stream one step further back than the earlier chapters did: to the pieces it is made of. Retrieval units were walked across their whole spectrum — documents, digests, chunks, propositions — and then repaired in place, with late chunking, contextual embeddings and context augmentation, before widening to long-context lecture units, prompt-based memory, and the page itself as multimodal evidence. This appendix preserves the research foundation beneath that narrative: an annotated guide to the sources this chapter introduced into the book's bibliography, keyed to the numbered entries in the References section, followed by the datasets, metrics, and implementation parameters the underlying studies used. Sources this chapter shares with earlier chapters are annotated there.
+
+### Annotated sources
+
+**[81] Topology Hub Optimal Transport: Eliminating Long Context Dilution at Flash Speed.** The dilution anchor of the chapter: this work replaces dense attention matrices with hub-and-spoke linear computation via optimal transport, attacking the long-context-dilution failure directly — the named failure mode of document-scale retrieval, and the infrastructure the segmentation ledger assigns to extreme length.
+
+**[82] MegaRAG: Multimodal Knowledge Graph-Based Retrieval Augmented Generation.** The hybrid-unit citation at the coarse end of the spectrum: multimodal knowledge-graph retrieval that combines document-level context with structured representation — the source for the document side's multi-hop and emerging-domain advantages, and for the two-sidedness of the hallucination evidence between structured and contextual grounding.
+
+**[83] Improving TCM question answering through tree-organized self-reflective retrieval with LLMs.** The hierarchical-domain exhibit: Traditional Chinese Medicine, where taxonomic knowledge rewards graph units by roughly 30% over document retrieval — the chapter's cleanest case that unit choice is a property of the domain's knowledge structure, not a universal ranking.
+
+**[84] Decision Columns as an Index: Interpretable Embeddings for Explainable Entity Matching and Search.** The explainability dividend of fine-grained units: interpretable embeddings that make the retrieved unit's relationship to the query inspectable — the audit surface the proposition section argues chunk retrieval never offered.
+
+**[85] From RAG to Memory: Non-Parametric Continual Learning for Large Language Models.** The re-embedding-bottleneck citation of the late-chunking section: the non-parametric continual-learning line that keeps knowledge outside weights, and the source for the cost of re-embedding whole collections as repositories update — the exact bottleneck late chunking removes.
+
+**[86] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval.** The ancestry of contextual retrieval: recursively built abstractive summaries at several granularities, so retrieval sees an explicit picture of the whole a chunk came from — the technique behind the chapter's headline 49-67% failure-rate reduction, and the bridge Chapter 5 crosses in full.
+
+**[87] Hybrid Retrieval for Government Scheme Search in English and Marathi.** The bilingual demonstration of hybrid contextual scoring: citizens' everyday language against administrative register across two languages, bridged by BM25 plus contextual embeddings — the evidence that contextual scoring is a register-gap repair as much as a semantics repair.
+
+**[88] MedRAG: Enhancing Retrieval-augmented Generation with Knowledge Graph-Elicited Reasoning for Healthcare Copilot.** The domain axis of context augmentation in medicine: terminology that shifts meaning with clinical scenario, patient history and anatomical location, resolved by ontology-elicited reasoning — the design behind healthcare copilots that retrieve by clinical meaning rather than lexical accident.
+
+**[89] Knowledge Graph-Guided Retrieval Augmented Generation.** The graph-guided companion citation for domain-aware augmentation: retrieval guided by knowledge-graph structure, supplying the contextual signals flat embedding chains miss in specialized domains.
+
+**[90] A Hybrid Semantic Question Answering System for the History of Sumedang Larang: Integrating Retrieval-Augmented Generation, Knowledge Graph, and Ontology.** The temporal-axis exhibit for historical corpora: a fragmented historical record queried across centuries, where temporal context in the embedding chain decides which period's meaning of a concept the retrieval returns.
+
+**[91] Construction of intelligent decision support systems through integration of retrieval-augmented generation and knowledge graphs.** The context-integration citation: decision-support systems built on RAG and knowledge graphs, where contextual awareness is the measured improvement — and the source for the partial cost recovery of context-augmented re-embedding through better query-time selectivity.
+
+**[92] Effective Long-Context Scaling of Foundation Models.** The long-context foundation citation: context-window scaling with diminishing returns — the evidence that the planning-horizon problem is structural, not a capacity problem that will age out — and the source for the LongRAG line's information-loss, multi-step and document-analysis gains.
+
+**[93] MIRIX-2.0: Multi-Agent Memory System.** The memory-as-unit anchor: long-term memory that lets agents stay consistent and reuse what worked — parametric consolidation loses details, keeping every record leaves a growing store to search — the trade MemoRAG-style prompt memory sits on, with the 58% personality-consistency and 70% retention-distillation findings.
+
+**[94] Embodied-Harness: Towards Recursive Self-Improvement for Robotic Manipulation.** The experience-reuse exhibit: dual-agent robotic manipulation with memory organization and self-improvement — the 41% success-rate gain from recognizing and transferring patterns across contexts rather than replaying memorized solutions.
+
+**[95] DyCraft: An Agentic System for Long-Horizon 4D Scene Generation.** The long-horizon synthesis exhibit: coherent animation sequences maintaining physical consistency across extended horizons — the generative-side evidence that lecture-plus-memory hybrid units pay 38% on tasks combining precision with long-horizon planning.
+
+### Datasets and evaluation metrics
+
+**Unit-comparison benchmarks.** The spectrum studies ran on multi-hop and factoid suites — HotpotQA, 2WikiMultihopQA, FEVER — with medical and technical domain sets for the clinical and manufacturing claims, measuring exact match, F1, token consumption, response time, and context-window utilization alongside answer accuracy, so the cost claims and accuracy claims ride the same experiments.
+
+**Context-preservation instruments.** The late-chunking and segmentation studies introduced cross-chunk semantic-relationship preservation (contextual coherence scores) as a primary metric — the quantity the field still lacks standard benchmarks for, with context-preservation and proposition-alignment scores named but not yet standardized.
+
+**Failure-rate methodology.** The contextual-retrieval headline (49-67%) was measured on before/after benchmarks with failure defined operationally — the system's inability to retrieve at least one relevant chunk for a query — a definition that makes the number about recall floor, not ranking quality.
+
+**Multimodal retrieval instruments.** The page-as-evidence studies evaluated on paired document-image and query benchmarks, with layout-preservation indices (how much of the page's structure the representation keeps), error-propagation rates (cascade failures per OCR pipeline), and knowledge-graph-integration scores (retrieval improvement with structured augmentation).
+
+**Long-horizon accounting.** The long-unit studies measured consistency and reuse — personality-consistency rates across sessions, experience-reuse efficiency, failure-attribution accuracy (63% for sophisticated architectures against 89% for baselines) — alongside compute, with both families degrading past 100K tokens and lecture hierarchies diminishing past roughly 50K.
+
+**Cost metrics throughout.** Token consumption per query, API cost, storage (including the doubled storage of dual-level embeddings), re-embedding premiums (30-50% for context augmentation), data-transfer reduction (up to 80% for structured units), and operational cost (40-60% for digest-based operation on repeated queries) — the ledger the chapter keeps insisting unit choice is inseparable from.

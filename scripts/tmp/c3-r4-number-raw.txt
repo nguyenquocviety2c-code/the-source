@@ -1,0 +1,48 @@
+2 | co | Chapter 2 closed the query side of the
+3.1 | KHONG |  and where each technique quietly breaks. ## 3.1 The Fusion Problem: Scores
+25 | co | er §. Neither assumption survives contact. BM25 scores may span 0 to 25 whi
+0 | co | ption survives contact. BM25 scores may span 0 to 25 while cosine similarit
+1 | co | to 25 while cosine similarities live between -1 and 1; a naive sum lets the
+0.85 | KHONG | ons mean the same thing — and they do not: a 0.85 cosine and a 0.85 min-max
+0.9 | KHONG | nk-reversely disagree — the same document at 0.9 in one system and 0.4 in a
+0.4 | KHONG | — the same document at 0.9 in one system and 0.4 in another — so any fusion
+3.2 | KHONG |  the score" but something more primitive. ## 3.2 Reciprocal Rank Fusion: Th
+60 | co |  a small smoothing constant — conventionally 60 — that damps the violent di
+100 | co | m rank 1 to 2 costs far more than moving from 100 to 101, which encodes, as
+101, | co |  to 2 costs far more than moving from 100 to 101, which encodes, as arithme
+3 | co | ics §. Consensus weighting: a document ranked 3rd, 5th and 8th across three
+5 | co |  Consensus weighting: a document ranked 3rd, 5th and 8th across three syste
+8 | co | us weighting: a document ranked 3rd, 5th and 8th across three systems colle
+0.608 | co | oss three systems collects 1/3 + 1/5 + 1/8 ≈ 0.608 — which can beat a docum
+3.3 | KHONG | er heterogeneous judges must be combined. ## 3.3 Weighted and Dynamic Fusio
+34% | co | ieval through the structured source achieved 34% higher accuracy than gener
+3.4 | KHONG | nds effort better saved when they do not §. ## 3.4 Fusion Across Modalities
+3.5 | KHONG | g after papers stopped recommending it §. ## 3.5 The Determinants: When Hyb
+12 | co | eval improved over the best single method by 12-28% depending on query type
+28% | co | l improved over the best single method by 12-28% depending on query type an
+35% | co | nding on query type and metric, and by up to 35% on multi-faceted queries t
+25, | co | pts it stacks §. A benchmark comparison of BM25, multilingual dense retriev
+10% | co | tforward keyword queries the gap shrinks to 5-10% and a tuned sparse method
+3.6 | KHONG | etrieval gain into an equity liability §. ## 3.6 The Reranking Paradox: Whe
+30% | co | e share of relevant retrieved documents from 30% to 85%; the *same* reranke
+85% | co | e of relevant retrieved documents from 30% to 85%; the *same* reranker on a
+70% | co |  a general wellness query can *drop* it from 70% to 55% §. Reranking is not
+55% | co | ral wellness query can *drop* it from 70% to 55% §. Reranking is not a univ
+0.385 | co | ry and document count; on MSMARCO they reach 0.385 MRR at ~450ms per query,
+450 | co | t count; on MSMARCO they reach 0.385 MRR at ~450ms per query, where late-in
+0.352 | co | r query, where late-interaction models reach 0.352 MRR at ~85ms — a five-fo
+85 | co |  late-interaction models reach 0.352 MRR at ~85ms — a five-fold speedup bou
+9.5% | co | at ~85ms — a five-fold speedup bought with a 9.5% accuracy drop; on Natural
+10 | co |  Questions, transformer reranking lifts NDCG@10 from 0.682 to 0.742 while l
+0.682 | co | ns, transformer reranking lifts NDCG@10 from 0.682 to 0.742 while latency g
+0.742 | co | sformer reranking lifts NDCG@10 from 0.682 to 0.742 while latency goes from
+120 | co |  from 0.682 to 0.742 while latency goes from 120ms to 380ms §. Neither trad
+380 | co | 82 to 0.742 while latency goes from 120ms to 380ms §. Neither trade is wron
+3.7 | KHONG | operator, make the call query by query §. ## 3.7 Fine-Grained Matching: Col
+3.8 | KHONG | hat must keep student data on-premises §. ## 3.8 Listwise LLM Rerankers: Th
+4,000 | co | ntext window of small cross-encoders (around 4,000 tokens): beyond that, wi
+50 | co | not §. And it arrives at scale: past roughly 50-100 candidates, batch proce
+01 | co | old quality at context lengths (MiniMax-Text-01 reaches 128K tokens) that m
+128K | co |  at context lengths (MiniMax-Text-01 reaches 128K tokens) that make "too lo
+3.9 | KHONG | here on the ladder a given query belongs. ## 3.9 The Rest of the Interventi
+4 | co | presentations they were embedded in. Chapter 4 takes the fused, reranked st
