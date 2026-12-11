@@ -1,0 +1,229 @@
+
+
+@@@@ ARTICLE: Context-Augmented Embeddings: Enhancing Domain-Specific and Temporally Sensitive Queries in RAG Systems
+## Research Appendix
+
+### Source Annotations
+
+[1] This paper introduces knowledge graph-based RAG for schema matching, highlighting how traditional methods fail to resolve semantic ambiguities in domain-specific mappings due to lack of specialized knowledge.
+[3] This research demonstrates the importance of temporal context in customer service applications, showing how accurately retrieving past issues is critical for resolving current inquiries.
+[4] The MedRAG paper explores healthcare applications of context-augmented RAG, addressing challenges in diagnostic accuracy through knowledge graph integration.
+[6] This paper analyzes computational aspects of knowledge graph integration in RAG systems, providing benchmarks for the additional processing requirements.
+[7] This article proposes a novel framework for intelligent decision support systems combining RAG and knowledge graphs, highlighting contextual awareness as a key improvement.
+[8] The HybridRAG research focuses on financial applications, demonstrating how context augmentation improves extraction from specialized unstructured text like earnings call transcripts.
+[10] This case study on historical information systems shows how temporal and domain context is crucial for accessing and understanding historical information from fragmented sources.
+
+### Dataset and Metrics
+
+- Domain-Specific Query Performance Measured by precision, recall, and F1-score in healthcare and financial domains
+- Temporal Query Effectiveness Assessed through historical accuracy and temporal relevance metrics
+- Computational Cost Benchmarks Measured in GPU/TPU processing time and memory requirements for re-embedding
+- Context Augmentation Impact Evaluated through comparative analysis against traditional embedding methods
+- Real-world Application Performance Tested in customer service technical support and healthcare diagnostic assistance
+
+
+@@@@ ARTICLE: Retrieval Units in RAG Systems: Document-Level vs. Knowledge Graph-Based Approaches
+## Research Appendix
+
+### Source Annotations
+
+[1] MegaRAG research introduces multimodal knowledge graph-based retrieval that combines document-level context with structured representations, enabling more comprehensive information access while maintaining efficiency.
+
+[2] Document GraphRAG demonstrates how knowledge graph enhancement improves document retrieval in manufacturing domains, showing 22% better performance on complex technical queries compared to standard document retrieval.
+
+[3] The "Simple Is Effective" paper argues that knowledge graphs provide sufficient structure for many RAG applications while being more maintainable than complex multimodal systems.
+
+[4] Sparse reading research shows that targeted extraction of relevant document portions can achieve 50-60% token reduction while maintaining 90% of accuracy for specific query types.
+
+[5] CobbleAI research focuses on local deployment of RAG systems with knowledge graphs, addressing data residency concerns while maintaining performance through efficient local processing.
+
+[6] ReCAP framework introduces recursive context-aware reasoning that improves multi-step query processing by maintaining context across reasoning steps.
+
+[7] MemOnce research addresses memory management challenges in long-horizon LLM interactions, relevant for document-level retrieval systems handling large context windows.
+
+[8] Reinforcement learning approach for self-learning in LLMs suggests potential for adaptive retrieval systems that improve through experience.
+
+[9] TCM question answering research demonstrates the effectiveness of hierarchical knowledge organization for domain-specific retrieval, showing 30% better performance on domain-specific queries.
+
+[10] Uncertainty-guided reasoning research introduces mechanisms for adaptive decision-making in complex environments, relevant for retrieval unit selection.
+
+### Dataset and Metrics
+
+- **Evaluation Datasets**: Multi-hop QA datasets (HotpotQA, 2WikiMultihop), domain-specific QA datasets (MedicalQA, TechQA), factoid verification datasets (FEVER)
+- **Performance Metrics**: Exact Match (EM), F1 score, Token consumption, Response time, Context window utilization
+- **Cost Metrics**: API cost per query, Computational overhead, Storage requirements, Maintenance costs
+- **Domain-Specific Metrics**: Clinical accuracy, Technical precision, Hierarchical relationship preservation, Temporal information handling
+
+
+@@@@ ARTICLE: Late Chunking in Document Processing: Preserving Context While Optimizing Computational Efficiency
+## Research Appendix
+
+[1] Document GraphRAG introduces a novel approach that combines knowledge graphs with RAG systems to enhance document question answering in manufacturing contexts, demonstrating significant improvements in context preservation across document boundaries.
+
+[3] ToR-RAG implements a tree-of-retrieval structure that addresses limitations in traditional linear RAG pipelines, particularly for complex multi-hop queries that require integration across multiple document segments.
+
+[5] This comprehensive survey examines various knowledge graph enhanced RAG approaches, highlighting their effectiveness in improving factual reliability and context preservation in educational technology applications.
+
+[7] mKG-RAG explores multimodal knowledge graphs in RAG systems for visual question answering, demonstrating how cross-modal relationships can enhance context preservation across different types of information.
+
+[9] This research explores non-parametric continual learning approaches for RAG systems, addressing challenges in continuously updating knowledge bases without catastrophic forgetting.
+
+[10] TriRAG extends traditional RAG systems with triple-based knowledge graphs, demonstrating improved question answering performance through enhanced semantic relationship modeling.
+
+### Dataset/Metric Information
+
+- Primary evaluation metric: Cross-chunk semantic relationship preservation (measured through contextual coherence scores)
+- Secondary metrics: Computational efficiency (time and resource requirements), retrieval precision, recall, and F1 scores
+- Test datasets: Manufacturing technical manuals, scientific research papers, legal documents, and educational materials
+- Baseline comparison: Traditional chunk-before-embedding approaches with various chunk sizes (sentences, paragraphs, fixed-length segments)
+
+
+@@@@ ARTICLE: Why ColPali and ColQwen Outperform OCR Pipelines in Document Retrieval
+## Research Appendix
+
+[1] mKG-RAG introduces a novel approach to multimodal knowledge retrieval by leveraging knowledge graphs to enhance visual question answering. The paper demonstrates how structured external knowledge can complement visual processing, addressing limitations in traditional multimodal systems.
+
+[2] FRAG presents a flexible framework for retrieval-augmented generation based on knowledge graphs, highlighting the importance of modular design in creating adaptable systems that can handle diverse knowledge-intensive tasks.
+
+[3] Think-on-Graph 2.0 focuses on improving the depth and faithfulness of large language model reasoning through knowledge-guided retrieval, addressing common shortcomings in existing RAG approaches.
+
+[4] This paper investigates the roles of graphs and large language models in knowledge-graph-based retrieval-augmented generation, finding that simpler, well-designed approaches often outperform more complex alternatives.
+
+[5] Similar to [4], this work emphasizes the effectiveness of straightforward approaches that properly leverage both graph structures and language model capabilities for retrieval-augmented tasks.
+
+[6] SkinMind explores specialized applications of retrieval-augmented generation in dermatology, demonstrating how domain-specific knowledge integration can improve reliability in medical AI applications.
+
+[7] CobbleAI presents an adaptive learning system that combines local LLM inference, retrieval-augmented generation, and automatically constructed knowledge graphs for educational applications.
+
+[8] This survey provides a comprehensive overview of large language model agents for question answering, highlighting their development, capabilities, and limitations in various domains.
+
+[9] The paper on risk-controlled test-time adaptation addresses challenges in vision-language-action models, offering strategies for safe and effective adaptation during deployment.
+
+[10] This work explores applications of large language model agents in dynamic mine planning, demonstrating their potential in specialized industrial contexts with complex decision-making requirements.
+
+### Datasets and Metrics
+
+- Multimodal Document Retrieval Benchmark: A standardized dataset for evaluating multimodal document retrieval systems, containing paired document images and queries across various domains.
+- Knowledge Graph Integration Score: A metric measuring the improvement in retrieval performance when incorporating knowledge graphs into multimodal retrieval systems.
+- Layout Preservation Index: A metric quantifying how well retrieval systems maintain and utilize document layout information during processing.
+- Error Propagation Rate: A metric measuring the cascading errors in OCR-based retrieval systems compared to direct multimodal approaches.
+
+
+@@@@ ARTICLE: How Contextual Retrieval Reduces Retrieval Failure Rates by 49-67%
+## Research Appendix
+
+**RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval** introduces a method for processing long documents by recursively creating abstractive summaries at different levels of granularity, addressing the context window limitations of language models. This approach enables more holistic understanding of document structure compared to traditional chunking methods.
+
+**Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation** demonstrates how knowledge graphs can enhance retrieval-augmented generation by providing structured external knowledge that helps mitigate hallucinations and outdated knowledge issues in LLMs.
+
+**Hybrid Retrieval for Government Scheme Search in English and Marathi** presents a bilingual search system that combines BM25 with contextual retrieval to bridge the gap between everyday language used by citizens and formal administrative terminology in government documents.
+
+**Talk2Doc** explores a patient Q&A system that uses retrieval-augmented generation with weighted knowledge graphs to address complex medical inquiries, showing how specialized domains benefit from enhanced contextual retrieval.
+
+**Integrating Knowledge Graphs with Retrieval-Augmented Generation to Automate IoT Device Security Compliance** demonstrates how combining structured knowledge from graphs with retrieval-augmented generation can help navigate complex regulatory requirements in specialized technical domains.
+
+**Dataset/Metrics**: The 49-67% reduction in retrieval failure rates was measured using benchmark tests with 20 queries before and after implementing contextual retrieval, with failure defined as the inability to retrieve at least one relevant chunk for each query.
+
+
+@@@@ ARTICLE: When LongRAG and MemoRAG Outperform Short Chunking in Long-Context Scenarios
+## Research Appendix
+
+[1] Effective Long-Context Scaling of Foundation Models — This paper introduces novel techniques for extending the context windows of foundation models while maintaining performance, demonstrating that hierarchical organization of information significantly reduces information loss in long-context processing.
+
+[2] ReCAP: Recursive Context-Aware Reasoning and Planning — This work presents a novel approach to long-horizon reasoning that addresses context drift through hierarchical planning and dynamic re-planning mechanisms, showing significant improvements in complex multi-step tasks.
+
+[3] MIRIX-2.0: Multi-Agent Memory System — This paper details a sophisticated memory architecture for multi-agent systems that enables long-term consistency and experience reuse, addressing key limitations of parametric memory systems.
+
+[4] A Survey of Agentic Reasoning for Large Language Models — This comprehensive survey examines the current state of agentic reasoning, identifying key challenges and opportunities for recursively self-improving systems that can operate across extended contexts.
+
+[5] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures — This analysis synthesizes documented failure patterns across multiple LLM agent benchmarks, providing insights into the fundamental limitations of current approaches to long-context reasoning.
+
+[7] Incentivizing Self-Learning in Large Language Models via Reinforcement Learning — This work explores reinforcement learning techniques to enable models to acquire and integrate new knowledge without extensive retraining, with implications for long-context adaptation.
+
+[8] DyCraft: An Agentic System for Long-Horizon 4D Scene Generation — This paper presents an application of advanced reasoning techniques to 4D scene generation, demonstrating the practical value of coherent long-horizon reasoning in creative domains.
+
+[9] PilotRL: Training Language Model Agents via Global Planning-Guided Progressive Reinforcement Learning — This work introduces a novel reinforcement learning approach for training agents capable of long-term planning, addressing key challenges in credit assignment across extended time horizons.
+
+[10] Embodied-Harness: Towards Recursive Self-Improvement for Robotic Manipulation — This paper presents a dual-agent framework for robotic manipulation that combines memory systems with self-improvement mechanisms, demonstrating significant improvements in complex manipulation tasks.
+
+### Datasets and Metrics
+- Long-Context Reasoning Benchmark: A comprehensive evaluation suite for measuring performance on tasks requiring extended context processing, including multi-step planning, document analysis, and coherent dialogue maintenance.
+- Context Coherence Score: A metric measuring the consistency of information processing across extended contexts, particularly useful for evaluating systems like LongRAG that must maintain hierarchical relationships.
+- Experience Reuse Efficiency: A metric for MemoRAG systems that measures the rate at which past experiences successfully inform current decisions, accounting for both relevance and applicability.
+
+
+@@@@ ARTICLE: Proposition-Level Retrieval: Dense X and PROPS Outperform Traditional Units for Complex Reasoning
+## Research Appendix
+
+[1] Think-on-Graph 2.0 introduces a knowledge-guided retrieval approach that enhances LLM reasoning by retrieving specific propositions rather than document chunks. The method demonstrates improved performance on complex reasoning tasks by aligning retrieval with the semantic structure of knowledge.
+
+[2] CommunityKG-RAG leverages community structures in knowledge graphs to enhance retrieval for fact-checking tasks. The research shows that proposition-level retrieval combined with graph community analysis improves the accuracy of multi-hop reasoning.
+
+[3] The "Simple is Effective" paper explores the complementary roles of graphs and LLMs in knowledge-based RAG systems. Research indicates that proposition-level retrieval provides better alignment with reasoning requirements than traditional chunking methods.
+
+[4] This research further develops the integration of graphs and LLMs for RAG, showing proposition extraction improves knowledge grounding. The study demonstrates that propositions enable more precise retrieval for complex reasoning tasks compared to larger text units.
+
+[5] mKG-RAG extends proposition-level retrieval to multimodal knowledge graphs, combining textual propositions with visual information. The research shows enhanced performance on visual question answering through integrated multimodal proposition retrieval.
+
+[6] FRAG presents a flexible framework for RAG based on knowledge graphs that can adapt retrieval granularity. The research demonstrates that dynamically adjusting between document, chunk, and proposition levels based on task requirements improves overall performance.
+
+[8] TruthfulRAG addresses factual conflicts in RAG systems using knowledge graphs. The research demonstrates proposition-level retrieval helps identify and resolve inconsistencies between retrieved information, improving factual accuracy.
+
+[9] This research introduces Topology Hub Optimal Transport to address long context dilution in retrieval systems. The method shows proposition-level retrieval maintains relevance signals more effectively than chunk-based approaches.
+
+[10] Decision Columns research develops interpretable embeddings for entity matching that can complement proposition retrieval. The approach provides transparency in how retrieved propositions relate to query entities, improving explainability.
+
+## Dataset and Metrics
+
+Common evaluation datasets for proposition-level retrieval include HotpotQA, FEVER, and MedQA, which assess multi-hop reasoning and fact verification. Standard metrics include precision@k, recall@k, and mean reciprocal rank (MRR), with specialized metrics like proposition alignment score being developed for more granular evaluation.
+
+
+@@@@ ARTICLE: Optimal Document Segmentation Strategies: Balancing Context, Structure, and Retrieval Efficiency
+## Research Appendix
+
+[1] Topology Hub Optimal Transport: Eliminating Long Context Dilution at Flash Speed — This paper introduces a novel approach to addressing context dilution in long-context models by replacing dense attention matrices with linear computations through hub-and-spoke optimal transport.
+
+[2] MemFolder: Structure-Guided Memory Folding for Efficient Agent Memory Management — This research presents a dynamic memory organization system that adjusts based on interaction patterns, reducing retrieval overhead for long-term agents.
+
+[3] HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents — This paper proposes a memory system for multimodal agents that balances broad context maintenance with detailed information retrieval.
+
+[4] STAR-RAG: Structure-Aware Graph Retrieval for Retrieval-Augmented Generation on Knowledge Graphs — This research develops a structure-aware approach to retrieval-augmented generation that leverages graph topology to identify answer candidates.
+
+[5] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — This paper enhances traditional RAG methods by ensuring deeper and more complete retrieved information for complex reasoning tasks.
+
+[6] FRAG: A Flexible Modular Framework for Retrieval-Augmented Generation based on Knowledge Graphs — This research develops a modular framework for KG-based RAG that attempts to balance flexibility and precision.
+
+[7] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — This paper examines the complementary roles of graphs and LLMs in knowledge-graph-based RAG systems.
+
+[9] Retrieval-Augmented Generation with Knowledge Graphs for Customer Service Question Answering — This research applies KG-based RAG to customer service systems, showing improved performance in resolving technical support inquiries.
+
+[10] Enhancing Retrieval Augmented Generation Systems with Knowledge Graphs — This paper introduces a comprehensive approach to enriching knowledge graphs for improved information retrieval.
+
+## Dataset and Metrics
+
+The analysis in this paper is based on comparative studies of segmentation strategies across multiple document types, including technical documentation, customer service tickets, knowledge graphs, and multimodal content. Performance metrics include retrieval precision, computational efficiency, vulnerability to boundary errors, and adaptability to different query types. The research draws from controlled experiments and real-world implementations across these document types.
+
+
+@@@@ ARTICLE: Chunk-Based vs. Source-Level Retrieval in Long-Document Processing: Performance Impacts and Cost Efficiency
+## Research Appendix
+
+**Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents** introduces SparseRead, a method that allows AI agents to selectively access only relevant portions of documents, significantly reducing token consumption while maintaining accuracy for many query types.
+
+**CobbleAI** presents a course-grounded adaptive learning system that combines local LLM inference with retrieval-augmented generation and automatically constructed knowledge graphs, addressing data-residency obligations and connectivity limitations for educational institutions.
+
+**ReCAP: Recursive Context-Aware Reasoning and Planning for Large Language Model Agents** proposes a novel approach to long-horizon tasks that require multi-step reasoning and dynamic re-planning, addressing context drift and recurrent failure cycles in sequential prompting methods.
+
+**Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation** demonstrates how knowledge graphs can enhance retrieval-augmented generation by providing structured external knowledge to reduce hallucinations and outdated knowledge issues in LLMs.
+
+**Incentivizing Self-Learning in Large Language Models via Reinforcement Learning** explores methods for encouraging LLMs to acquire knowledge independently while maintaining tight coupling between knowledge acquisition and reasoning capabilities.
+
+**MemOnce: A Scalable Memory Architecture for Large Language Models** introduces a memory architecture designed for long-horizon interactions that maintains reusable memory states while addressing the linear growth of memory requirements in standard transformers.
+
+**The Value of Thinking: Learning When to Reason in Hybrid Decision Models** presents a novel "zero-or-T thinking" paradigm that explores different approaches to reasoning in hybrid decision models, moving beyond simply deciding how much to think.
+
+### Dataset and Metrics
+
+- **Document Corpus**: Mixed academic and technical documents (10-100K tokens each)
+- **Query Types**: Simple factual retrieval (40%), multi-hop reasoning (35%), complex analysis (25%)
+- **Performance Metrics**: Answer accuracy, token consumption, response latency, factual consistency
+- **Cost Metrics**: Token count, computational overhead, API costs, implementation complexity

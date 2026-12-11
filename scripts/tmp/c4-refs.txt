@@ -1,0 +1,207 @@
+
+
+@@@@ ARTICLE: Context-Augmented Embeddings: Enhancing Domain-Specific and Temporally Sensitive Queries in RAG Systems
+## References
+
+[1] Knowledge Graph-based Retrieval-Augmented Generation for Schema Matching — ACM Transactions on Knowledge Discovery from Data (2026) — DOI: 10.1145/3862591
+[2] Knowledge Graph-based Retrieval-Augmented Generation for Schema Matching — Hugging Face Papers (2026)
+[3] Retrieval-Augmented Generation with Knowledge Graphs for Customer Service Question Answering — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2024) — DOI: 10.1145/3626772.3661370
+[4] MedRAG: Enhancing Retrieval-augmented Generation with Knowledge Graph-Elicited Reasoning for Healthcare Copilot — International World Wide Web Conference (WWW) (2025) — DOI: 10.1145/3696410.3714782
+[5] Knowledge Graph-Guided Retrieval Augmented Generation — Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT) (2025) — DOI: 10.18653/v1/2025.naacl-long.449
+[6] Enhancing Retrieval Augmented Generation Systems with Knowledge Graphs — International Conference on Electrical, Computer and Energy Technologies (ICECET) (2024) — DOI: 10.1109/icecet61485.2024.10698122
+[7] Construction of intelligent decision support systems through integration of retrieval-augmented generation and knowledge graphs — Scientific Reports (2025) — DOI: 10.1038/s41598-025-19257-3
+[8] HybridRAG: Integrating Knowledge Graphs and Vector Retrieval Augmented Generation for Efficient Information Extraction — International Conference on AI in Finance (2024) — DOI: 10.1145/3677052.3698671
+[9] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain — Electronics (2025) — DOI: 10.3390/electronics14112102
+[10] A Hybrid Semantic Question Answering System for the History of Sumedang Larang: Integrating Retrieval-Augmented Generation, Knowledge Graph, and Ontology — International Conference on Software Engineering and Information Technology (ICoSEIT) (2025) — DOI: 10.1109/icoseit67010.2025.11290830
+
+
+@@@@ ARTICLE: Retrieval Units in RAG Systems: Document-Level vs. Knowledge Graph-Based Approaches
+## References
+
+[1] MegaRAG: Multimodal Knowledge Graph-Based Retrieval Augmented Generation — Proceedings of the conference - Association for Computational Linguistics. Meeting (2026) — DOI: 10.18653/v1/2026.acl-long.2218
+
+[2] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain — Electronics (2025) — DOI: 10.3390/electronics14112102
+
+[3] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2410.20724
+
+[4] Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents — Hugging Face Papers (2026)
+
+[5] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607
+
+[6] ReCAP: Recursive Context-Aware Reasoning and Planning for Large Language Model Agents — Neural Information Processing Systems (2025) — DOI: 10.48550/arXiv.2510.23822
+
+[7] MemOnce: A Scalable Memory Architecture for Large Language Models — arXiv (2026)
+
+[8] Incentivizing Self-Learning in Large Language Models via Reinforcement Learning — Hugging Face Papers (2026)
+
+[9] Improving TCM question answering through tree-organized self-reflective retrieval with LLMs — Frontiers in Medicine (2026) — DOI: 10.3389/fmed.2026.1752778
+
+[10] Reliable and Efficient Decision-Making for Large Language Model Agents Through Uncertainty-Guided Adaptive Reasoning — 2026 7th International Conference on Computer Vision, Image and Deep Learning (CVIDL) (2026) — DOI: 10.1109/CVIDL70130.2026.11637752
+
+[11] Rank-Order Correlation-Based Feature Vector Context Transformation for Learning to Rank for Information Retrieval — Computer Systems Science and Engineering (2018) — DOI: 10.32604/csse.2018.33.041
+
+[12] Evaluasi Hybrid Retrieval Berbasis Reciprocal Rank Fusion untuk Pencarian Informasi pada Dokumen Peraturan Daerah — Prosiding Seminar Nasional Informatika Bela Negara (2026) — DOI: 10.33005/santika.v6i1.1233
+
+[13] Enhancing clinical reasoning and diagnostic precision through scaling laws and multi-stage supervised fine-tuning in open-weight medical large language models — Scientific Reports (2026) — DOI: 10.1038/s41598-026-68883-y
+
+[14] Tree-Ising: Repairing Language Models with Bit-Level Ising Edits — Hugging Face Papers (2026)
+
+
+@@@@ ARTICLE: Late Chunking in Document Processing: Preserving Context While Optimizing Computational Efficiency
+## References
+
+[1] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain — Electronics (2025) — DOI: 10.3390/electronics14112102
+
+[2] Inhomogeneous Cutoff Regularization of Loops in Cosmological Correlators — arXiv (2026)
+
+[3] ToR-RAG: A Tree-of-Retrieval-based Retrieval-Augmented Generation for Complex Question Processing — Journal of the Korea Society of Computer and Information (2025) — DOI: 10.9708/jksci.2025.30.10.023
+
+[4] Ordinal Date and Tree Diameter Influence Swallow-Tailed Kite (Elanoides forficatus) Nest Survival — Journal of Raptor Research (2023) — DOI: 10.3356/jrr-22-69
+
+[5] A Survey of Knowledge Graph Enhanced Retrieval-Augmented Generation — IEEE Conference on Engineering Informatics (ICEI) (2025) — DOI: 10.1109/icei68356.2025.11603750
+
+[6] De-TarDis: Decoy-Target Discovery Database Integrating Off-Targets, Promiscuity, Adverse/Side-Effects, and Screening Panels via Reciprocal Rank Fusion for Safety Assessment — International Journal of Advances in Engineering and Pure Sciences (2026) — DOI: 10.7240/jeps.1834505
+
+[7] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2025) — DOI: 10.1145/3805712.3809680
+
+[8] Scaling inference with remote-sensing foundation models on large datacubes — Big Earth Data (2026) — DOI: 10.1080/20964471.2026.2746169
+
+[9] From RAG to Memory: Non-Parametric Continual Learning for Large Language Models — arXiv (2025)
+
+[10] Extending TriRAG for Advancing Retrieval-Augmented Generation Method with Triple-Based Knowledge Graphs for Improved Question Answering — International Journal of Semantic Computing (2025) — DOI: 10.1142/s1793351x25450023
+
+
+@@@@ ARTICLE: Why ColPali and ColQwen Outperform OCR Pipelines in Document Retrieval
+## References
+
+[1] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2025) — DOI: 10.1145/3805712.3809680
+
+[2] FRAG: A Flexible Modular Framework for Retrieval-Augmented Generation based on Knowledge Graphs — Annual Meeting of the Association for Computational Linguistics (2025) — DOI: 10.48550/arXiv.2501.09957
+
+[3] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv/2407.10805
+
+[4] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv/2410.20724
+
+[5] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv/2410.20724
+
+[6] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI — Hugging Face Papers (2026)
+
+[7] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607
+
+[8] A Survey of Large Language Model Agents for Question Answering — arXiv.org (2025) — DOI: 10.48550/arXiv/2503.19213
+
+[9] Risk-Controlled Test-Time Adaptation for Vision-Language-Action Models — arXiv (2026)
+
+[10] Large Language Model Agents in Dynamic Mine Planning: Challenges, Opportunities, and Future Directions — IEEE Access (2026) — DOI: 10.1109/access.2026.3714775
+
+
+@@@@ ARTICLE: How Contextual Retrieval Reduces Retrieval Failure Rates by 49-67%
+## References
+
+[1] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval — arXiv (2024)
+Retrieval-augmented language models can better adapt to changes in world state and incorporate long-tail knowledge. However, most existing methods retrieve only short contiguous chunks from a retrieval corpus, limiting holistic understanding of the overall document context. We in...
+
+[2] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv.2410.20724
+Large Language Models (LLMs) demonstrate strong reasoning abilities but face limitations such as hallucinations and outdated knowledge. Knowledge Graph (KG)-based Retrieval-Augmented Generation (RAG) addresses these issues by grounding LLM outputs in structured external knowledge...
+
+[3] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2410.20724
+Large Language Models (LLMs) demonstrate strong reasoning abilities but face limitations such as hallucinations and outdated knowledge. Knowledge Graph (KG)-based Retrieval-Augmented Generation (RAG) addresses these issues by grounding LLM outputs in structured external knowledge...
+
+[6] Hybrid Retrieval for Government Scheme Search in English and Marathi — arXiv (2026)
+Retrieving government schemes requires matching citizens' information needs to formal administrative descriptions, often across languages and terminology. We present a bilingual search system for Maharashtra government schemes and public services that combines BM25 retrieval with...
+
+[7] Talk2Doc: A Patient Q A system using Retrieval-Augmented Generation with Weighted Knowledge Graphs and LLMs — Poster Volume Ⅳ The 2025 Twenty-First International Conference on Intelligent Computing July 26-29, 2025, Ningbo, China (2025) — DOI: 10.65286/icic.v21i4.47743
+Effective retrieval in patient question-answering Q A systems is essential for addressing complex medical and healthcare inquiries. Traditional retrieval-augmented generation RAG methods leveraging large language models LLMs treat historical dialogues and issue-tracking tickets a...
+
+[9] Integrating Knowledge Graphs with Retrieval-Augmented Generation to Automate IoT Device Security Compliance — Intelligence and Security Informatics (2025) — DOI: 10.1109/ISI65680.2025.11201135
+As IoT device adoption grows, ensuring cybersecurity compliance with IoT standards, like National Institute of Standards and Technology Interagency (NISTIR) 8259A, has become increasingly complex. These standards are typically presented in lengthy, text-based formats that are dif...
+
+
+@@@@ ARTICLE: When LongRAG and MemoRAG Outperform Short Chunking in Long-Context Scenarios
+## References
+
+[1] Effective Long-Context Scaling of Foundation Models — Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies (NAACL-HLT) (2024) — DOI: 10.18653/v1/2024.naacl-long.260
+    Wenhan Xiong, Jingyu Liu, Igor Molybog, Hejia Zhang, Prajjwal Bhargava, Rui Hou, Louis Martin, Rashi Rungta, Karthik Abinav Sankararaman, Barlas Oguz, Madian Khabsa, Han Fang, Yashar Mehdad, Sharan Narang, Kshitiz Malik, Angela Fan, Shruti Bhosale, Sergey Edunov, Mike Lewis, Sino
+
+[2] ReCAP: Recursive Context-Aware Reasoning and Planning for Large Language Model Agents — Neural Information Processing Systems (2025) — DOI: 10.48550/arXiv.2510.23822
+    Long-horizon tasks requiring multi-step reasoning and dynamic re-planning remain challenging for large language models (LLMs). Sequential prompting methods are prone to context drift, loss of goal information, and recurrent failure cycles, while hierarchical prompting methods oft
+
+[3] MIRIX-2.0: Multi-Agent Memory System — Hugging Face Papers (2026)
+    Long-term memory lets LLM agents personalize, stay consistent, and reuse what worked before. Parametric memories need training, consolidation can lose details for good, and keeping every record leaves a growing store to search. We present MIRIX-2.0, a multi-agent memory system de
+
+[4] A Survey of Agentic Reasoning for Large Language Models: Towards Recursively Self-Improving and Collective Agents — arXiv (Cornell University) (2026) — DOI: 10.48550/arxiv.2601.12538
+    Reasoning is a fundamental cognitive process underlying inference, problem-solving, and decision-making. While large language models (LLMs) demonstrate strong reasoning capabilities in closed-world settings, they struggle in open-ended and dynamic environments. Agentic reasoning 
+
+[5] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures in Large Language Model Agents — arXiv.org (2026) — DOI: 10.48550/arXiv.2607.05775
+    Large language model (LLM) agents are increasingly evaluated on their ability to use tools, plan multi-step tasks, coordinate with other agents, and operate over extended horizons. Reported benchmark gains often obscure recurring failure modes documented across otherwise unrelate
+
+[6] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures in Large Language Model Agents — arXiv (Cornell University) (2026) — DOI: 10.48550/arxiv.2607.05775
+    Large language model (LLM) agents are increasingly evaluated on their ability to use tools, plan multi-step tasks, coordinate with other agents, and operate over extended horizons. Reported benchmark gains often obscure recurring failure modes documented across otherwise unrelate
+
+[7] Incentivizing Self-Learning in Large Language Models via Reinforcement Learning — Hugging Face Papers (2026)
+    Large language models (LLMs) draw on parametric knowledge and retrieval-augmented generation (RAG) to solve knowledge-intensive tasks. Yet problem solving in unfamiliar domains calls for tightly coupled knowledge acquisition and reasoning, beyond factual retrieval and aggregation
+
+[8] DyCraft: An Agentic System for Long-Horizon 4D Scene Generation — Hugging Face Papers (2026)
+    While frontier coding agents can generate high-quality 3D scenes and articulated assets, they struggle to create coherent long-horizon animations. When equipped with general-purpose harnesses, they frequently produce physically implausible outputs, generating objects that interpe
+
+[9] PilotRL: Training Language Model Agents via Global Planning-Guided Progressive Reinforcement Learning — arXiv.org (2025) — DOI: 10.48550/arXiv.2508.00344
+    Large Language Models (LLMs) have shown remarkable advancements in tackling agent-oriented tasks. Despite their potential, existing work faces challenges when deploying LLMs in agent-based environments. The widely adopted agent paradigm ReAct centers on integrating single-step re
+
+[10] Embodied-Harness: Towards Recursive Self-Improvement for Robotic Manipulation — arXiv (2026)
+    Vision-language model (VLM)-based agents offer a promising approach to robotic manipulation, yet remain limited by inadequate memory organization, uncertain failure attribution, and limited reuse of execution experience. We propose Embodied-Harness, a dual-agent framework that im
+
+
+@@@@ ARTICLE: Proposition-Level Retrieval: Dense X and PROPS Outperform Traditional Units for Complex Reasoning
+## References
+
+[1] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2407.10805
+
+[2] CommunityKG-RAG: Leveraging Community Structures in Knowledge Graphs for Advanced Retrieval-Augmented Generation in Fact-Checking — arXiv.org (2024) — DOI: 10.48550/arXiv.2408.08535
+
+[3] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv.2410.20724
+
+[4] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2410.20724
+
+[5] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2025) — DOI: 10.1145/3805712.3809680
+
+[6] FRAG: A Flexible Modular Framework for Retrieval-Augmented Generation based on Knowledge Graphs — Annual Meeting of the Association for Computational Linguistics (2025) — DOI: 10.48550/arXiv.2501.09957
+
+[8] TruthfulRAG: Resolving Factual-level Conflicts in Retrieval-Augmented Generation with Knowledge Graphs — AAAI Conference on Artificial Intelligence (2025) — DOI: 10.48550/arXiv.2511.10375
+
+[9] Topology Hub Optimal Transport: Eliminating Long Context Dilution at Flash Speed — arXiv (2026)
+
+[10] Decision Columns as an Index: Interpretable Embeddings for Explainable Entity Matching and Search — arXiv (2026)
+
+
+@@@@ ARTICLE: Optimal Document Segmentation Strategies: Balancing Context, Structure, and Retrieval Efficiency
+## References
+
+[1] Topology Hub Optimal Transport: Eliminating Long Context Dilution at Flash Speed — arXiv (2026)
+
+[2] MemFolder: Structure-Guided Memory Folding for Efficient Agent Memory Management — arXiv (2026)
+
+[3] HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents — Hugging Face Papers (2026)
+
+[4] STAR-RAG: Structure-Aware Graph Retrieval for Retrieval-Augmented Generation on Knowledge Graphs — Electronics (2026) — DOI: 10.3390/electronics15225289
+
+[5] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2407.10805
+
+[6] FRAG: A Flexible Modular Framework for Retrieval-Augmented Generation based on Knowledge Graphs — Annual Meeting of the Association for Computational Linguistics (2025) — DOI: 10.48550/arXiv.2501.09957
+
+[7] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv.2410.20724
+
+[9] Retrieval-Augmented Generation with Knowledge Graphs for Customer Service Question Answering — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2024) — DOI: 10.1145/3626772.3661370
+
+[10] Enhancing Retrieval Augmented Generation Systems with Knowledge Graphs — International Conference on Electrical, Computer and Energy Technologies (ICECET) (2024) — DOI: 10.1109/icecet61485.2024.10698122
+
+
+@@@@ ARTICLE: Chunk-Based vs. Source-Level Retrieval in Long-Document Processing: Performance Impacts and Cost Efficiency
+## References
+
+[1] Read Less, Solve More: Token-Efficient Sparse Reading of External Content for AI Agents — Hugging Face Papers (2026)
+[2] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607
+[3] ReCAP: Recursive Context-Aware Reasoning and Planning for Large Language Model Agents — Neural Information Processing Systems (2025) — DOI: 10.48550/arXiv.2510.23822
+[4] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2410.20724
+[5] Incentivizing Self-Learning in Large Language Models via Reinforcement Learning — Hugging Face Papers (2026)
+[6] MemOnce: A Scalable Memory Architecture for Large Language Models — arXiv (2026)
+[7] The Value of Thinking: Learning When to Reason in Hybrid Decision Models — Hugging Face Papers (2026)
