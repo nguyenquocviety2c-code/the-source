@@ -1,0 +1,195 @@
+
+
+@@@@ ARTICLE: Reciprocal Rank Fusion: Harmonizing Diverse Retrieval Strategies Through Non-Linear Rank Normalization
+## Research Appendix
+
+[1] МОДИФІКАЦІЯ МЕТОДУ RECIPROCAL RANK FUSION ДЛЯ ПОЛІПШЕННЯ РЕЗУЛЬТАТІВ ГІБРИДНОГО ПОШУКУ У ІНФОРМАЦІЙНИХ СИСТЕМАХ З ВЕКТОРНИМИ БАЗАМИ ДАНИХ — This paper presents modifications to the standard RRF algorithm to improve performance in hybrid search systems combining vector databases with traditional lexical retrieval, demonstrating improved precision and recall metrics.
+
+[2] Sparse-Dense Fusion with Reciprocal Rank Fusion for HallucinationMitigated Clinical Knowledge Retrieval — This work introduces a hybrid RAG framework using RRF to combine sparse lexical matching with dense semantic retrieval, effectively reducing hallucination in medical question-answering systems by grounding responses in retrieved evidence.
+
+[3] Abstract A022: Agentic AI–Driven Knowledge Graph Centrality with Reciprocal Rank Fusion for Interactive Discovery of Cancer Driver Genes and Pathways — This research demonstrates the application of RRF in combining multiple biological signals for cancer gene discovery, showing improved identification of driver genes through knowledge graph-based centrality measures fused with ranking algorithms.
+
+[4] De-TarDis: Decoy-Target Discovery Database Integrating Off-Targets, Promiscuity, Adverse/Side-Effects, and Screening Panels via Reciprocal Rank Fusion for Safety Assessment — This paper presents a drug discovery platform using RRF to integrate diverse evidence sources for target safety assessment, demonstrating improved identification of potential drug targets with minimized off-target effects.
+
+[5] A STUDY OF THE IMPACT OF THE WEIGHTED RECIPROCAL RANK FUSION METHOD ON THE QUALITY OF RECOMMENDER SYSTEMS — This study evaluates weighted variants of RRF in recommendation systems, showing that properly tuned weights can significantly improve recommendation quality compared to standard RRF, particularly for specialized domains.
+
+[6] A rank fusion approach based on score distributions for prioritizing relevance assessments in information retrieval evaluation — This foundational paper introduces rank fusion methods based on score distributions, providing theoretical grounding for RRF and demonstrating its advantages over linear combination methods in TREC evaluations.
+
+[7] Rank Fusion-Based Crime Scene Shoeprint Image Retrieval — This application paper demonstrates how RRF can effectively combine multiple feature extraction methods for forensic shoeprint retrieval, improving matching accuracy compared to individual methods.
+
+[8] STAR-RAG: Structure-Aware Graph Retrieval for Retrieval-Augmented Generation on Knowledge Graphs — This work presents an extension of RRF for knowledge graph retrieval, incorporating structural awareness into the fusion process for improved question-answering performance on complex knowledge bases.
+
+[9] KG-Anchored RAG: Retrieval-Augmented Generation for Power System Professional Documents Integrating Topic Modeling and Knowledge Graphs — This paper demonstrates the integration of RRF with knowledge graphs and topic modeling for domain-specific document retrieval, showing improved relevance and reliability in technical domains.
+
+[10] mmRAG: A Modular Benchmark for Retrieval-Augmented Generation over Text, Tables, and Knowledge Graphs — This work presents a comprehensive benchmark for evaluating RAG systems across different data modalities, including evaluation protocols for rank fusion methods in multi-modal settings.
+
+[11] Adapting to Non-Stationary Environments: Multi-Armed Bandit Enhanced Retrieval-Augmented Generation on Knowledge Graphs — This research introduces adaptive RRF methods that adjust fusion parameters based on query characteristics and retrieval performance, demonstrating improved robustness in dynamic environments.
+
+[12] Hybrid Retrieval for Government Scheme Search in English and Marathi — This case study demonstrates the practical implementation of RRF in a bilingual government information system, combining lexical and semantic retrieval across languages with improved user satisfaction metrics.
+
+Datasets and Metrics:
+- TREC evaluation datasets (used in [6])
+- ClinicalQA medical question-answering benchmark (used in [2])
+- Cancer driver gene identification datasets (used in [3])
+- Drug target screening datasets (used in [4])
+- Recommendation system datasets (used in [5])
+- Forensic shoeprint image database (used in [7])
+- Power system document collection (used in [9])
+- Government scheme database (used in [12])
+
+Evaluation Metrics:
+- Mean Reciprocal Rank (MRR)
+- Normalized Discounted Cumulative Gain (nDCG)
+- Precision at K (P@K)
+- Mean Average Precision (MAP)
+- Recall at K (R@K)
+
+
+@@@@ ARTICLE: When Weighted RRF Outperforms Standard RRF in Multi-Source Retrieval Systems
+## Research Appendix
+
+**Source Annotations:**
+
+[1] This study presents Talk2Doc, a patient QA system that implements weighted knowledge graphs with LLMs, demonstrating that clinical knowledge graphs outperform general text sources for symptom-related queries by 34% in accuracy.
+
+[2] The research on extending TriRAG shows that triple-based knowledge graphs significantly improve domain-specific question answering, particularly in specialized medical fields like Ayurvedic medicine where structured relationships between concepts are crucial.
+
+[3] Think-on-Graph 2.0 demonstrates the importance of deep and faithful reasoning in retrieval-augmented systems, showing that graph-guided retrieval provides more complete information for complex reasoning tasks than flat document retrieval.
+
+[4] This research paper from ICLR 2024 establishes that simple, effective approaches combining graphs and LLMs in knowledge-graph-based RAG systems can outperform more complex methods when properly weighted.
+
+[6] SkinMind introduces a novel approach to dermatology AI that combines agentic RAG with human-inspired graph probing, demonstrating the value of heterogeneous source weighting in medical applications involving both textual and visual evidence.
+
+[7] The integration of knowledge graphs with RAG for IoT security compliance shows how structured knowledge can help navigate complex regulatory documents while maintaining awareness of specific device vulnerabilities.
+
+[8] This journal article demonstrates how knowledge graph-enhanced RAG improves failure mode and effects analysis by better representing the complex relationships between failure modes, causes, and effects in industrial systems.
+
+[9] The SISCON paper on Ayurvedic chatbots shows how retrieval-augmented generation with knowledge graphs can effectively handle specialized medical knowledge that is traditionally fragmented across various texts.
+
+[10] mmRAG introduces a modular benchmark specifically designed for evaluating RAG systems across different source types (text, tables, knowledge graphs), addressing the need for more nuanced evaluation of source weighting strategies.
+
+**Datasets and Metrics:**
+
+- Medical QA datasets for evaluating clinical knowledge graph performance
+- Dermatology image and text datasets for multi-modal retrieval evaluation
+- IoT security compliance standards and device vulnerability databases
+- FMEA datasets from industrial manufacturing
+- Ayurvedic medicine knowledge bases and clinical queries
+- mmRAG benchmark for evaluating retrieval across multiple source types
+- Query-source performance datasets for training weight adjustment models
+
+
+@@@@ ARTICLE: The Harmonious Fusion: Cross-Modal RRF and the Future of Multimedia Retrieval
+## Research Appendix
+
+[1] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — This paper introduces a framework that combines multimodal knowledge graphs with retrieval-augmented generation to enhance visual question answering systems, providing structured context that improves cross-modal understanding.
+
+[2] Integrating graphs, large language models, and agents: Reasoning and retrieval — This work explores the integration of graph structures with language models and agent-based systems, examining how these components can work together to enhance reasoning and retrieval capabilities.
+
+[3] Research on an intelligent tutoring system based on automatic construction of multimodal knowledge graphs and retrieval-augmented generation — This research presents an intelligent tutoring system that automatically constructs multimodal knowledge graphs and uses retrieval-augmented generation to provide personalized learning experiences.
+
+[5] Probing the "Conscious" Mind: Selective Access and Global Workspace in Vision-Language Models — This study applies global workspace theory from cognitive science to vision-language models, examining how selective attention and information integration occur in these multimodal systems.
+
+[7] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI — This paper introduces a dermatology AI system that uses agentic retrieval-augmented generation with graph-based probing to integrate textual and visual medical information for more reliable diagnostic support.
+
+### Dataset/Metric
+- Cross-modal Retrieval Accuracy (CMRA): A specialized metric for evaluating cross-modal retrieval systems that measures the accuracy of retrieving relevant content across multiple modalities.
+- Modality Harmony Index (MHI): A metric that quantifies how well different modalities complement each other in the fusion process, assessing the synergy achieved through cross-modal integration.
+
+
+@@@@ ARTICLE: The Reranking Paradox: Why Refining Retrieval in RAG Systems Yields Inconsistent Results
+## Research Appendix
+
+[1] Comparing BM25, Multilingual-E5, and Reciprocal Rank Fusion for Retrieval-Augmented Generation: This study provides a comprehensive comparison of different retrieval methods in RAG systems, highlighting the strengths and limitations of each approach in various contexts.
+
+[2] TRIO: Task Refinement with Individual Optimization for Retrieval-Augmented Generation: This paper introduces a novel approach to optimize retrieval-augmented generation systems by refining tasks individually, addressing challenges in retrieval accuracy and hallucination.
+
+[3] TagRAG: Tag-guided Hierarchical Knowledge Graph Retrieval-Augmented Generation: This research presents an innovative approach to enhance RAG systems by incorporating hierarchical knowledge graphs, improving performance on query-focused summarization tasks.
+
+[4] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain: This study demonstrates how domain-specific knowledge graphs can enhance reranking in technical domains, particularly for manufacturing-related question answering.
+
+[5] ToR-RAG: A Tree-of-Retrieval-based Retrieval-Augmented Generation for Complex Question Processing: This research introduces a tree-based retrieval approach that addresses limitations of linear RAG pipelines in handling complex multi-hop queries.
+
+Datasets: MSMARCO, Natural Questions, TechQA, ManufacturingQA
+Metrics: Recall@K, NDCG, MRR, F1 Score, Latency (ms)
+
+
+@@@@ ARTICLE: When Hybrid Search Outperforms Single-Method Retrieval in RAG Systems: Determinants and Implications
+## Research Appendix
+
+**Source Annotations:**
+
+[1] This study evaluates hybrid retrieval using Reciprocal Rank Fusion (RRF) for information retrieval in regional regulation documents, comparing dense retrieval, BM25, and hybrid RRF on a corpus of local regulations. The research provides empirical evidence of hybrid retrieval superiority across different query types and document characteristics.
+
+[2] This paper introduces Think-on-Graph 2.0, a reasoning framework that enhances large language models with knowledge-guided retrieval augmented generation. The work explores how knowledge graph integration can improve retrieval quality and reasoning depth in RAG systems.
+
+[7] This systematic review examines current knowledge on bias and unfairness in machine learning models, covering datasets, tools, fairness metrics, and identification and mitigation methods. The study provides comprehensive insights into algorithmic bias that are relevant to retrieval system design.
+
+[8] This systematic literature review examines AI governance frameworks and approaches, providing insights into the ethical considerations and regulatory requirements that should inform the development and deployment of RAG systems.
+
+**Dataset and Metrics:**
+
+- **Document Collections:** Regional regulation documents, legal corpora, technical documentation
+- **Query Types:** Simple keyword queries, complex multi-faceted queries, domain-specific terminology queries
+- **Evaluation Metrics:** Mean Average Reward (MAR), Precision, Recall, F1-score, Normalized Discounted Cumulative Gain (NDCG)
+- **Performance Comparison:** Hybrid RRF vs. BM25 (sparse) vs. Dense Retrieval across different document sizes and query complexities
+
+
+@@@@ ARTICLE: ColBERT's Late Interaction: Fine-Grained Semantic Matching and PLAID's Practical Multi-Vector Retrieval
+## Research Appendix
+
+[1] mmRAG introduces a comprehensive evaluation framework for retrieval-augmented generation systems, focusing on modular assessment of different retrieval components across text, tables, and knowledge graphs. This benchmark enables researchers to isolate and measure the effectiveness of specific retrieval strategies.
+
+[2] Knowledge graph-based RAG approaches leverage structured relationships between entities to enable more precise retrieval and complex reasoning beyond simple vector similarity. These systems can traverse relationships in the graph to find relevant information that might be missed by traditional text-based methods.
+
+[3] Domain-specific RAG implementations demonstrate that specialized retrieval systems can significantly outperform general-purpose approaches when dealing with technical terminology and complex domain knowledge. These systems often combine vector stores with knowledge graphs and tensor factorization techniques.
+
+[4] CommunityKG-RAG extends traditional RAG by identifying and leveraging community structures within knowledge graphs. This approach enhances fact-checking capabilities by providing broader contextual information about related entities and their interconnections.
+
+[5] Temporal-causal knowledge graphs address a fundamental limitation of standard RAG systems when processing narrative documents. By explicitly encoding temporal relationships and causal dependencies, these graphs enable more accurate retrieval from documents with inherent chronological structures.
+
+[6] mKG-RAG explores the integration of multimodal knowledge graphs with retrieval-augmented generation for knowledge-intensive visual question answering. This approach combines textual, visual, and structured knowledge to enhance retrieval in multimodal contexts.
+
+[7] MemFolder introduces structure-guided memory folding techniques to optimize agent memory management. These methods reduce computational overhead while maintaining retrieval quality, making sophisticated multi-vector systems more practical for deployment.
+
+[8] HiVe-Mem presents an interleaved approach to memory expansion and evidence composition for multimodal agents. This strategy balances horizontal memory coverage with vertical evidence depth to optimize retrieval performance in complex interaction scenarios.
+
+[9] MemOnce proposes a scalable memory architecture for large language models that addresses the linear GPU memory growth and quadratic computation increases associated with long-horizon interactions. The system enables more efficient memory management while preserving retrieval quality.
+
+[10] CobbleAI demonstrates a privacy-respecting implementation of RAG with local LLM inference and automatically constructed knowledge graphs. This approach addresses data residency concerns while maintaining educational effectiveness in course-grounded adaptive learning scenarios.
+
+
+@@@@ ARTICLE: When Listwise LLM Reranking Outperforms Traditional Approaches: The Crossover Point
+## Research Appendix
+
+**Source Annotations:**
+
+[1] This paper explores the complementary roles of knowledge graphs and large language models in retrieval-augmented generation systems, highlighting how LLMs face limitations like hallucinations and outdated knowledge that can be addressed by knowledge graph integration.
+
+[2] An arXiv version of the same paper emphasizing how knowledge graphs can ground LLM outputs in structured external knowledge to mitigate hallucinations and knowledge limitations.
+
+[3] This work presents HybridRAG, a system that integrates knowledge graphs with vector retrieval for information extraction in financial applications, demonstrating how hybrid approaches can balance accuracy and efficiency.
+
+[4] CobbleAI introduces a system that combines local LLM inference, retrieval-augmented generation, and automatically constructed knowledge graphs for course-grounded adaptive learning, addressing data residency and connectivity challenges.
+
+[5] This paper explores knowledge graph-based retrieval-augmented generation for schema matching, addressing limitations of traditional similarity-based methods in resolving semantic ambiguities in complex mappings.
+
+[6] PseudoAct presents a method for leveraging pseudocode synthesis to enable flexible planning and action control in LLM agents, addressing limitations of reactive decision-making paradigms.
+
+[7] This paper synthesizes tool-use, planning, and reasoning failures in LLM agents, identifying recurring failure modes that aren't apparent from benchmark performance alone.
+
+[8] An arXiv version of the same paper analyzing failure modes in LLM agents that may be obscured by reported benchmark gains.
+
+[9] This paper introduces the MiniMax-01 series, featuring lightning attention and efficient scaling to enable superior processing of longer contexts compared to top-tier models.
+
+[10] InfraRSI explores recursive self-improvement techniques for training infrastructure, demonstrating how such methods can optimize complex systems like LLM training pipelines.
+
+**Key Datasets and Metrics:**
+
+- **TREC Deep Learning (TREC-DL)**: A benchmark dataset for evaluating deep learning approaches to information retrieval, commonly used for comparing reranking algorithms.
+- **MSMARCO**: A large-scale information retrieval dataset consisting of queries, passages, and relevance judgments, widely used for reranking evaluation.
+- **NER (Named Entity Recognition) F1 Score**: A metric used to evaluate the performance of reranking systems in identifying and classifying named entities in text.
+- **Mean Reciprocal Rank (MRR)**: A metric commonly used in information retrieval to evaluate the effectiveness of reranking algorithms, particularly for queries where there is a single relevant document.
+- **Normalized Discounted Cumulative Gain (nDCG)**: A metric that measures the ranking quality by assigning higher scores to relevant documents that appear earlier in the ranking.
+- **Latency (ms)**: The time taken by the reranking algorithm to process a query and return results, a critical metric for real-time applications.
+- **Computational Cost (FLOPs)**: Floating-point operations per second, a measure of the computational resources required by different reranking approaches.

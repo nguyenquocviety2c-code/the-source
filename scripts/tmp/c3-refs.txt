@@ -1,0 +1,140 @@
+
+
+@@@@ ARTICLE: Reciprocal Rank Fusion: Harmonizing Diverse Retrieval Strategies Through Non-Linear Rank Normalization
+## References
+
+[1] МОДИФІКАЦІЯ МЕТОДУ RECIPROCAL RANK FUSION ДЛЯ ПОЛІПШЕННЯ РЕЗУЛЬТАТІВ ГІБРИДНОГО ПОШУКУ У ІНФОРМАЦІЙНИХ СИСТЕМАХ З ВЕКТОРНИМИ БАЗАМИ ДАНИХ — INFORMATION TECHNOLOGY AND SOCIETY (2025) — DOI: 10.32689/maup.it.2025.2.2
+
+[2] Sparse-Dense Fusion with Reciprocal Rank Fusion for HallucinationMitigated Clinical Knowledge Retrieval — International Journal of Drug Delivery Technology (2026) — DOI: 10.25258/ijddt.16.59s.94
+
+[3] Abstract A022: Agentic AI–Driven Knowledge Graph Centrality with Reciprocal Rank Fusion for Interactive Discovery of Cancer Driver Genes and Pathways — Clinical Cancer Research (2026) — DOI: 10.1158/1557-3265.d32026-a022
+
+[4] De-TarDis: Decoy-Target Discovery Database Integrating Off-Targets, Promiscuity, Adverse/Side-Effects, and Screening Panels via Reciprocal Rank Fusion for Safety Assessment — International Journal of Advances in Engineering and Pure Sciences (2026) — DOI: 10.7240/jeps.1834505
+
+[5] A STUDY OF THE IMPACT OF THE WEIGHTED RECIPROCAL RANK FUSION METHOD ON THE QUALITY OF RECOMMENDER SYSTEMS — Наука і техніка сьогодні (2026) — DOI: 10.52058/2786-6025-2026-3(57)-1865-1879
+
+[6] A rank fusion approach based on score distributions for prioritizing relevance assessments in information retrieval evaluation — Information Fusion (2018) — DOI: 10.1016/j.inffus.2017.04.001
+
+[7] Rank Fusion-Based Crime Scene Shoeprint Image Retrieval — IEEE Access (2025) — DOI: 10.1109/access.2025.3557609
+
+[8] STAR-RAG: Structure-Aware Graph Retrieval for Retrieval-Augmented Generation on Knowledge Graphs — Electronics (2026) — DOI: 10.3390/electronics15225289
+
+[9] KG-Anchored RAG: Retrieval-Augmented Generation for Power System Professional Documents Integrating Topic Modeling and Knowledge Graphs — Electronics (2026) — DOI: 10.3390/electronics15112362
+
+[10] mmRAG: A Modular Benchmark for Retrieval-Augmented Generation over Text, Tables, and Knowledge Graphs — International Workshop on the Semantic Web (2025) — DOI: 10.48550/arXiv.2505.11180
+
+[11] Adapting to Non-Stationary Environments: Multi-Armed Bandit Enhanced Retrieval-Augmented Generation on Knowledge Graphs — Proceedings of the AAAI Conference on Artificial Intelligence (2025) — DOI: 10.1609/aaai.v39i12.33380
+
+[12] Hybrid Retrieval for Government Scheme Search in English and Marathi — arXiv (2026)
+
+
+@@@@ ARTICLE: When Weighted RRF Outperforms Standard RRF in Multi-Source Retrieval Systems
+## References
+
+[1] Talk2Doc: A Patient Q&A system using Retrieval-Augmented Generation with Weighted Knowledge Graphs and LLMs — Poster Volume Ⅳ The 2025 Twenty-First International Conference on Intelligent Computing July 26-29, 2025, Ningbo, China (2025) — DOI: 10.65286/icic.v21i4.47743
+
+[2] Extending TriRAG for Advancing Retrieval-Augmented Generation Method with Triple-Based Knowledge Graphs for Improved Question Answering — International Journal of Semantic Computing (2025) — DOI: 10.1142/s1793351x25450023
+
+[3] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2407.10805
+
+[4] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv.2410.20724
+
+[5] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arXiv.2410.20724
+
+[6] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI — Hugging Face Papers (2026)
+
+[7] Integrating Knowledge Graphs with Retrieval-Augmented Generation to Automate IoT Device Security Compliance — Intelligence and Security Informatics (2025) — DOI: 10.1109/ISI65680.2025.11201135
+
+[8] Knowledge graph enhanced retrieval-augmented generation for failure mode and effects analysis — Journal of Industrial Information Integration (2025) — DOI: 10.1016/j.jii.2025.100807
+
+[9] Retrieval-Augmented Generation and Knowledge Graphs for Intelligent Ayurvedic Chatbots — International Conference on Smart and Intelligent Systems (SISCON) (2025) — DOI: 10.1109/siscon66686.2025.11409308
+
+[10] mmRAG: A Modular Benchmark for Retrieval-Augmented Generation over Text, Tables, and Knowledge Graphs — International Workshop on the Semantic Web (2025) — DOI: 10.48550/arXiv.2505.11180
+
+
+@@@@ ARTICLE: The Harmonious Fusion: Cross-Modal RRF and the Future of Multimedia Retrieval
+## References
+
+[1] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2025) — DOI: 10.1145/3805712.3809680
+
+[2] Integrating graphs, large language models, and agents: Reasoning and retrieval — Information Fusion (2027) — DOI: 10.1016/j.inffus.2026.104586
+
+[3] Research on an intelligent tutoring system based on automatic construction of multimodal knowledge graphs and retrieval-augmented generation — Frontiers in Computer Science (2026) — DOI: 10.3389/fcomp.2026.1777749
+
+[5] Probing the "Conscious" Mind: Selective Access and Global Workspace in Vision-Language Models — arXiv (2026)
+
+[7] SkinMind: Equipping Agentic RAG with Human-Inspired Graph Probing for Reliable Dermatology AI — Hugging Face Papers (2026)
+
+
+@@@@ ARTICLE: The Reranking Paradox: Why Refining Retrieval in RAG Systems Yields Inconsistent Results
+## References
+
+[1] Comparing BM25, Multilingual-E5, and Reciprocal Rank Fusion for Retrieval-Augmented Generation — Journal of Applied Informatics and Computing (2026) — DOI: 10.30871/jaic.v10i5.14174
+
+[2] TRIO: Task Refinement with Individual Optimization for Retrieval-Augmented Generation — Hugging Face Papers (2026)
+
+[3] TagRAG: Tag-guided Hierarchical Knowledge Graph Retrieval-Augmented Generation — Findings of the Association for Computational Linguistics: ACL (Findings of ACL) (2026) — DOI: 10.18653/v1/2026.findings-acl.321
+
+[4] Document GraphRAG: Knowledge Graph Enhanced Retrieval Augmented Generation for Document Question Answering Within the Manufacturing Domain — Electronics (2025) — DOI: 10.3390/electronics14112102
+
+[5] ToR-RAG: A Tree-of-Retrieval-based Retrieval-Augmented Generation for Complex Question Processing — Journal of the Korea Society of Computer and Information (2025) — DOI: 10.9708/jksci.2025.30.10.023
+
+
+@@@@ ARTICLE: When Hybrid Search Outperforms Single-Method Retrieval in RAG Systems: Determinants and Implications
+## References
+
+[1] Evaluasi Hybrid Retrieval Berbasis Reciprocal Rank Fusion untuk Pencarian Informasi pada Dokumen Peraturan Daerah — Prosiding Seminar Nasional Informatika Bela Negara (2026) — DOI: 10.33005/santika.v6i1.1233
+
+[2] Think-on-Graph 2.0: Deep and Faithful Large Language Model Reasoning with Knowledge-guided Retrieval Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2407.10805
+
+[7] Bias and Unfairness in Machine Learning Models: A Systematic Review on Datasets, Tools, Fairness Metrics, and Identification and Mitigation Methods — Big Data and Cognitive Computing (2023) — DOI: 10.3390/bdcc7010015
+
+[8] AI governance: a systematic literature review — AI and Ethics (2025) — DOI: 10.1007/s43681-024-00653-w
+
+
+@@@@ ARTICLE: ColBERT's Late Interaction: Fine-Grained Semantic Matching and PLAID's Practical Multi-Vector Retrieval
+## References
+
+[1] mmRAG: A Modular Benchmark for Retrieval-Augmented Generation over Text, Tables, and Knowledge Graphs — International Workshop on the Semantic Web (2025) — DOI: 10.48550/arXiv.2505.11180
+
+[2] Knowledge graph-based retrieval-augmented generation on enterprise knowledge graphs — ? (2026) — DOI: 10.18419/opus-18226
+
+[3] Domain-Specific Retrieval-Augmented Generation Using Vector Stores, Knowledge Graphs, and Tensor Factorization — International Conference on Machine Learning and Applications (2024) — DOI: 10.1109/ICMLA61862.2024.00258
+
+[4] CommunityKG-RAG: Leveraging Community Structures in Knowledge Graphs for Advanced Retrieval-Augmented Generation in Fact-Checking — arXiv.org (2024) — DOI: 10.48550/arXiv.2408.08535
+
+[5] Respecting Temporal-Causal Consistency: Entity-Event Knowledge Graphs for Retrieval-Augmented Generation — Conference of the European Chapter of the Association for Computational Linguistics (2025) — DOI: 10.48550/arXiv.2506.05939
+
+[6] mKG-RAG: Leveraging Multimodal Knowledge Graphs in Retrieval-Augmented Generation for Knowledge-intensive VQA — Annual International ACM SIGIR Conference on Research and Development in Information Retrieval (2025) — DOI: 10.1145/3805712.3809680
+
+[7] MemFolder: Structure-Guided Memory Folding for Efficient Agent Memory Management — arXiv (2026)
+
+[8] HiVe-Mem: Interleaving Horizontal Memory Expansion and Vertical Evidence Composition for Multimodal Agents — Hugging Face Papers (2026)
+
+[9] MemOnce: A Scalable Memory Architecture for Large Language Models — arXiv (2026)
+
+[10] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607
+
+
+@@@@ ARTICLE: When Listwise LLM Reranking Outperforms Traditional Approaches: The Crossover Point
+## References
+
+[1] Simple is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — International Conference on Learning Representations (2024) — DOI: 10.48550/arXiv.2410.20724
+
+[2] Simple Is Effective: The Roles of Graphs and Large Language Models in Knowledge-Graph-Based Retrieval-Augmented Generation — arXiv (Cornell University) (2024) — DOI: 10.48550/arxiv.2410.20724
+
+[3] HybridRAG: Integrating Knowledge Graphs and Vector Retrieval Augmented Generation for Efficient Information Extraction — International Conference on AI in Finance (2024) — DOI: 10.1145/3677052.3698671
+
+[4] CobbleAI: course-grounded adaptive learning with local LLM inference, retrieval-augmented generation and automatically constructed knowledge graphs — Academia AI and Applications (2026) — DOI: 10.20935/acadai8607
+
+[5] Knowledge Graph-based Retrieval-Augmented Generation for Schema Matching — Hugging Face Papers (2026)
+
+[6] PseudoAct: Leveraging Pseudocode Synthesis for Flexible Planning and Action Control in Large Language Model Agents — arXiv.org (2026) — DOI: 10.48550/arXiv.2602.23668
+
+[7] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures in Large Language Model Agents — arXiv.org (2026) — DOI: 10.48550/arXiv.2607.05775
+
+[8] Beyond the Leaderboard: A Synthesis of Tool-Use, Planning, and Reasoning Failures in Large Language Model Agents — arXiv (Cornell University) (2026) — DOI: 10.48550/arxiv.2607.05775
+
+[9] MiniMax-01: Scaling Foundation Models with Lightning Attention — arXiv (Cornell University) (2025) — DOI: 10.48550/arxiv.2501.08313
+
+[10] InfraRSI: Harnessing Recursive Self-Improvement for Training Infrastructure — Hugging Face Papers (2026)
